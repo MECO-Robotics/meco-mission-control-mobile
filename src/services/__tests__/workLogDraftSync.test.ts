@@ -5,6 +5,7 @@ import * as SecureStore from "expo-secure-store";
 import {
   buildWorkLogDraftFingerprint,
   enqueuePendingWorkLogDraft,
+  isRecordedWorkLog,
   markPendingWorkLogDraftFailed,
   markPendingWorkLogDraftSyncing,
   reconcilePendingWorkLogDrafts,
@@ -303,6 +304,18 @@ describe("offline work log draft sync queue", () => {
     };
 
     expect(reconcilePendingWorkLogDrafts(drafts, [serverWorkLog])).toEqual([]);
+  });
+
+  it("keeps a local draft when matching imports are source evidence or reconstructed", () => {
+    const { drafts } = enqueuePendingWorkLogDraft([], payload);
+    const records: WorkLog[] = [
+      { id: "source-evidence", ...payload, recordType: "source-evidence" },
+      { id: "reconstructed", ...payload, recordType: "reconstructed" },
+      { id: "unknown-date-and-time", ...payload, recordType: "source-evidence", date: null, hours: null },
+    ];
+
+    expect(records.some(isRecordedWorkLog)).toBe(false);
+    expect(reconcilePendingWorkLogDrafts(drafts, records)).toEqual(drafts);
   });
 
   it("keeps attempted matching drafts from another owner", () => {

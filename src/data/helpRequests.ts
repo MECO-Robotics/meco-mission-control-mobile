@@ -81,7 +81,7 @@ export function buildHelpRequestDisplayRows({
         : "Unknown student",
       status: request.status,
       taskTitle: task?.title ?? "Not linked",
-      workLogLabel: workLog ? `${workLog.date} - ${workLog.hours.toFixed(1)}h` : "Not linked",
+      workLogLabel: workLog ? `${workLog.date ?? "Date not recorded"} - ${workLog.recordType === "reconstructed" ? "reconstructed coverage" : workLog.hours === null ? "time not recorded" : `${workLog.hours.toFixed(1)}h`}` : "Not linked",
       createdAt: request.createdAt,
     };
   });

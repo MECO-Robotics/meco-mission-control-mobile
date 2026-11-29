@@ -21,6 +21,7 @@ import {
 import {
   buildDateTime,
   buildWorkLogDraft,
+  compareNullableDateStrings,
   formatDate,
   formatDateTime,
   isoToday,
@@ -77,6 +78,7 @@ import type {
   Member,
   Mechanism,
   Material,
+  MaterialTransaction,
   Project,
   PartDefinition,
   PartInstance,
@@ -153,8 +155,10 @@ import { WorkLogEditorModal } from "./src/app/editorModals/WorkLogEditorModal";
 import { appThemes, type AppThemeName } from "./src/theme";
 import type { AttendanceStatus, WorkLogListItem } from "./src/screens/types";
 import {
+  buildRecordedWorkLogFingerprints,
   buildWorkLogDraftFingerprint,
   enqueuePendingWorkLogDraft,
+  isRecordedWorkLog,
   reconcilePendingWorkLogDrafts,
   removePendingWorkLogDraft,
 } from "./src/services/workLogDraftSync";
@@ -410,6 +414,7 @@ export default function App() {
     return () => workLogQueue.dispose();
   }, [workLogQueue]);
   const [materials, setMaterials] = useState<Material[]>([]);
+  const [materialTransactions, setMaterialTransactions] = useState<MaterialTransaction[]>([]);
   const [manufacturingProcesses, setManufacturingProcesses] = useState<ManufacturingProcess[]>([]);
   const [purchaseItems, setPurchaseItems] = useState<PurchaseItem[]>([]);
   const [partDefinitions, setPartDefinitions] = useState<PartDefinition[]>([]);
@@ -492,6 +497,7 @@ export default function App() {
     workLogsRef.current = payloadWorkLogs;
     setWorkLogs(payloadWorkLogs);
     setMaterials(ensureArray(payload.materials));
+    setMaterialTransactions(ensureArray(payload.materialTransactions));
     setManufacturingProcesses(ensureArray(payload.manufacturingProcesses));
     setPurchaseItems(ensureArray(payload.purchaseItems));
     setQaRequests(ensureArray(payload.qaRequests));
@@ -1149,9 +1155,7 @@ export default function App() {
   });
   const { openCreateTaskEditor, openEditTaskEditor, openDuplicateTaskEditor, closeTaskEditor } = taskEditor;
   const workLogsForDisplay = useMemo<WorkLogListItem[]>(() => {
-    const serverFingerprints = new Set(
-      workLogs.map((workLog) => buildWorkLogDraftFingerprint(workLog)),
-    );
+    const serverFingerprints = buildRecordedWorkLogFingerprints(workLogs);
     const localDraftRows = visiblePendingWorkLogDrafts
       .filter(
         (draft) =>
@@ -1171,12 +1175,14 @@ export default function App() {
     responsibleGroups.find((group) => group.id === activeResponsibleGroupId)?.name ?? "All groups";
   const taskLoggedHoursById = useMemo(() => {
     return workLogsForDisplay.reduce<Record<string, number>>((hoursByTaskId, workLog) => {
-      hoursByTaskId[workLog.taskId] = (hoursByTaskId[workLog.taskId] ?? 0) + workLog.hours;
+      if (workLog.recordType !== "reconstructed" && workLog.hours !== null) {
+        hoursByTaskId[workLog.taskId] = (hoursByTaskId[workLog.taskId] ?? 0) + workLog.hours;
+      }
       return hoursByTaskId;
     }, {});
   }, [workLogsForDisplay]);
 
-  const purchaseTaskIds = useMemo(() => new Set(purchaseItems.map((item) => item.taskId)), [purchaseItems]);
+  const purchaseTaskIds = useMemo(() => new Set(purchaseItems.flatMap((item) => item.taskId ? [item.taskId] : [])), [purchaseItems]);
   const taskQueue = useTaskQueue({ tasks, taskLoggedHoursById, activeResponsibleGroupId, responsibleGroups, purchaseTaskIds,
     canMentorApprove, activePersonFilter, membersById, mechanismsById, subsystemsById });
   const { taskArchiveFilter } = taskQueue.filters;
@@ -1270,9 +1276,7 @@ export default function App() {
       )
       .filter((task) => taskArchiveFilter === "all" ||
         (taskArchiveFilter === "archived" ? task.status === "complete" : task.status !== "complete"))
-      .sort((left, right) =>
-      left.dueDate.localeCompare(right.dueDate),
-    );
+      .sort((left, right) => compareNullableDateStrings(left.dueDate, right.dueDate));
   }, [activeResponsibleGroupIdTasks, activePersonFilter, taskArchiveFilter, timelineMilestoneFilter, timelineSubsystemFilter]);
 
   const filteredWorkLogs = useMemo(() => {
@@ -1309,18 +1313,18 @@ export default function App() {
 
     return filtered.sort((left, right) => {
       if (workLogSortMode === "oldest") {
-        return left.date.localeCompare(right.date);
+        return (left.date ?? "").localeCompare(right.date ?? "");
       }
 
       if (workLogSortMode === "longest") {
-        return right.hours - left.hours || right.date.localeCompare(left.date);
+        return (right.hours ?? -1) - (left.hours ?? -1) || (right.date ?? "").localeCompare(left.date ?? "");
       }
 
       if (workLogSortMode === "shortest") {
-        return left.hours - right.hours || right.date.localeCompare(left.date);
+        return (left.hours ?? Number.POSITIVE_INFINITY) - (right.hours ?? Number.POSITIVE_INFINITY) || (right.date ?? "").localeCompare(left.date ?? "");
       }
 
-      return right.date.localeCompare(left.date);
+      return (right.date ?? "").localeCompare(left.date ?? "");
     });
   }, [
     activePersonFilter,
@@ -1339,7 +1343,7 @@ export default function App() {
     const totalHours = filteredWorkLogs.reduce((sum, workLog) => {
       taskIds.add(workLog.taskId);
       workLog.participantIds.forEach((participantId) => participantIds.add(participantId));
-      return sum + workLog.hours;
+      return sum + (workLog.recordType === "reconstructed" ? 0 : workLog.hours ?? 0);
     }, 0);
 
     const summary: SummaryChipData[] = [
@@ -1427,7 +1431,7 @@ export default function App() {
             source: "task" as const,
             title: task.title,
           });
-        } else if (task.dueDate < today) {
+        } else if (task.dueDate && task.dueDate < today) {
           actions.push({
             detail: `${subsystemName} - ${ownerName} - was due ${formatDate(task.dueDate)}`,
             id: `overdue-${task.id}`,
@@ -1457,7 +1461,7 @@ export default function App() {
             source: "task" as const,
             title: task.title,
           });
-        } else if (task.dueDate <= dueSoonDate) {
+        } else if (task.dueDate && task.dueDate <= dueSoonDate) {
           actions.push({
             detail: `${subsystemName} - ${ownerName} - due ${formatDate(task.dueDate)}`,
             id: `due-soon-${task.id}`,
@@ -1473,16 +1477,19 @@ export default function App() {
       });
 
     const purchaseActions = purchaseItems
-      .filter((item) => item.approvalStatus === "pending" || item.orderStatus === "not-ordered")
-      .map((item) => ({
-        detail: `${taskById[item.taskId]?.title ?? "Procurement work"} - Qty ${item.quantity} - ${item.approvalStatus}`,
-        id: `purchase-${item.taskId}`,
-        label: "Procurement work",
-        onPressTargetId: item.taskId,
-        priority: item.approvalStatus === "approved" ? "high" as const : "medium" as const,
-        source: "purchase" as const,
-        title: taskById[item.taskId]?.title ?? item.title,
-      }));
+      .filter((item) => item.taskId && (item.approvalStatus === "pending" || item.orderStatus === "not-ordered"))
+      .map((item) => {
+        const task = item.taskId ? taskById[item.taskId] : undefined;
+        return {
+          detail: `${task?.title ?? "Procurement work"} - Qty ${item.quantity ?? "unknown"} - ${item.approvalStatus}`,
+          id: `purchase-${item.id}`,
+          label: "Procurement work",
+          onPressTargetId: item.taskId!,
+          priority: item.approvalStatus === "approved" ? "high" as const : "medium" as const,
+          source: "purchase" as const,
+          title: task?.title ?? item.title,
+        };
+      });
 
     const priorityRank = { critical: 0, high: 1, medium: 2 };
 
@@ -1493,7 +1500,7 @@ export default function App() {
   const homeTaskSummary = useMemo(() => {
     const openTasks = tasks.filter((task) => task.status !== "complete");
     const blockedTasks = openTasks.filter((task) => task.isBlocked);
-    const dueToday = openTasks.filter((task) => task.dueDate <= isoToday());
+    const dueToday = openTasks.filter((task) => task.dueDate === isoToday());
     const waitingQa = openTasks.filter((task) => task.status === "waiting-for-qa");
 
     return [
@@ -1705,7 +1712,7 @@ export default function App() {
   };
 
   const shiftTaskDueDates = async (tasksToShift: Task[], dayDelta: number) => {
-    const openTasksToShift = tasksToShift.filter((task) => task.status !== "complete");
+    const openTasksToShift = tasksToShift.filter((task) => task.status !== "complete" && task.dueDate !== null);
 
     if (openTasksToShift.length === 0 || dayDelta === 0) {
       return;
@@ -1723,7 +1730,7 @@ export default function App() {
             {
               method: "PATCH",
               body: JSON.stringify({
-                dueDate: shiftDateByDays(task.dueDate, dayDelta),
+                dueDate: shiftDateByDays(task.dueDate!, dayDelta),
               }),
             },
           ),
@@ -2025,6 +2032,7 @@ export default function App() {
   };
 
   const openEditWorkLogEditor = (workLog: WorkLog) => {
+    if (!isRecordedWorkLog(workLog)) return;
     setActiveWorkLogId(workLog.id);
     setWorkLogDraft(buildWorkLogDraft(workLog));
     setWorkLogError(null);
@@ -2397,6 +2405,7 @@ export default function App() {
     setWorkLogs([]);
     workLogQueue.dispose();
     setMaterials([]);
+    setMaterialTransactions([]);
     setManufacturingProcesses([]);
     setPurchaseItems([]);
     setPartDefinitions([]);
@@ -2596,6 +2605,8 @@ export default function App() {
     projectsById: Object.fromEntries(projects.map((project) => [project.id, project])),
     purchaseBrowse,
     materialsBrowse,
+    materialTransactions,
+    materials,
     partsBrowse,
     subsystemBrowse,
     appResponsiveStyles,

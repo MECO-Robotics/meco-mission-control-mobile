@@ -2,10 +2,10 @@ import type { WorkLog } from "../types/domain";
 
 export type WorkLogDraftSyncStatus = "pending" | "syncing" | "failed";
 
-export type WorkLogDraftPayload = Pick<
-  WorkLog,
-  "taskId" | "date" | "hours" | "participantIds" | "notes"
->;
+export type WorkLogDraftPayload = Pick<WorkLog, "taskId" | "participantIds" | "notes"> & {
+  date: string;
+  hours: number;
+};
 
 export type PendingWorkLogDraft = {
   attemptCount: number;
@@ -64,6 +64,21 @@ export function buildWorkLogDraftFingerprint(payload: WorkLogDraftPayload) {
     normalized.participantIds.join(","),
     normalized.notes,
   ].join("|");
+}
+
+export function isRecordedWorkLog(workLog: WorkLog) {
+  return workLog.recordType === undefined || workLog.recordType === "recorded";
+}
+
+export function buildRecordedWorkLogFingerprints(workLogs: WorkLog[]) {
+  const fingerprints = new Set<string>();
+  for (const workLog of workLogs) {
+    const { date, hours } = workLog;
+    if (isRecordedWorkLog(workLog) && date && hours !== null) {
+      fingerprints.add(buildWorkLogDraftFingerprint({ ...workLog, date, hours }));
+    }
+  }
+  return fingerprints;
 }
 
 function isStatus(value: unknown): value is WorkLogDraftSyncStatus {
@@ -223,9 +238,7 @@ export function reconcilePendingWorkLogDrafts(
   serverWorkLogs: WorkLog[],
   ownerKey: string | null = null,
 ) {
-  const serverFingerprints = new Set(
-    serverWorkLogs.map((workLog) => buildWorkLogDraftFingerprint(workLog)),
-  );
+  const serverFingerprints = buildRecordedWorkLogFingerprints(serverWorkLogs);
 
   return drafts.filter((draft) => {
     if ((draft.ownerKey ?? null) !== ownerKey) {

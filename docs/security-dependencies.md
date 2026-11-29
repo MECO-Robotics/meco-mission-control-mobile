@@ -12,21 +12,14 @@ version drift and expiry. Propagated parent findings must resolve to the same
 accepted advisory sources. Replacing an advisory ID for an unchanged package
 still fails. The existing Node test layer checks those rejection cases.
 
-## Temporary build-tool exceptions
+## Expo build dependencies
 
-Both exceptions expire at **2026-11-10 00:00 UTC**. They describe accepted build
-workstation exposure; they do not claim the packages are fixed. Remove the
-exception and use a verified patched version when upstream ships one.
-
-| Advisory | Pinned package | Affected range | Reachability |
-| --- | --- | --- | --- |
-| GHSA-vfj7-8cjw-p6xm | braces 3.0.3 | <=3.0.3 | micromatch in Metro/Jest build-time pattern matching; avoid running builds on untrusted trees or attacker-supplied glob patterns. |
-| GHSA-86w9-cpqp-85rv | node-forge 1.4.0 | <=1.4.0 | Expo CLI certificate utilities and local iOS signing; use trusted signing certificates and keys. |
-
-On 2026-10-10 the npm registry reported those pinned versions as the latest
-releases. npm audit's suggested Jest major migration retains Expo's Metro
-pattern-matching path; its suggested Expo 44 downgrade retains node-forge and
-breaks the current SDK. Neither is a valid remediation.
+The dependency audit has no active exceptions. GitHub withdrew
+[the braces advisory](https://github.com/advisories/GHSA-vfj7-8cjw-p6xm).
+The Expo CLI and its certificate utilities share a patched
+[node-forge release](https://github.com/digitalbazaar/forge/releases/tag/v1.4.4).
+The Expo CLI uses Zod 4.6.7, which covers
+[the Zod advisory](https://github.com/advisories/GHSA-mrhx-c7xc-m3w5).
 
 Actual Android and iOS production JavaScript exports with source maps contained
 no `braces`, `micromatch` or `node-forge` source modules. The Expo CLI
@@ -49,9 +42,8 @@ with a clean lockfile install check; no peer-conflict bypass is used.
 
 `--omit=dev` covers npm's production-classified dependency tree, including
 build tools distributed under Expo's production dependency edges. It does not
-prove the full development dependency tree has no advisories. The separate full
-`npm audit --json` report currently contains 46 high entries propagated from the
-two unpatched advisory sources and no critical entries; these remain recorded.
+prove the full development dependency tree has no advisories. Use the separate
+`npm audit --json` report to inspect development dependencies.
 
 Reproduce the review from a clean checkout:
 
@@ -64,6 +56,4 @@ npx expo export --platform android --platform ios --source-maps --no-bytecode --
 
 Inspect the `sources` arrays in both exported `.js.map` files to verify the
 runtime exclusion. CI and the pre-commit hook do not rely on a saved audit report:
-they fetch and validate the current report on every run. The audited signing and
-pattern-matching exposure remains a build-environment concern until upstream
-patches are available.
+they fetch and validate the current report on every run.
