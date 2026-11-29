@@ -495,7 +495,7 @@ export interface Artifact {
   photoUrl?: string;
 }
 
-export interface WorkLog { id: string; taskId: string; date: string; hours: number; participantIds: string[]; notes: string }
+export interface WorkLog { id: string; taskId: string; date: string | null; hours: number | null; participantIds: string[]; notes: string; recordType?: "recorded" | "source-evidence" | "reconstructed"; dateBasis?: "source" | "planned-start" | "planned-due" | "meeting-date" | "created-at" | "unknown"; sourceReference?: string }
 export interface AttendanceRecord { id: string; memberId: string; date: string; totalHours: number }
 export interface HelpRequest { id: string; taskId?: string | null; workLogId?: string | null; reason: string; mentorId: string; requestedById: string | null; createdAt: string; status: "requested" | RiskStatus }
 export interface DesignIteration { id: string; taskId?: string | null; artifactId?: string | null; artifactIds?: string[]; [key: string]: unknown }

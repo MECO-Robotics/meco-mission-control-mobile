@@ -4,6 +4,7 @@ import { Modal, Pressable, View } from "react-native";
 import { useState } from "react";
 
 import { Text } from "../../i18n";
+import { isRecordedWorkLog } from "../../services/workLogDraftSync";
 import {
   SUBVIEW_INTERACTION_GUIDANCE,
   WORKLOG_SORT_OPTIONS,
@@ -139,9 +140,9 @@ const renderScreen = () => {
         const task = taskById[workLog.taskId];
         const subsystemName = task ? (subsystemsById[(task.subsystemIds[0] ?? "")]?.name ?? "Unknown") : "Unknown";
         const isLocalDraft = Boolean(workLog.syncStatus);
-        const canEditWorkLog = isLocalDraft
+        const canEditWorkLog = isRecordedWorkLog(workLog) && (isLocalDraft
           ? workLog.syncStatus !== "syncing"
-          : canMentorApprove;
+          : canMentorApprove);
         const people = workLog.participantIds
           .map((participantId) => membersById[participantId]?.name)
           .filter((name): name is string => Boolean(name));
@@ -158,8 +159,8 @@ const renderScreen = () => {
           >
             <View style={styles.queueRowHeader}>
               <View style={styles.queueRowPrimaryText}>
-                <Text style={[styles.queueRowTitle, appResponsiveStyles.rowTitle]}>{formatDate(workLog.date)}</Text>
-                <Text style={[styles.queueRowSubtitle, appResponsiveStyles.rowSubtitle]}>{workLog.hours.toFixed(1)}h logged</Text>
+                <Text style={[styles.queueRowTitle, appResponsiveStyles.rowTitle]}>{workLog.date ? formatDate(workLog.date) : "Date not recorded"}</Text>
+                <Text style={[styles.queueRowSubtitle, appResponsiveStyles.rowSubtitle]}>{workLog.recordType === "reconstructed" ? "Reconstructed coverage, no time recorded" : workLog.hours === null ? "Time not recorded" : `${workLog.hours.toFixed(1)}h logged`}</Text>
               </View>
               <Text style={editTagStyle}>
                 {canEditWorkLog ? getWorkLogSyncLabel(workLog) : "VIEW"}
@@ -169,6 +170,9 @@ const renderScreen = () => {
             <Text style={[styles.queueMetaLine, appResponsiveStyles.metaLine]}>Task: {task?.title ?? "Missing task"}</Text>
             <Text style={[styles.queueMetaLine, appResponsiveStyles.metaLine]}>Subsystem: {subsystemName}</Text>
             <Text style={[styles.queueMetaLine, appResponsiveStyles.metaLine]}>People: {people.join(", ") || "Unassigned"}</Text>
+            {workLog.recordType === "reconstructed" ? <Text style={[styles.queueMetaLine, appResponsiveStyles.metaLine]}>Not evidence of work. Date basis: {workLog.dateBasis ?? "unknown"}.</Text> : null}
+            {workLog.recordType === "source-evidence" ? <Text style={[styles.queueMetaLine, appResponsiveStyles.metaLine]}>Source evidence. Date basis: {workLog.dateBasis ?? "unknown"}.</Text> : null}
+            {workLog.sourceReference ? <Text style={[styles.queueMetaLine, appResponsiveStyles.metaLine]}>Source: {workLog.sourceReference}</Text> : null}
             {workLog.syncStatus === "failed" ? (
               <Text style={[styles.queueMetaLine, appResponsiveStyles.metaLine]}>
                 Sync issue: {workLog.syncError ?? "Retry from Sync."}

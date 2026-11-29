@@ -155,8 +155,10 @@ import { WorkLogEditorModal } from "./src/app/editorModals/WorkLogEditorModal";
 import { appThemes, type AppThemeName } from "./src/theme";
 import type { AttendanceStatus, WorkLogListItem } from "./src/screens/types";
 import {
+  buildRecordedWorkLogFingerprints,
   buildWorkLogDraftFingerprint,
   enqueuePendingWorkLogDraft,
+  isRecordedWorkLog,
   reconcilePendingWorkLogDrafts,
   removePendingWorkLogDraft,
 } from "./src/services/workLogDraftSync";
@@ -1153,9 +1155,7 @@ export default function App() {
   });
   const { openCreateTaskEditor, openEditTaskEditor, openDuplicateTaskEditor, closeTaskEditor } = taskEditor;
   const workLogsForDisplay = useMemo<WorkLogListItem[]>(() => {
-    const serverFingerprints = new Set(
-      workLogs.map((workLog) => buildWorkLogDraftFingerprint(workLog)),
-    );
+    const serverFingerprints = buildRecordedWorkLogFingerprints(workLogs);
     const localDraftRows = visiblePendingWorkLogDrafts
       .filter(
         (draft) =>
@@ -1175,7 +1175,9 @@ export default function App() {
     responsibleGroups.find((group) => group.id === activeResponsibleGroupId)?.name ?? "All groups";
   const taskLoggedHoursById = useMemo(() => {
     return workLogsForDisplay.reduce<Record<string, number>>((hoursByTaskId, workLog) => {
-      hoursByTaskId[workLog.taskId] = (hoursByTaskId[workLog.taskId] ?? 0) + workLog.hours;
+      if (workLog.recordType !== "reconstructed" && workLog.hours !== null) {
+        hoursByTaskId[workLog.taskId] = (hoursByTaskId[workLog.taskId] ?? 0) + workLog.hours;
+      }
       return hoursByTaskId;
     }, {});
   }, [workLogsForDisplay]);
@@ -1311,18 +1313,18 @@ export default function App() {
 
     return filtered.sort((left, right) => {
       if (workLogSortMode === "oldest") {
-        return left.date.localeCompare(right.date);
+        return (left.date ?? "").localeCompare(right.date ?? "");
       }
 
       if (workLogSortMode === "longest") {
-        return right.hours - left.hours || right.date.localeCompare(left.date);
+        return (right.hours ?? -1) - (left.hours ?? -1) || (right.date ?? "").localeCompare(left.date ?? "");
       }
 
       if (workLogSortMode === "shortest") {
-        return left.hours - right.hours || right.date.localeCompare(left.date);
+        return (left.hours ?? Number.POSITIVE_INFINITY) - (right.hours ?? Number.POSITIVE_INFINITY) || (right.date ?? "").localeCompare(left.date ?? "");
       }
 
-      return right.date.localeCompare(left.date);
+      return (right.date ?? "").localeCompare(left.date ?? "");
     });
   }, [
     activePersonFilter,
@@ -1341,7 +1343,7 @@ export default function App() {
     const totalHours = filteredWorkLogs.reduce((sum, workLog) => {
       taskIds.add(workLog.taskId);
       workLog.participantIds.forEach((participantId) => participantIds.add(participantId));
-      return sum + workLog.hours;
+      return sum + (workLog.recordType === "reconstructed" ? 0 : workLog.hours ?? 0);
     }, 0);
 
     const summary: SummaryChipData[] = [
@@ -2030,6 +2032,7 @@ export default function App() {
   };
 
   const openEditWorkLogEditor = (workLog: WorkLog) => {
+    if (!isRecordedWorkLog(workLog)) return;
     setActiveWorkLogId(workLog.id);
     setWorkLogDraft(buildWorkLogDraft(workLog));
     setWorkLogError(null);
