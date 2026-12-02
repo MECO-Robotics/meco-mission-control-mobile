@@ -46,13 +46,6 @@ export const PLANNED_ATTENDANCE_DAY_OPTIONS = [
   { id: "sunday", label: "Sun" },
 ] as const;
 
-export function shouldQueueWorkLogDraftAfterError(error: unknown) {
-  return (
-    error instanceof ApiNetworkError ||
-    (error instanceof ApiRequestError && error.status >= 500)
-  );
-}
-
 export function backendReachabilityAfterError(
   error: unknown,
 ): BackendReachability {

@@ -15,7 +15,7 @@ import {
 } from "./workLogDraftSync";
 
 const STORAGE_PREFIX = "meco-mobile-work-log-drafts:v2:";
-const INSTALLATION_KEY = "meco-mobile-work-log-draft-key:v1";
+const INSTALLATION_KEY = "meco-mobile-work-log-draft-key.v1";
 const RETENTION_MS = 7 * 24 * 60 * 60 * 1000;
 
 type EncryptedDraftEnvelope = {
@@ -86,7 +86,7 @@ async function storageKey(ownerKey: string) {
   return `${STORAGE_PREFIX}${await ownerHash(ownerKey)}`;
 }
 
-export async function loadPendingWorkLogDrafts(ownerKey: string, now = new Date()) {
+export async function loadPendingWorkLogDrafts(ownerKey: string, now = new Date()): Promise<PendingWorkLogDraft[]> {
   const keyName = await storageKey(ownerKey);
   const rawValue = await AsyncStorage.getItem(keyName);
   const envelope = parseEnvelope(rawValue);

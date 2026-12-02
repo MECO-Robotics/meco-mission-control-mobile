@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { readFile, readdir } from "node:fs/promises";
 import path from "node:path";
 import test from "node:test";
+import { runInNewContext } from "node:vm";
 import { spawnSync } from "node:child_process";
 
 const root = path.resolve(import.meta.dirname, "..");
@@ -142,4 +143,28 @@ test("selected remote contract verifies", () => {
   `], { cwd: root, encoding: "utf8", env: { ...process.env, CI: "true", PLATFORM_BOOTSTRAP_CONTRACT_SOURCE_PATH: "", PLATFORM_BOOTSTRAP_CONTRACT_BRANCH: "pinned-revision" } });
   assert.equal(result.status, 0, result.stderr);
   assert.match(result.stdout, /pinned-revision/);
+});
+
+test("promotion carries forward unchanged jobs only within the latest successful run", async () => {
+  const workflow = await readWorkflow("ci.yml");
+  const block = runBlocks(workflow).find((script) => script.includes("const promotionSourceRef"));
+  const script = block.match(/node <<'NODE'\n([\s\S]*?)\n\s*NODE/)[1];
+  async function evaluate(attempts) {
+    const fetch = async (url) => {
+      let data;
+      if (url.endsWith("/branches/development")) data = { commit: { sha: "abc" } };
+      else if (url.includes("/workflows/ci.yml/runs?")) data = { workflow_runs: [
+        { id: 42, status: "completed", conclusion: "success", run_attempt: attempts.length, head_sha: "abc" },
+      ] };
+      else {
+        const attempt = Number(url.match(/\/runs\/42\/attempts\/(\d+)\/jobs/)[1]);
+        data = { jobs: Object.entries(attempts[attempt - 1]).map(([name, conclusion]) => ({ name, conclusion })) };
+      }
+      return { ok: true, json: async () => data };
+    };
+    await runInNewContext(`(async () => { ${script} })()`, { fetch, process: { env: {} }, console });
+  }
+  await evaluate([{ "ci-validate": "success", "snapshot-validate": "failure" }, { "snapshot-validate": "success" }]);
+  await assert.rejects(evaluate([{ "ci-validate": "success", "snapshot-validate": "success" }, { "snapshot-validate": "skipped" }]), /snapshot-validate/);
+  await assert.rejects(evaluate([{ "snapshot-validate": "success" }]), /ci-validate/);
 });

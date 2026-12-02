@@ -18,21 +18,23 @@ function renderTeams(screenProps: AppScreenProps) {
   return render(createElement(AppThemeProvider, { value: { colors: appThemes.light, mode: "light" } }, createElement(TeamsScreen, screenProps)));
 }
 
-test("confirmed team edits and archive/restore mutations refresh bootstrap", async () => {
+test("team edits and archive/restore rely on the reconciled mutation", async () => {
   const screenProps = props();
   const view = renderTeams(screenProps);
 
   fireEvent.press(view.getByText("Edit team"));
   fireEvent.press(view.getByText("Update team"));
-  await waitFor(() => expect(screenProps.syncFromBackend).toHaveBeenCalledTimes(1));
+  await waitFor(() => expect(screenProps.mutate).toHaveBeenCalledTimes(1));
 
   fireEvent.press(view.getByText("Archive"));
-  await waitFor(() => expect(screenProps.syncFromBackend).toHaveBeenCalledTimes(2));
+  await waitFor(() => expect(screenProps.mutate).toHaveBeenCalledTimes(2));
 
   const archivedProps = props(true);
   view.rerender(createElement(AppThemeProvider, { value: { colors: appThemes.light, mode: "light" } }, createElement(TeamsScreen, archivedProps)));
   fireEvent.press(view.getByRole("button", { name: "Show teams: Active" }));
   fireEvent.press(view.getByText("Archived"));
   fireEvent.press(view.getByText("Restore"));
-  await waitFor(() => expect(archivedProps.syncFromBackend).toHaveBeenCalledTimes(1));
+  await waitFor(() => expect(archivedProps.mutate).toHaveBeenCalledTimes(1));
+  expect(screenProps.syncFromBackend).not.toHaveBeenCalled();
+  expect(archivedProps.syncFromBackend).not.toHaveBeenCalled();
 });

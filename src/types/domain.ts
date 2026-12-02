@@ -495,10 +495,20 @@ export interface Artifact {
   photoUrl?: string;
 }
 
-export interface WorkLog { id: string; taskId: string; date: string | null; hours: number | null; participantIds: string[]; notes: string; recordType?: "recorded" | "source-evidence" | "reconstructed"; dateBasis?: "source" | "planned-start" | "planned-due" | "meeting-date" | "created-at" | "unknown"; sourceReference?: string }
+export interface WorkLog { id: string; submissionId?: string; createdById?: string | null; taskId: string; date: string | null; hours: number | null; participantIds: string[]; notes: string; recordType?: "recorded" | "source-evidence" | "reconstructed"; dateBasis?: "source" | "planned-start" | "planned-due" | "meeting-date" | "created-at" | "unknown"; sourceReference?: string }
 export interface AttendanceRecord { id: string; memberId: string; date: string; totalHours: number }
 export interface HelpRequest { id: string; taskId?: string | null; workLogId?: string | null; reason: string; mentorId: string; requestedById: string | null; createdAt: string; status: "requested" | RiskStatus }
-export interface DesignIteration { id: string; taskId?: string | null; artifactId?: string | null; artifactIds?: string[]; [key: string]: unknown }
+export interface DesignIteration {
+  id: string;
+  sourceType: "qa" | "test";
+  findingId: string;
+  projectId: string;
+  targetRefs: DomainReference[];
+  notes: string;
+  status: "planned" | "in-progress" | "complete";
+  createdAt: string;
+  updatedAt: string;
+}
 
 export interface PlatformBootstrapPayload {
   seasons: Season[];
@@ -532,7 +542,7 @@ export interface PlatformBootstrapPayload {
   workLogs: WorkLog[];
   attendanceRecords: AttendanceRecord[];
   milestoneRequirements: MilestoneRequirement[];
-  designIterations?: DesignIteration[];
+  designIterations: DesignIteration[];
 }
 
 export interface PublicAuthConfig { enabled: boolean; googleClientId: string | null; hostedDomain: string; emailEnabled: boolean; devBypassAvailable?: boolean }

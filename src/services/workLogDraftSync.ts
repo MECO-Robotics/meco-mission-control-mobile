@@ -11,7 +11,7 @@ export type PendingWorkLogDraft = {
   attemptCount: number;
   createdAt: string;
   error?: string;
-  fingerprint: string;
+  rejected?: boolean;
   id: string;
   ownerKey?: string;
   payload: WorkLogDraftPayload;
@@ -20,15 +20,12 @@ export type PendingWorkLogDraft = {
 };
 
 type EnqueuePendingWorkLogDraftOptions = {
+  submissionId?: string;
   attemptCount?: number;
   error?: string;
   ownerKey?: string | null;
   status?: WorkLogDraftSyncStatus;
 };
-
-function normalizeNotes(notes: string) {
-  return notes.trim().replace(/\s+/g, " ");
-}
 
 function normalizeParticipantIds(participantIds: string[]) {
   return Array.from(
@@ -48,37 +45,12 @@ export function normalizeWorkLogDraftPayload(
     date: payload.date.trim(),
     hours: Number(payload.hours),
     participantIds: normalizeParticipantIds(payload.participantIds),
-    notes: normalizeNotes(payload.notes),
+    notes: payload.notes.trim(),
   };
-}
-
-export function buildWorkLogDraftFingerprint(payload: WorkLogDraftPayload) {
-  const normalized = normalizeWorkLogDraftPayload(payload);
-
-  // Fingerprints let us detect duplicate local drafts and already-uploaded
-  // server work logs without relying on local-only draft ids.
-  return [
-    normalized.taskId,
-    normalized.date,
-    String(normalized.hours),
-    normalized.participantIds.join(","),
-    normalized.notes,
-  ].join("|");
 }
 
 export function isRecordedWorkLog(workLog: WorkLog) {
   return workLog.recordType === undefined || workLog.recordType === "recorded";
-}
-
-export function buildRecordedWorkLogFingerprints(workLogs: WorkLog[]) {
-  const fingerprints = new Set<string>();
-  for (const workLog of workLogs) {
-    const { date, hours } = workLog;
-    if (isRecordedWorkLog(workLog) && date && hours !== null) {
-      fingerprints.add(buildWorkLogDraftFingerprint({ ...workLog, date, hours }));
-    }
-  }
-  return fingerprints;
 }
 
 function isStatus(value: unknown): value is WorkLogDraftSyncStatus {
@@ -100,15 +72,13 @@ function isPendingWorkLogDraft(value: unknown): value is PendingWorkLogDraft {
   return (
     typeof candidate.id === "string" &&
     candidate.id.length > 0 &&
-    typeof candidate.fingerprint === "string" &&
-    candidate.fingerprint.length > 0 &&
     isStatus(candidate.status) &&
     typeof candidate.createdAt === "string" &&
     typeof candidate.updatedAt === "string" &&
     typeof candidate.attemptCount === "number" &&
     typeof payload.taskId === "string" &&
     typeof payload.date === "string" &&
-    typeof payload.hours === "number" &&
+    typeof payload.hours === "number" && Number.isFinite(payload.hours) && payload.hours > 0 &&
     Array.isArray(payload.participantIds) &&
     payload.participantIds.every((participantId) => typeof participantId === "string") &&
     (candidate.ownerKey === undefined || typeof candidate.ownerKey === "string") &&
@@ -135,7 +105,6 @@ export function parsePendingWorkLogDrafts(rawValue: string | null) {
 
   return value.filter(isPendingWorkLogDraft).map((draft) => ({
     ...draft,
-    fingerprint: buildWorkLogDraftFingerprint(draft.payload),
     payload: normalizeWorkLogDraftPayload(draft.payload),
     // A sync can be interrupted by app shutdown; retry those drafts normally.
     status: draft.status === "syncing" ? "pending" : draft.status,
@@ -149,16 +118,18 @@ export function enqueuePendingWorkLogDraft(
   options: EnqueuePendingWorkLogDraftOptions = {},
 ) {
   const normalizedPayload = normalizeWorkLogDraftPayload(payload);
-  const fingerprint = buildWorkLogDraftFingerprint(normalizedPayload);
+  if (!Number.isFinite(normalizedPayload.hours) || normalizedPayload.hours <= 0) {
+    throw new Error("Enter a finite, positive number of hours.");
+  }
   const ownerKey = options.ownerKey ?? null;
   const existingDraft = drafts.find(
     (draft) =>
-      draft.fingerprint === fingerprint &&
+      draft.id === options.submissionId &&
       (draft.ownerKey ?? null) === ownerKey,
   );
 
   if (existingDraft) {
-    // Treat repeated save attempts for the same user/content as idempotent.
+    // A second save from the same open editor represents the same submission.
     return {
       didCreate: false,
       draft: existingDraft,
@@ -171,8 +142,7 @@ export function enqueuePendingWorkLogDraft(
     attemptCount: options.attemptCount ?? 0,
     createdAt: timestamp,
     error: options.error,
-    fingerprint,
-    id: `work-log-draft-${now.getTime()}-${Math.random().toString(36).slice(2, 8)}`,
+    id: options.submissionId ?? `work-log-draft-${now.getTime()}-${Math.random().toString(36).slice(2, 8)}`,
     ownerKey: ownerKey ?? undefined,
     payload: normalizedPayload,
     status: options.status ?? "pending",
@@ -199,6 +169,7 @@ export function markPendingWorkLogDraftSyncing(
           ...draft,
           attemptCount: draft.attemptCount + 1,
           error: undefined,
+          rejected: undefined,
           status: "syncing" as const,
           updatedAt: timestamp,
         }
@@ -211,6 +182,7 @@ export function markPendingWorkLogDraftFailed(
   draftId: string,
   error: string,
   now = new Date(),
+  rejected = false,
 ) {
   const timestamp = now.toISOString();
 
@@ -219,6 +191,7 @@ export function markPendingWorkLogDraftFailed(
       ? {
           ...draft,
           error,
+          rejected,
           status: "failed" as const,
           updatedAt: timestamp,
         }
@@ -233,12 +206,16 @@ export function removePendingWorkLogDraft(
   return drafts.filter((draft) => draft.id !== draftId);
 }
 
+export function submittedByMember(workLogs: WorkLog[], actorId: string | undefined) {
+  return actorId ? workLogs.filter((log) => log.createdById === actorId) : [];
+}
+
 export function reconcilePendingWorkLogDrafts(
   drafts: PendingWorkLogDraft[],
   serverWorkLogs: WorkLog[],
   ownerKey: string | null = null,
 ) {
-  const serverFingerprints = buildRecordedWorkLogFingerprints(serverWorkLogs);
+  const submissions = new Set(serverWorkLogs.filter(isRecordedWorkLog).map((log) => log.submissionId));
 
   return drafts.filter((draft) => {
     if ((draft.ownerKey ?? null) !== ownerKey) {
@@ -246,6 +223,6 @@ export function reconcilePendingWorkLogDrafts(
       return true;
     }
 
-    return !serverFingerprints.has(draft.fingerprint);
+    return !submissions.has(draft.id);
   });
 }

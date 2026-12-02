@@ -9,7 +9,8 @@ type PersistedAuthSession = MobileSessionResponse & {
 };
 
 const DEVICE_NUMBER_STORAGE_KEY = "meco-mobile-device-number:v1";
-const SESSION_SECURE_STORAGE_KEY = "meco-mobile-auth-session:v3";
+const SIGNED_OUT_KEY = "meco-mobile-signed-out";
+const SESSION_SECURE_STORAGE_KEY = "meco-mobile-auth-session.v3";
 
 function isDeviceNumber(value: unknown): value is string {
   return typeof value === "string" && /^\d{12,15}$/.test(value);
@@ -141,6 +142,7 @@ async function writeStoredSessionRaw(rawValue: string | null) {
 }
 
 export async function loadPersistedAuthSession(deviceNumber: string) {
+  if (await AsyncStorage.getItem(SIGNED_OUT_KEY)) return null;
   const rawValue = await readStoredSessionRaw();
   const parsed = parsePersistedSession(rawValue);
 
@@ -164,10 +166,16 @@ export async function loadPersistedAuthSession(deviceNumber: string) {
 
 export async function savePersistedAuthSession(session: PersistedAuthSession) {
   await writeStoredSessionRaw(JSON.stringify(session));
+  await AsyncStorage.removeItem(SIGNED_OUT_KEY);
 }
 
 export async function clearPersistedAuthSession() {
-  await writeStoredSessionRaw(null);
+  try {
+    await writeStoredSessionRaw(null);
+  } catch {
+    // When the keychain is locked, persist the logout independently of the credential.
+    await AsyncStorage.setItem(SIGNED_OUT_KEY, "1");
+  }
 }
 
 export type { PersistedAuthSession };

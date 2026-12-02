@@ -173,7 +173,7 @@ Work-log creation has an offline-safe mobile fallback. Draft payloads are
 encrypted with XChaCha20-Poly1305 under an installation key held in SecureStore;
 only ciphertext and expiry metadata are kept in AsyncStorage. The account and
 schema version are authenticated as associated data. Same-account drafts remain
-available for seven days after logout, while other accounts' drafts stay hidden.
+available for seven days after the last draft write, while other accounts' drafts stay hidden.
 Corrupt, expired, or undecryptable envelopes are purged.
 
 The server remains authoritative for permissions: any internal user may create
