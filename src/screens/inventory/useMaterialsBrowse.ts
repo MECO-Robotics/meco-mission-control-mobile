@@ -17,11 +17,18 @@ export function useMaterialsBrowse({ materials, purchaseItems, kind = "materials
   }));
   const materialRollups = useMemo(() => {
     const rows: MaterialRollup[] = [];
+    const incoming = new Map<string, { count: number; quantity: number }>();
+    for (const item of purchaseItems) {
+      if (!item.materialId || item.approvalStatus === "rejected" || item.orderStatus === "delivered" || item.orderStatus === "cancelled") continue;
+      const totals = incoming.get(item.materialId) ?? { count: 0, quantity: 0 };
+      totals.count += 1;
+      totals.quantity += purchaseQuantities(item).remaining ?? 0;
+      incoming.set(item.materialId, totals);
+    }
 
     for (const material of materials) {
-      const relatedPurchases = purchaseItems.filter((item) => item.materialId === material.id);
-      const openPurchases = relatedPurchases.filter((item) => item.approvalStatus !== "rejected" && !["delivered", "cancelled"].includes(item.orderStatus));
-      const openPurchaseQuantity = normalizeQuantity(openPurchases.reduce((sum, item) => sum + (purchaseQuantities(item).remaining ?? 0), 0));
+      const totals = incoming.get(material.id);
+      const openPurchaseQuantity = normalizeQuantity(totals?.quantity ?? 0);
       rows.push({
         id: material.id,
         name: material.name,
@@ -29,7 +36,7 @@ export function useMaterialsBrowse({ materials, purchaseItems, kind = "materials
         onHand: material.onHandQuantity,
         reorderPoint: material.reorderPoint,
         openDemand: 0,
-        openPurchaseCount: openPurchases.length,
+        openPurchaseCount: totals?.count ?? 0,
         openPurchaseQuantity,
         suggestedOrderQuantity: material.onHandQuantity === null || material.reorderPoint === null
           ? null
