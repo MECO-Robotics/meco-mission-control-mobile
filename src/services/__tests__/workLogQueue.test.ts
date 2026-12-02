@@ -70,6 +70,31 @@ test("serializes writes and makes a new same-owner session load after an old pen
   expect(restored.getSnapshot()).toEqual([]);
 });
 
+test("a save during an active upload joins the current pass once", async () => {
+  const { queue, persisted } = setup();
+  await queue.ready();
+  const first = queue.getSnapshot()[0];
+  const started = deferred();
+  const released = deferred();
+  const upload = jest.fn(async (draft: PendingWorkLogDraft) => {
+    if (draft.id === first.id) {
+      started.resolve();
+      await released.promise;
+      throw new Error("first unavailable");
+    }
+  });
+  const run = () => queue.sync([], upload, async () => undefined, () => false, String);
+  const draining = run();
+  await started.promise;
+  await queue.update((current) => enqueuePendingWorkLogDraft(current, { ...payload, notes: "Second" }, new Date(), { ownerKey: owner, submissionId: "second" }).drafts);
+  await run();
+  await run();
+  released.resolve();
+  await draining;
+  expect(upload.mock.calls.map(([draft]) => draft.id)).toEqual([first.id, "second"]);
+  expect(persisted().map((draft) => [draft.id, draft.status])).toEqual([[first.id, "failed"]]);
+});
+
 test("an old session upload cannot run task callbacks or upload subsequent drafts", async () => {
   const { queue } = setup(); await queue.ready();
   await queue.update((current) => enqueuePendingWorkLogDraft(current, { ...payload, notes: "Second" }, new Date(), { ownerKey: owner }).drafts);

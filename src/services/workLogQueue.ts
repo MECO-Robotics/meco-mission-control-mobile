@@ -27,7 +27,7 @@ export function createWorkLogQueue(owner: string | null, storage: Storage = {
   let active = true;
   let generation = 0;
   const isActive = () => active && isSessionCurrent();
-  let syncing = false;
+  let syncIds: Set<string> | null = null;
   let loaded: Promise<void> | undefined;
   const listeners = new Set<() => void>();
   const publish = (next: PendingWorkLogDraft[]) => {
@@ -75,14 +75,20 @@ export function createWorkLogQueue(owner: string | null, storage: Storage = {
       isSessionError: (error: unknown) => boolean,
       message: (error: unknown) => string,
       wasRejected: (error: unknown) => boolean = () => false) {
-      if (syncing || !isActive() || !owner) return null;
-      syncing = true;
+      if (!isActive() || !owner) return null;
+      if (syncIds) {
+        // Set iteration includes IDs appended while an earlier upload awaits its response.
+        for (const draft of drafts) syncIds.add(draft.id);
+        return null;
+      }
+      const ids = new Set<string>();
+      syncIds = ids;
       const currentGeneration = generation;
       const canContinue = () => isActive() && generation === currentGeneration;
       let errorMessage: string | null = null;
       try {
         await update((current) => reconcilePendingWorkLogDrafts(current, serverLogs, owner));
-        const ids = drafts.map((draft) => draft.id);
+        for (const draft of drafts) ids.add(draft.id);
         for (const id of ids) {
           if (!canContinue()) break;
           await update((current) => markPendingWorkLogDraftSyncing(current, id));
@@ -104,7 +110,7 @@ export function createWorkLogQueue(owner: string | null, storage: Storage = {
         }
         return { error: errorMessage };
       } finally {
-        syncing = false;
+        syncIds = null;
       }
     },
   };
