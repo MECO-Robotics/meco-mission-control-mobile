@@ -44,7 +44,7 @@ test("pending QA activity shows actions only for active requests and opens the a
       "active-mentor": { id: "active-mentor", name: "Active mentor" },
     },
     partDefinitionsById: {}, openCreateQaReportEditor, qaRequests: [completed, cancelled, active], qaReports: [],
-    rosterMentors: [], taskById: { [task.id]: task }, taskDependencies: [], tasks: [task], workLogs: [],
+    projects: [], rosterMentors: [], taskById: { [task.id]: task }, taskDependencies: [], tasks: [task], workLogs: [],
   } as never));
 
   expect(view.getByText("active-request subject")).toBeTruthy();

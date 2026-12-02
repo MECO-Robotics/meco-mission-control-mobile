@@ -85,6 +85,7 @@ export type BlockerFilterMode =
   | "needs-purchase"
   | "unassigned";
 export type QaReportDraft = {
+  projectId: string;
   taskId: string;
   participantIdsText: string;
   result: "pass" | "minor-fix" | "iteration-worthy";

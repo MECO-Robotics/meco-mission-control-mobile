@@ -103,7 +103,8 @@ export interface AppScreenProps {
   openCreateWorkLogEditor: (taskId?: string) => void;
   openWorkLogFromTimer: () => void;
   approvePurchaseItem: (item: PurchaseItem, approved: boolean) => Promise<void>;
-  createQaRequest: (subject: string, mentorId: string, taskId?: string | null) => void;
+  syncError: string | null;
+  createQaRequest: (input: Pick<QaRequest, "subject" | "mentorId" | "projectId" | "targetRefs">) => Promise<boolean>;
   openEditMemberEditor: (memberId: string) => void;
   openEditPartDefinitionEditor: (partDefinitionId: string) => void;
   updatePartInstance: (item: PartInstance, patch: Partial<Pick<PartInstance, "location">>) => Promise<void>;
