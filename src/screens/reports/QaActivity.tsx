@@ -5,6 +5,7 @@ import { Pressable, View } from "react-native";
 
 import { Text } from "../../i18n";
 import { buildHelpRequestDisplayRows } from "../../data/helpRequests";
+import { eligibleTaskMentors } from "../../data/taskPeople";
 import { formatDateTime } from "../../ui/helpers";
 import { styles } from "../../ui/styles";
 import {
@@ -16,6 +17,7 @@ import {
   WorkspacePanel,
 } from "../../ui/ui";
 
+import type { Task } from "../../types/domain";
 import type { AppScreenProps } from "../types";
 import { QaReviewDetail } from "./QaReviewDetail";
 import { getQaReviewTaskId, isActiveQaRequest } from "../../app/appModel";
@@ -45,13 +47,21 @@ export function QaActivity(props: AppScreenProps & { mode: "pending" | "history"
     workLogs,
   } = props;
   const [isQaRequestOpen, setIsQaRequestOpen] = useState(false);
-  const [qaRequestDraft, setQaRequestDraft] = useState({
+  const initialRequest = {
+    projectId: props.projects[0]?.id ?? "",
     taskId: "",
-    subject: "",
+    subject: null as string | null,
     mentorId: rosterMentors[0]?.id ?? "",
-  });
+  };
+  const [qaRequestDraft, setQaRequestDraft] = useState(initialRequest);
   const [selectedQaReviewId, setSelectedQaReviewId] = useState<string | null>(null);
-  const mentorOptions = rosterMentors.map((mentor) => ({ id: mentor.id, name: mentor.name }));
+  const [submitAttempted, setSubmitAttempted] = useState(false);
+  const selectedTask = taskById[qaRequestDraft.taskId];
+  const reviewersFor = (task?: Task) => task
+    ? eligibleTaskMentors(rosterMentors, props.projects.find((project) => project.id === task.projectId)?.seasonId)
+    : rosterMentors;
+  const reviewers = reviewersFor(selectedTask);
+  const mentorOptions = reviewers.map((mentor) => ({ id: mentor.id, name: mentor.name }));
   const taskOptions = tasks.map((task) => ({ id: task.id, name: task.title }));
   const workLogsById = Object.fromEntries(
     workLogs.map((workLog) => [workLog.id, workLog]),
@@ -62,19 +72,28 @@ export function QaActivity(props: AppScreenProps & { mode: "pending" | "history"
     taskById,
     workLogsById,
   });
-  const canSubmitQaRequest = Boolean(
-    (qaRequestDraft.subject.trim() || qaRequestDraft.taskId) && qaRequestDraft.mentorId,
-  );
+  const subjectText = qaRequestDraft.subject ?? selectedTask?.title ?? "";
+  const subject = subjectText.trim();
+  const projectId = selectedTask?.projectId ?? qaRequestDraft.projectId;
+  const validationError = qaRequestDraft.taskId && !selectedTask ? "Choose an available task or clear the task selection."
+    : !props.projects.some((project) => project.id === projectId) ? "Choose a project for the QA request."
+    : subject.length < 2 ? "Describe what needs QA in at least two characters."
+    : !reviewers.some((member) => member.id === qaRequestDraft.mentorId) ? "Choose a mentor reviewer."
+    : null;
+  const requestError = validationError ?? props.syncError;
   const selectedQaReview = qaReports.find((review) => review.id === selectedQaReviewId);
   const sortedQaReviews = useMemo(() => sortQaReviews(qaReports, taskById, taskDependencies), [qaReports, taskById, taskDependencies]);
   const activeQaRequests = qaRequests.filter(isActiveQaRequest);
-  const submitQaRequest = () => {
-    if (!canSubmitQaRequest) {
-      return;
-    }
-
-    createQaRequest(qaRequestDraft.subject, qaRequestDraft.mentorId, qaRequestDraft.taskId);
-    setQaRequestDraft({ taskId: "", subject: "", mentorId: rosterMentors[0]?.id ?? "" });
+  const submitQaRequest = async () => {
+    setSubmitAttempted(true);
+    if (validationError) return;
+    const saved = await createQaRequest({
+      subject, projectId, mentorId: qaRequestDraft.mentorId,
+      targetRefs: selectedTask ? [{ kind: "task", id: selectedTask.id }] : [],
+    });
+    if (!saved) return;
+    setSubmitAttempted(false);
+    setQaRequestDraft(initialRequest);
     setIsQaRequestOpen(false);
   };
 
@@ -85,7 +104,7 @@ const renderScreen = () => {
       subtitle={props.mode === "pending" ? "Requests awaiting review." : props.mode === "history" ? "Review outcomes, evidence, and follow-up." : "Requests for mentor support."}
       actions={props.mode === "pending" ?
         <ActionButton
-          onPress={() => setIsQaRequestOpen(true)}
+          onPress={() => { setSubmitAttempted(false); setIsQaRequestOpen(true); }}
           variant="primary"
           responsiveStyles={appResponsiveStyles}
         >
@@ -107,8 +126,8 @@ const renderScreen = () => {
               Add the item that needs review and choose the mentor reviewer.
             </Text>
           </View>
-          <StatusPill label="Requested" value="requested" />
         </View>
+        {submitAttempted && requestError ? <Text accessibilityRole="alert">{requestError}</Text> : null}
         <DropdownField
           clearLabel="No linked task"
           label="Linked task"
@@ -118,13 +137,20 @@ const renderScreen = () => {
             setQaRequestDraft((current) => ({
               ...current,
               taskId: value,
-              subject: task ? task.title : current.subject,
+              mentorId: reviewersFor(task).some((mentor) => mentor.id === current.mentorId) ? current.mentorId : "",
             }));
           }}
           options={taskOptions}
           placeholder="Select task"
           value={qaRequestDraft.taskId}
         />
+        {!selectedTask ? <DropdownField
+          label="Project"
+          onChange={(value) => setQaRequestDraft((current) => ({ ...current, projectId: value }))}
+          options={props.projects.map((project) => ({ id: project.id, name: project.name }))}
+          placeholder="Select project"
+          value={qaRequestDraft.projectId}
+        /> : null}
         <ModalField
           label="What needs QA"
           multiline
@@ -132,7 +158,7 @@ const renderScreen = () => {
             setQaRequestDraft((current) => ({ ...current, subject: value }))
           }
           placeholder="Describe the task, part, code change, or evidence that needs QA"
-          value={qaRequestDraft.subject}
+          value={subjectText}
         />
         <DropdownField
           clearLabel="No mentor"
@@ -193,6 +219,7 @@ const renderScreen = () => {
           const requesterLabel = requester ?? "Unknown student";
           const linkedTaskId = request.targetRefs.find((target) => target.kind === "task")?.id;
           const linkedTask = linkedTaskId ? taskById[linkedTaskId] : null;
+          const canWriteReport = canSubmitQa && (!linkedTaskId || Boolean(linkedTask));
 
           return (
             <View key={request.id} style={[styles.queueRowCard, appResponsiveStyles.rowCard]}>
@@ -220,16 +247,16 @@ const renderScreen = () => {
               <View style={styles.quickActionRow}>
                 <Pressable
                   accessibilityRole="button"
-                  accessibilityState={{ disabled: !linkedTask || !canSubmitQa }}
-                  disabled={!linkedTask || !canSubmitQa}
+                  accessibilityState={{ disabled: !canWriteReport }}
+                  disabled={!canWriteReport}
                   onPress={() => {
-                    if (linkedTask && canSubmitQa) {
-                      openCreateQaReportEditor(linkedTask.id, request.id);
+                    if (canWriteReport) {
+                      openCreateQaReportEditor(linkedTaskId ?? "", request.id);
                     }
                   }}
                   style={[
                     styles.quickActionButton,
-                    !linkedTask || !canSubmitQa ? { opacity: 0.45 } : null,
+                    !canWriteReport ? { opacity: 0.45 } : null,
                     appResponsiveStyles.quickActionButton,
                   ]}
                 >
