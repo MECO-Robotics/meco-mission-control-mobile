@@ -35,6 +35,7 @@ export function WorkLogsScreen(props: AppScreenProps) {
     openWorkLogFromTimer,
     openEditWorkLogEditor,
     pauseWorkLogTimer,
+    discardPausedWorkLogTimer,
     setWorkLogSearch,
     setWorkLogSortMode,
     setWorkLogSubsystemFilter,
@@ -51,6 +52,7 @@ export function WorkLogsScreen(props: AppScreenProps) {
     workTimerIsActive,
     workTimerIsPaused,
   } = props;
+  const [discardTimerId, setDiscardTimerId] = useState<string | null>(null);
   const [isAddMenuVisible, setIsAddMenuVisible] = useState(false);
   const [isFiltersVisible, setIsFiltersVisible] = useState(false);
 
@@ -116,13 +118,24 @@ const renderScreen = () => {
             <Text style={editTagStyle}>{workTimerIsPaused ? "PAUSED" : "RUNNING"}</Text>
           </View>
           <View style={styles.quickActionRow}>
-            {workTimerIsPaused ? (
-              <Pressable
-                onPress={openWorkLogFromTimer}
-                style={[styles.quickActionButton, styles.quickActionButtonPrimary]}
-              >
-                <Text style={styles.quickActionButtonPrimaryLabel}>Log Time</Text>
-              </Pressable>
+            {workTimerIsPaused && workLogTimer ? (
+              discardTimerId === workLogTimer.id ? <View>
+                <Text accessibilityLiveRegion="polite" style={[styles.queueRowSubtitle, appResponsiveStyles.rowSubtitle]}>
+                  Discard this elapsed time without creating a work log?
+                </Text>
+                <View style={styles.quickActionRow}>
+                  <ActionButton accessibilityRole="button" onPress={() => setDiscardTimerId(null)} variant="quick" responsiveStyles={appResponsiveStyles}>Keep timer</ActionButton>
+                  <ActionButton accessibilityRole="button" onPress={() => {
+                    discardPausedWorkLogTimer(discardTimerId);
+                    setDiscardTimerId(null);
+                  }} variant="quick" responsiveStyles={appResponsiveStyles}>Confirm discard</ActionButton>
+                </View>
+              </View> : <>
+                <Pressable accessibilityRole="button" onPress={openWorkLogFromTimer} style={[styles.quickActionButton, styles.quickActionButtonPrimary]}>
+                  <Text style={styles.quickActionButtonPrimaryLabel}>Log Time</Text>
+                </Pressable>
+                <ActionButton accessibilityRole="button" onPress={() => setDiscardTimerId(workLogTimer.id)} variant="quick" responsiveStyles={appResponsiveStyles}>Discard timer</ActionButton>
+              </>
             ) : (
               <Pressable onPress={pauseWorkLogTimer} style={styles.quickActionButton}>
                 <Text style={[styles.quickActionButtonLabel, appResponsiveStyles.quickActionButtonLabel]}>
@@ -253,11 +266,11 @@ const renderScreen = () => {
               >
                 <Text style={styles.quickActionButtonPrimaryLabel}>Add Work Log</Text>
               </Pressable>
-              <Pressable onPress={startTimer} style={styles.quickActionButton}>
+              {!workTimerIsActive && <Pressable onPress={startTimer} style={styles.quickActionButton}>
                 <Text style={[styles.quickActionButtonLabel, appResponsiveStyles.quickActionButtonLabel]}>
                   Start Timer
                 </Text>
-              </Pressable>
+              </Pressable>}
             </View>
           </Pressable>
         </Pressable>

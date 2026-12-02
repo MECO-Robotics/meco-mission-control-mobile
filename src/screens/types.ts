@@ -155,4 +155,5 @@ export interface AppScreenProps {
   workTimerIsPaused: boolean;
   startWorkLogTimer: () => void;
   pauseWorkLogTimer: () => void;
+  discardPausedWorkLogTimer: (timerId: string) => void;
 }

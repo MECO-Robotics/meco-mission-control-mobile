@@ -2603,6 +2603,10 @@ export default function App() {
     workTimerIsActive: Boolean(workLogTimer),
     workTimerIsPaused: Boolean(workLogTimer?.isPaused),
     pauseWorkLogTimer,
+    discardPausedWorkLogTimer: (timerId: string) => {
+      const timer = workLogTimerRef.current;
+      if (timer?.id === timerId && timer.isPaused) clearWorkLogTimer();
+    },
   };
   const renderEditorModals = () => {
     const taskOptions = tasks.map((task) => ({ id: task.id, name: task.title }));

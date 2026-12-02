@@ -848,3 +848,41 @@ test("timer survives cancellation and local save failures until its own work log
     expect(storage.mock.calls.some(([, drafts]) => drafts.some((draft) => draft.id === timer.id && draft.payload.notes === "Timed work"))).toBe(true);
   } finally { storage.mockRestore(); view.unmount(); }
 });
+
+test("a paused timer can be kept or discarded before starting another without submitting a log", async () => {
+  const workspace = jest.mocked(WorkspaceShell);
+  workspace.mockImplementation(({ activeTabContent, editorModals }) => createElement(Fragment, null, activeTabContent, editorModals));
+  const storage = jest.spyOn(draftStorage, "savePendingWorkLogDrafts").mockResolvedValue();
+  const view = render(createElement(App));
+  try {
+    await signIn();
+    act(() => screenProps().setActiveTab("work-activity"));
+    fireEvent.press(view.getByText("Add"));
+    await act(async () => { fireEvent.press(view.getByText("Start Timer")); });
+    const firstId = screenProps().workLogTimer!.id;
+    expect(view.queryByText("Discard timer")).toBeNull();
+    fireEvent.press(view.getByText("Pause"));
+    const paused = screenProps().workLogTimer;
+    jest.mocked(timerStorage.clearPersistedWorkLogTimerState).mockClear();
+    fireEvent.press(view.getByText("Discard timer"));
+    fireEvent.press(view.getByText("Keep timer"));
+    expect(screenProps().workLogTimer).toEqual(paused);
+    expect(timerStorage.clearPersistedWorkLogTimerState).not.toHaveBeenCalled();
+    fireEvent.press(view.getByText("Discard timer"));
+    jest.mocked(timerStorage.cancelWorkLogTimerReminders).mockClear();
+    fireEvent.press(view.getByText("Confirm discard"));
+    expect(timerStorage.cancelWorkLogTimerReminders).toHaveBeenCalledWith(paused!.reminderNotificationIds);
+    expect(screenProps().workLogTimer).toBeNull();
+    expect(timerStorage.clearPersistedWorkLogTimerState).toHaveBeenCalledTimes(1);
+    fireEvent.press(view.getByText("Add"));
+    await act(async () => { fireEvent.press(view.getByText("Start Timer")); });
+    expect(screenProps().workLogTimer?.id).not.toBe(firstId);
+    expect(screenProps().workLogTimer?.isPaused).toBe(false);
+    expect(storage.mock.calls.some(([, drafts]) => drafts.length > 0)).toBe(false);
+    expect(request.mock.calls.filter(([, path, init]) => path === "/api/work-logs" && init?.method === "POST")).toHaveLength(0);
+  } finally {
+    storage.mockRestore();
+    view.unmount();
+    workspace.mockImplementation(({ editorModals }) => createElement(Fragment, null, editorModals));
+  }
+});
