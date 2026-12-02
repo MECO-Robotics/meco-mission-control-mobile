@@ -29,12 +29,12 @@ type EncryptedDraftEnvelope = {
 async function ownerHash(ownerKey: string) {
   return Crypto.digestStringAsync(
     Crypto.CryptoDigestAlgorithm.SHA256,
-    ownerKey.trim().toLowerCase(),
+    ownerKey,
   );
 }
 
 function associatedData(ownerKey: string) {
-  return utf8ToBytes(`meco-work-log-drafts:v2:${ownerKey.trim().toLowerCase()}`);
+  return utf8ToBytes(`meco-work-log-drafts:v2:${ownerKey}`);
 }
 
 function parseEnvelope(rawValue: string | null): EncryptedDraftEnvelope | null {
@@ -110,7 +110,7 @@ export async function loadPendingWorkLogDrafts(ownerKey: string, now = new Date(
       associatedData(ownerKey),
     ).decrypt(hexToBytes(envelope.ciphertext));
     return parsePendingWorkLogDrafts(bytesToUtf8(plaintext)).filter(
-      (draft) => draft.ownerKey?.trim().toLowerCase() === ownerKey.trim().toLowerCase(),
+      (draft) => draft.ownerKey === ownerKey,
     );
   } catch {
     await AsyncStorage.removeItem(keyName);
@@ -125,7 +125,7 @@ export async function savePendingWorkLogDrafts(
 ) {
   const keyName = await storageKey(ownerKey);
   const ownedDrafts = drafts.filter(
-    (draft) => draft.ownerKey?.trim().toLowerCase() === ownerKey.trim().toLowerCase(),
+    (draft) => draft.ownerKey === ownerKey,
   );
   if (ownedDrafts.length === 0) {
     await AsyncStorage.removeItem(keyName);

@@ -5,7 +5,7 @@ import AsyncStorage from "@react-native-async-storage/async-storage";
 const WORK_LOG_TIMER_CHANNEL_ID = "work-log-timer";
 const WORK_LOG_TIMER_REMINDER_KIND = "work-log-timer-reminder";
 const WORK_LOG_TIMER_REMINDER_MINUTES = [30, 60, 90];
-const WORK_LOG_TIMER_STORAGE_KEY = "meco.active-work-log-timer";
+const timerStorageKey = (owner: string) => `meco.active-work-log-timer.v2:${owner}`;
 
 export type PersistedWorkLogTimerReminder = {
   elapsedMs: number;
@@ -31,12 +31,12 @@ function isWorkLogTimerReminder(
   return notification.content.data?.kind === WORK_LOG_TIMER_REMINDER_KIND;
 }
 
-async function getScheduledWorkLogTimerReminderIds() {
+async function getScheduledWorkLogTimerReminderIds(owner: string) {
   const scheduledNotifications =
     await Notifications.getAllScheduledNotificationsAsync();
 
   return scheduledNotifications
-    .filter(isWorkLogTimerReminder)
+    .filter((request) => isWorkLogTimerReminder(request) && request.content.data?.owner === owner)
     .map((notification) => notification.identifier);
 }
 
@@ -68,11 +68,9 @@ async function ensureNotificationSetup() {
   return allowsNotificationDelivery(requestedPermissions);
 }
 
-export async function cancelWorkLogTimerReminders(notificationIds: string[] = []) {
+export async function cancelWorkLogTimerReminders(owner: string, notificationIds?: string[]) {
   const idsToCancel =
-    notificationIds.length > 0
-      ? notificationIds
-      : await getScheduledWorkLogTimerReminderIds();
+    notificationIds ?? await getScheduledWorkLogTimerReminderIds(owner);
 
   await Promise.all(
     idsToCancel.map((notificationId) =>
@@ -82,6 +80,7 @@ export async function cancelWorkLogTimerReminders(notificationIds: string[] = []
 }
 
 export async function schedulePersistedWorkLogTimerReminders(
+  owner: string,
   timer: PersistedWorkLogTimerReminder,
 ) {
   const canNotify = await ensureNotificationSetup();
@@ -98,6 +97,7 @@ export async function schedulePersistedWorkLogTimerReminders(
         title: "Work timer still running",
         body: `${minutes} minutes logged. Pause when you are ready to turn this into a work log.`,
         data: {
+          owner,
           elapsedMs: timer.elapsedMs,
           kind: WORK_LOG_TIMER_REMINDER_KIND,
           minutes,
@@ -155,8 +155,8 @@ function persistedTimerFromUnknown(value: unknown) {
   };
 }
 
-async function readPersistedWorkLogTimerState() {
-  const rawTimer = await AsyncStorage.getItem(WORK_LOG_TIMER_STORAGE_KEY);
+async function readPersistedWorkLogTimerState(owner: string) {
+  const rawTimer = await AsyncStorage.getItem(timerStorageKey(owner));
 
   if (!rawTimer) {
     return null;
@@ -172,66 +172,38 @@ async function readPersistedWorkLogTimerState() {
     // Invalid persisted timer payloads should not keep blocking cleanup.
   }
 
-  await AsyncStorage.removeItem(WORK_LOG_TIMER_STORAGE_KEY);
+  await AsyncStorage.removeItem(timerStorageKey(owner));
   return null;
 }
 
 export async function persistWorkLogTimerState(
+  owner: string,
   timer: PersistedWorkLogTimerReminder,
 ) {
-  await AsyncStorage.setItem(WORK_LOG_TIMER_STORAGE_KEY, JSON.stringify(timer));
+  await AsyncStorage.setItem(timerStorageKey(owner), JSON.stringify(timer));
 }
 
-export async function clearPersistedWorkLogTimerState() {
-  await AsyncStorage.removeItem(WORK_LOG_TIMER_STORAGE_KEY);
+export async function clearPersistedWorkLogTimerState(owner: string) {
+  await AsyncStorage.removeItem(timerStorageKey(owner));
 }
 
-export async function restorePersistedWorkLogTimerReminder(): Promise<PersistedWorkLogTimerReminder | null> {
+export async function restorePersistedWorkLogTimerReminder(owner: string): Promise<PersistedWorkLogTimerReminder | null> {
   const [storedTimer, scheduledNotifications] = await Promise.all([
-    readPersistedWorkLogTimerState(),
+    readPersistedWorkLogTimerState(owner),
     Notifications.getAllScheduledNotificationsAsync(),
   ]);
-  const timerReminders = scheduledNotifications.filter(isWorkLogTimerReminder);
+  const timerReminders = scheduledNotifications.filter((request) => isWorkLogTimerReminder(request) && request.content.data?.owner === owner);
 
-  if (storedTimer) {
-    // AsyncStorage is authoritative, but scheduled notification ids can change
-    // after app restarts, so rebuild the id list from Expo Notifications.
-    return {
-      ...storedTimer,
-      reminderNotificationIds: timerReminders
-        .filter(
-          (notification) =>
-            notification.content.data?.timerId === storedTimer.id,
-        )
-        .map((notification) => notification.identifier),
-    };
-  }
-
-  const timerId = stringFromNotificationData(
-    timerReminders[0]?.content.data?.timerId,
-  );
-  const startedAt = numberFromNotificationData(
-    timerReminders[0]?.content.data?.startedAt,
-  );
-
-  if (!timerId || startedAt === null) {
+  // A notification can outlive a saved or discarded timer. It only supplies
+  // reminder IDs for a timer that still exists in this owner's storage.
+  if (!storedTimer) {
+    await cancelWorkLogTimerReminders(owner, timerReminders.map((entry) => entry.identifier));
     return null;
   }
-
-  // If AsyncStorage was cleared while reminders remained scheduled, rebuild the
-  // active timer from notification metadata so the user can still stop it.
-  const reminderNotificationIds = timerReminders
-    .filter((notification) => notification.content.data?.timerId === timerId)
-    .map((notification) => notification.identifier);
-
-  const restoredTimer = {
-    elapsedMs:
-      numberFromNotificationData(timerReminders[0]?.content.data?.elapsedMs) ?? 0,
-    id: timerId,
-    reminderNotificationIds,
-    startedAt,
+  return {
+    ...storedTimer,
+    reminderNotificationIds: timerReminders
+      .filter((entry) => entry.content.data?.timerId === storedTimer.id)
+      .map((entry) => entry.identifier),
   };
-
-  await persistWorkLogTimerState(restoredTimer);
-  return restoredTimer;
 }

@@ -91,3 +91,17 @@ export function selectTaskPart(draft: TaskDraft, id: string, parts: PartInstance
     ? draft
     : { ...draft, partInstanceIds };
 }
+
+export function taskWriteFields(draft: TaskDraft, existing: Task | null | undefined) {
+  return {
+    projectId: draft.projectId, workTypeId: draft.workTypeId, responsibleGroupId: draft.responsibleGroupId || null,
+    title: draft.title.trim(), summary: draft.summary.trim(), subsystemIds: draft.subsystemIds, mechanismIds: draft.mechanismIds,
+    partInstanceIds: draft.partInstanceIds, scheduleRefs: draft.scheduleRefs, workstreamIds: draft.workstreamIds,
+    ownerId: draft.ownerId || null, assigneeIds: draft.assigneeIds, requestedById: existing?.requestedById ?? null,
+    mentorId: draft.mentorId || null, startDate: draft.startDate || null, dueDate: draft.dueDate || null, priority: draft.priority,
+    ...(existing?.status === "unrecorded" && draft.status === "unrecorded" ? {} : { status: draft.status }),
+    checklistItems: draft.checklistItemsText.split(",").map(item => item.trim()).filter(Boolean),
+    estimatedHours: Number(draft.estimatedHours), requiresDocumentation: existing?.requiresDocumentation ?? false,
+    manufacturingDetails: draft.manufacturingDetails,
+  };
+}
