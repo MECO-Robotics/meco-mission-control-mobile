@@ -70,7 +70,7 @@ Four bottom tabs organize the workspace:
 - **Resources:** Materials, Parts, Purchases, Manufacturing, and Structure. Manufacturing uses a process filter; Structure owns subsystems and mechanisms.
 - **Team:** People (roster, attendance, availability and individual workload) and Teams (responsible groups, membership and derived capacity/workload).
 
-All views use visible labeled controls; horizontal swipes are not required. Switching bottom tabs restores the last selected view. Task and record editors retain their own fields and permissions; QA details open in context. Work-log timers and offline drafts retain their existing owners.
+All views use visible labeled controls; horizontal swipes are not required. Switching bottom tabs restores the last selected view. Task and record editors retain their own fields and permissions; QA details open in context. Work timers and queued work logs belong to the API endpoint and signed-in account that created them. Older device records missing that identity stay separate after upgrade. They do not sync or restore into a guessed workspace. Older encrypted drafts follow their existing seven-day expiration.
 
 The old navigation drawer, project overlay, unused attendance modal, standalone QA destination and local-only season create/delete controls were removed. No development data reset or API migration is required. The mobile bootstrap currently has no project/document scope model or change-history feed, so the app does not invent Documents, project switching, or a Changes filter. Attendance controls remain session-only and say so; they are not server attendance writes.
 

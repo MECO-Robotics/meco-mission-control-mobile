@@ -198,13 +198,9 @@ export function hasRequiredEmailDomain(email: string, requiredDomain: string) {
   );
 }
 
-export function getWorkLogDraftOwnerKey(user: SessionUser | null) {
-  return (
-    user?.email.trim().toLowerCase() ||
-    user?.accountId.trim().toLowerCase() ||
-    user?.name.trim().toLowerCase() ||
-    null
-  );
+export function getWorkLogDraftOwnerKey(apiBaseUrl: string, user: Pick<SessionUser, "accountId"> | null) {
+  if (!user?.accountId.trim()) return null;
+  return JSON.stringify([new URL(apiBaseUrl).toString().replace(/\/+$/, ""), user.accountId]);
 }
 
 export function isWorkLogDraftOwnedBy(

@@ -394,8 +394,8 @@ export default function App() {
     async () => undefined,
   );
   const activeWorkLogDraftOwnerKey = useMemo(
-    () => getWorkLogDraftOwnerKey(sessionUser),
-    [sessionUser],
+    () => getWorkLogDraftOwnerKey(apiBaseUrl, sessionUser),
+    [apiBaseUrl, sessionUser],
   );
   const activeMobileSessionId = mobileSessionRef.current?.session.id ?? activeWorkLogDraftOwnerKey;
   const workLogSession = useMemo(() => {
@@ -458,6 +458,7 @@ export default function App() {
   const [workLogError, setWorkLogError] = useState<string | null>(null);
   const [workLogTimer, setWorkLogTimer] = useState<WorkLogTimerState | null>(null);
   const workLogTimerRef = useRef<WorkLogTimerState | null>(null);
+  const timerRestore = useRef<Promise<void> | null>(null);
 
   const [qaReportEditorMode, setQaReportEditorMode] = useState<EditorMode | null>(null);
   const [activeQaRequestId, setActiveQaRequestId] = useState<string | null>(null);
@@ -540,9 +541,14 @@ export default function App() {
     await workLogQueue.ready();
     if (workLogQueue.getSnapshot().length === 0) return null;
     const result = await workLogQueue.sync(submittedByMember(serverWorkLogs, submissionActor), async (draft) => {
-      return authenticatedRequestJson<WorkLogMutationResponse>("/api/work-logs", {
+      const receipt = await authenticatedRequestJson<WorkLogMutationResponse>("/api/work-logs", {
         method: "POST", body: JSON.stringify({ ...draft.payload, submissionId: draft.id }),
       }, undefined, token);
+      const confirmed = receipt?.item?.submissionId === draft.id && typeof receipt.item.id === "string" && receipt.item.id.length > 0;
+      if (!confirmed && !(receipt?.replayed === true && receipt.item === null)) {
+        throw new Error("The server did not confirm this work log. Retry sync.");
+      }
+      return receipt;
     }, async (draft) => {
       const task = taskState.getSnapshot().find((candidate) => candidate.id === draft.payload.taskId);
       if (task) await startTaskRef.current(task, { openWorkLog: false });
@@ -1628,14 +1634,14 @@ export default function App() {
   useEffect(() => {
     let didCancel = false;
 
-    void restorePersistedWorkLogTimerReminder().then((restoredTimer) => {
+    if (!activeWorkLogDraftOwnerKey || !hasAuthenticated) return;
+    const owner = activeWorkLogDraftOwnerKey;
+    const restoring = restorePersistedWorkLogTimerReminder(owner).then((restoredTimer) => {
       if (didCancel || workLogTimerRef.current) {
         return;
       }
 
       if (!restoredTimer) {
-        void cancelWorkLogTimerReminders();
-        void clearPersistedWorkLogTimerState();
         return;
       }
 
@@ -1652,15 +1658,20 @@ export default function App() {
       setWorkLogTimer(restoredWorkLogTimer);
 
       if (restoredTimer.isPaused === true) {
-        void cancelWorkLogTimerReminders(restoredTimer.reminderNotificationIds);
-        void persistWorkLogTimerState(restoredWorkLogTimer);
+        void cancelWorkLogTimerReminders(owner, restoredTimer.reminderNotificationIds);
+        void persistWorkLogTimerState(owner, restoredWorkLogTimer);
       }
     });
 
+    timerRestore.current = restoring;
+    void restoring.catch((error: unknown) => {
+      if (!didCancel) setSyncError(getClientErrorMessage(error));
+    });
     return () => {
       didCancel = true;
+      timerRestore.current = null;
     };
-  }, []);
+  }, [activeWorkLogDraftOwnerKey, hasAuthenticated]);
 
   useEffect(() => {
     if (activePersonFilter === "all") {
@@ -1908,8 +1919,15 @@ export default function App() {
     setWorkLogEditorMode("create");
   };
 
-  const startWorkLogTimer = () => {
-    if (workLogTimer) {
+  const startWorkLogTimer = async () => {
+    const version = authSessionVersionRef.current;
+    if (!timerRestore.current) return;
+    try {
+      await timerRestore.current;
+    } catch {
+      return;
+    }
+    if (version !== authSessionVersionRef.current || !activeWorkLogDraftOwnerKey || workLogTimerRef.current) {
       return;
     }
 
@@ -1924,9 +1942,9 @@ export default function App() {
 
     workLogTimerRef.current = nextTimer;
     setWorkLogTimer(nextTimer);
-    void persistWorkLogTimerState(nextTimer);
-    void cancelWorkLogTimerReminders()
-      .then(() => schedulePersistedWorkLogTimerReminders(nextTimer))
+    void persistWorkLogTimerState(activeWorkLogDraftOwnerKey, nextTimer);
+    void cancelWorkLogTimerReminders(activeWorkLogDraftOwnerKey)
+      .then(() => schedulePersistedWorkLogTimerReminders(activeWorkLogDraftOwnerKey, nextTimer))
       .then((notificationIds) => {
         setWorkLogTimer((currentTimer) => {
           if (
@@ -1935,7 +1953,7 @@ export default function App() {
             currentTimer.isPaused ||
             currentTimer.startedAt === null
           ) {
-            void cancelWorkLogTimerReminders(notificationIds);
+            void cancelWorkLogTimerReminders(activeWorkLogDraftOwnerKey, notificationIds);
             workLogTimerRef.current = currentTimer;
             return currentTimer;
           }
@@ -1945,7 +1963,7 @@ export default function App() {
             reminderNotificationIds: notificationIds,
           };
 
-          void persistWorkLogTimerState({
+          void persistWorkLogTimerState(activeWorkLogDraftOwnerKey, {
             elapsedMs: timerWithReminders.elapsedMs,
             id: timerWithReminders.id,
             isPaused: timerWithReminders.isPaused,
@@ -1959,7 +1977,7 @@ export default function App() {
   };
 
   const pauseWorkLogTimer = () => {
-    if (!workLogTimer || workLogTimer.isPaused) {
+    if (!activeWorkLogDraftOwnerKey || !workLogTimer || workLogTimer.isPaused) {
       return;
     }
 
@@ -1974,8 +1992,8 @@ export default function App() {
 
     workLogTimerRef.current = nextTimer;
     setWorkLogTimer(nextTimer);
-    void persistWorkLogTimerState(nextTimer);
-    void cancelWorkLogTimerReminders(workLogTimer.reminderNotificationIds);
+    void persistWorkLogTimerState(activeWorkLogDraftOwnerKey, nextTimer);
+    void cancelWorkLogTimerReminders(activeWorkLogDraftOwnerKey, workLogTimer.reminderNotificationIds);
   };
 
   const openWorkLogFromTimer = () => {
@@ -2001,13 +2019,13 @@ export default function App() {
   const clearWorkLogTimer = () => {
     workLogTimerRef.current = null;
     setWorkLogTimer((currentTimer) => {
-      if (currentTimer) {
-        void cancelWorkLogTimerReminders(currentTimer.reminderNotificationIds);
+      if (currentTimer && activeWorkLogDraftOwnerKey) {
+        void cancelWorkLogTimerReminders(activeWorkLogDraftOwnerKey, currentTimer.reminderNotificationIds);
       }
 
       return null;
     });
-    void clearPersistedWorkLogTimerState();
+    if (activeWorkLogDraftOwnerKey) void clearPersistedWorkLogTimerState(activeWorkLogDraftOwnerKey);
   };
 
   const openEditWorkLogEditor = (workLog: WorkLog) => {
