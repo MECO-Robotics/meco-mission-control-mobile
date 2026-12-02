@@ -31,10 +31,21 @@ test.each(["lead", "mentor", "admin"] as const)("matched %s member remains a ses
 });
 
 test.each([
-  { accountId: " MENTOR " }, { name: " mEnToR " }, { email: " MENTOR@EXAMPLE.COM " },
-])("matches existing session identity rules: %j", (identity) => {
+  { accountId: " MENTOR " }, { email: " MENTOR@EXAMPLE.COM " },
+])("matches a normalized account ID or email: %j", (identity) => {
   const member = { ...mentor, email: "mentor@example.com" };
   expect(getSessionPermissions({ ...user, ...identity }, [member]).signedInMember).toBe(member);
+});
+
+test("same-name roster entries cannot impersonate the account or shadow its stable ID", () => {
+  const unrelated = { ...mentor, name: user.name, email: "" };
+  const actual = makeMember({ id: user.accountId, name: user.name, role: "student" });
+  expect(getSessionPermissions({ ...user, email: " " }, [unrelated])).toMatchObject({ signedInMember: null, canMentorApprove: false });
+  expect(getSessionPermissions(user, [unrelated, { ...unrelated, email: user.email }, actual])).toMatchObject({
+    signedInMember: actual, canMentorApprove: false,
+  });
+  const byEmail = { ...actual, id: "different-roster-id", email: user.email };
+  expect(getSessionPermissions(user, [unrelated, byEmail]).signedInMember).toBe(byEmail);
 });
 
 test("selected person and roster filter do not grant privileges", () => {

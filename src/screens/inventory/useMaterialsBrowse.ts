@@ -2,6 +2,8 @@ import { useMemo, useState } from "react";
 import type { Material, PurchaseItem } from "../../types/domain";
 import type { MaterialRollup } from "../../ui/types";
 
+import { normalizeQuantity, purchaseQuantities } from "./purchaseQuantities";
+
 type Filters = { search: string; category: string; stock: string };
 type InventoryKind = "materials" | "tools";
 type Inputs = { materials: Material[]; purchaseItems: PurchaseItem[]; kind?: InventoryKind };
@@ -18,8 +20,8 @@ export function useMaterialsBrowse({ materials, purchaseItems, kind = "materials
 
     for (const material of materials) {
       const relatedPurchases = purchaseItems.filter((item) => item.materialId === material.id);
-      const openPurchases = relatedPurchases.filter((item) => !["delivered", "cancelled"].includes(item.orderStatus));
-      const openPurchaseQuantity = openPurchases.reduce((sum, item) => sum + (item.quantity ?? 0), 0);
+      const openPurchases = relatedPurchases.filter((item) => item.approvalStatus !== "rejected" && !["delivered", "cancelled"].includes(item.orderStatus));
+      const openPurchaseQuantity = normalizeQuantity(openPurchases.reduce((sum, item) => sum + (purchaseQuantities(item).remaining ?? 0), 0));
       rows.push({
         id: material.id,
         name: material.name,
@@ -31,7 +33,7 @@ export function useMaterialsBrowse({ materials, purchaseItems, kind = "materials
         openPurchaseQuantity,
         suggestedOrderQuantity: material.onHandQuantity === null || material.reorderPoint === null
           ? null
-          : Math.max(0, material.reorderPoint - material.onHandQuantity - openPurchaseQuantity),
+          : Math.max(0, normalizeQuantity(material.reorderPoint - normalizeQuantity(material.onHandQuantity + openPurchaseQuantity))),
         vendor: "See purchasing records",
         stock: material.onHandQuantity === null || material.reorderPoint === null
           ? "unknown"

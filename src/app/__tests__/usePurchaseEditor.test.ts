@@ -2,6 +2,7 @@ import { act, renderHook } from "@testing-library/react-native";
 import { usePurchaseEditor } from "../editorModals/usePurchaseEditor";
 import { mecoSnapshot } from "../../data/__tests__/fixtures/mockData";
 
+jest.mock("expo-crypto", () => ({ ...jest.requireActual("expo-crypto"), randomUUID: () => jest.requireActual("node:crypto").randomUUID() }));
 const purchase = mecoSnapshot.purchaseItems[0];
 function setup(canMentorApprove = false, succeeds = true) {
   const mutate = jest.fn(async (_path: string, _init: RequestInit) => succeeds);
@@ -50,7 +51,8 @@ test("invalid drafts are retained until required procurement ownership is suppli
 });
 
 test("an unrelated purchase edit preserves alternative quote, reference, currency and dates", async () => {
-  const item = { ...purchase, quotes: [{ id: "quote", vendorId: mecoSnapshot.vendors[0].id, reference: "RFQ-12", amount: { amount: 40, currency: "EUR" }, quotedAt: "2026-01-01T00:00:00Z" }], selectedQuoteId: "quote" };
+  const alternative = { ...purchase.quotes[0], id: "alternative", vendorId: "another-vendor", amount: { amount: 72, currency: "CAD" } };
+  const item = { ...purchase, quotes: [alternative, { id: "quote", url: "https://vendor.example/quote", expiresAt: "2026-02-01", vendorId: mecoSnapshot.vendors[0].id, reference: "RFQ-12", amount: { amount: 40, currency: "EUR" }, quotedAt: "2026-01-01T00:00:00Z" }], selectedQuoteId: "quote" };
   const mutate = jest.fn(async (_path: string, _init: RequestInit) => true);
   const { result } = renderHook(() => usePurchaseEditor({ tasks: mecoSnapshot.tasks, materials: [], vendors: mecoSnapshot.vendors, purchaseItems: [item], canMentorApprove: true, mutate }));
   act(() => result.current.open(item));
@@ -60,5 +62,13 @@ test("an unrelated purchase edit preserves alternative quote, reference, currenc
   act(() => result.current.open(item));
   act(() => result.current.updateDraft({ amount: "45" }));
   await act(async () => { await result.current.save(); });
-  expect(JSON.parse(mutate.mock.calls[1][1].body as string).quotes[0]).toMatchObject({ id: "quote", reference: "RFQ-12", amount: { amount: 45, currency: "EUR" }, quotedAt: "2026-01-01T00:00:00Z" });
+  expect(JSON.parse(mutate.mock.calls[1][1].body as string)).toMatchObject({
+    selectedQuoteId: "quote", quotes: [alternative, { ...item.quotes[1], amount: { amount: 45, currency: "EUR" } }],
+  });
+  act(() => result.current.open(item));
+  act(() => result.current.selectVendor(alternative.vendorId));
+  expect(result.current.draft.amount).toBe("72");
+  act(() => result.current.selectVendor(""));
+  await act(async () => { await result.current.save(); });
+  expect(JSON.parse(mutate.mock.calls[2][1].body as string)).toMatchObject({ selectedQuoteId: null, quotes: item.quotes });
 });

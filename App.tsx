@@ -1901,7 +1901,7 @@ export default function App() {
       buildWorkLogDraft({
         taskId: selectedTaskId,
         date: isoToday(),
-        participantIds: getDefaultWorkLogParticipantIds(signedInMember, members),
+        participantIds: getDefaultWorkLogParticipantIds(signedInMember),
       }),
     );
     setWorkLogEditorMode("create");
@@ -1912,7 +1912,7 @@ export default function App() {
       return;
     }
 
-    const timerId = `work-log-timer-${Date.now()}`;
+    const timerId = randomUUID();
     const nextTimer = {
       id: timerId,
       elapsedMs: 0,
@@ -1978,25 +1978,22 @@ export default function App() {
   };
 
   const openWorkLogFromTimer = () => {
-    if (!workLogTimer) {
+    if (!workLogTimer?.isPaused) {
       return;
     }
 
     const elapsedMs = getWorkLogTimerElapsedMs(workLogTimer);
 
-    setActiveWorkLogId(randomUUID());
+    setActiveWorkLogId(workLogTimer.id);
+    setWorkLogError(null);
     setWorkLogDraft(
       buildWorkLogDraft({
         taskId: tasks[0]?.id ?? "",
         date: isoToday(),
         hours: Number(formatHoursFromTimer(elapsedMs)),
-        participantIds: getDefaultWorkLogParticipantIds(signedInMember, members),
+        participantIds: getDefaultWorkLogParticipantIds(signedInMember),
       }),
     );
-    workLogTimerRef.current = null;
-    setWorkLogTimer(null);
-    void clearPersistedWorkLogTimerState();
-    void cancelWorkLogTimerReminders(workLogTimer.reminderNotificationIds);
     setWorkLogEditorMode("create");
   };
 
@@ -2036,7 +2033,7 @@ export default function App() {
 
     const missingFields = [
       !workLogDraft.taskId || !taskById[workLogDraft.taskId] ? "task" : null,
-      !Number.isFinite(parsedHours) || parsedHours <= 0 ? "hours" : null,
+      !Number.isFinite(parsedHours) || parsedHours < 0.5 ? "at least 0.5 hours" : null,
       participants.length === 0 ? "participants" : null,
       !notes ? "notes" : null,
     ].filter((field): field is string => Boolean(field));
@@ -2103,6 +2100,7 @@ export default function App() {
       return;
     }
     if (!workLogQueue.isActive()) return;
+    if (workLogTimerRef.current?.id === activeWorkLogId) clearWorkLogTimer();
     closeWorkLogEditor();
     if (backendStatus === "offline" && backendReachability === "unreachable") {
       setSyncError("Work log saved locally. It will sync when the backend is reachable.");
@@ -2153,14 +2151,14 @@ export default function App() {
   const approvePurchaseItem = async (item: PurchaseItem, approved: boolean) => {
     await runMutation(`/api/purchases/${item.id}/approval`, {
       method: "PUT",
-      body: JSON.stringify({ approved }),
+      body: JSON.stringify({ approvalStatus: approved ? "approved" : "rejected" }),
     });
   };
 
   const transitionPurchaseItem = async (item: PurchaseItem, status: PurchaseItem["orderStatus"]) => {
     await runMutation(`/api/purchases/${item.id}/transition`, {
       method: "POST",
-      body: JSON.stringify({ status }),
+      body: JSON.stringify({ orderStatus: status }),
     });
   };
 
@@ -2183,7 +2181,7 @@ export default function App() {
     setQaReportDraft({
       projectId: "",
       taskId,
-      participantIdsText: request?.requestedById ?? signedInMember?.id ?? members[0]?.id ?? "",
+      participantIdsText: (request?.requestedById && membersById[request.requestedById]?.id) || signedInMember?.id || "",
       result: "pass",
       mentorApproved: false,
       notes: "",

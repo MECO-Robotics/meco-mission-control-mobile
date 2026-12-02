@@ -9,11 +9,13 @@ import { WorkspaceShell } from "../components/WorkspaceShell";
 import { loadPersistedAuthSession, savePersistedAuthSession } from "../../services/authSessionStorage";
 import type { AppScreenProps } from "../../screens/types";
 import type { TaskScreenProps } from "../../screens/tasks/taskScreenTypes";
+import * as timerStorage from "../../services/workLogTimerNotifications";
 import * as draftStorage from "../../services/workLogDraftStorage";
 import { enqueuePendingWorkLogDraft } from "../../services/workLogDraftSync";
 import contract from "../../../contracts/platform/bootstrap/v1/contract.json";
 import type { QaRequest } from "../../types/domain";
 
+jest.mock("expo-crypto", () => ({ ...jest.requireActual("expo-crypto"), randomUUID: () => jest.requireActual("node:crypto").randomUUID() }));
 jest.mock("../../data/api", () => ({ ...jest.requireActual("../../data/api"), requestJson: jest.fn() }));
 jest.mock("../../data/devAuthBypass", () => ({ ...jest.requireActual("../../data/devAuthBypass"), isLocalDevAuthBypassEnabled: jest.fn(() => true) }));
 jest.mock("../components/LoginScreen", () => ({ LoginScreen: jest.fn(() => null) }));
@@ -128,6 +130,11 @@ test("QA uses one atomic command, survives bootstrap and retains a failed draft"
   await signIn();
   act(() => screenProps().openCreateQaReportEditor(task.id));
   fireEvent.changeText(view.getByLabelText("Notes"), "Bearing inspection passed");
+  expect(view.queryAllByRole("checkbox", { checked: true })).toHaveLength(0);
+  await act(async () => fireEvent.press(view.getByRole("button", { name: "Save QA report" })));
+  expect(view.getByText("Add participants before saving this QA report.")).toBeTruthy();
+  expect(request.mock.calls.some(([, path]) => path === "/api/qa-reports/submit")).toBe(false);
+  fireEvent.press(view.getByRole("checkbox", { name: mecoSnapshot.members[1].name }));
   failSave = true;
   await act(async () => fireEvent.press(view.getByRole("button", { name: "Save QA report" })));
   expect(view.getByLabelText("Notes").props.value).toBe("Bearing inspection passed");
@@ -135,7 +142,7 @@ test("QA uses one atomic command, survives bootstrap and retains a failed draft"
   failSave = false;
   failRefresh = true;
   await act(async () => fireEvent.press(view.getByRole("button", { name: "Save QA report" })));
-  expect(reports).toEqual([expect.objectContaining({ status: "submitted", reviewedById: null, reviewedAt: null })]);
+  expect(reports).toEqual([expect.objectContaining({ status: "submitted", participantIds: [mecoSnapshot.members[1].id], reviewedById: null, reviewedAt: null })]);
   expect(view.queryByRole("button", { name: "Save QA report" })).toBeNull();
   expect(screenProps().qaReports).toEqual(expect.arrayContaining([expect.objectContaining({ id: "persisted-report", notes: "Bearing inspection passed" })]));
   expect(request.mock.calls.filter(([, , init]) => init?.method === "POST").map(([, path]) => path)).toEqual(["/api/qa-reports/submit", "/api/qa-reports/submit"]);
@@ -176,6 +183,7 @@ test("an in-flight QA report accepts one save and cannot be dismissed and reopen
   const view = render(createElement(App));
   await signIn();
   act(() => screenProps().openCreateQaReportEditor(task.id));
+  fireEvent.press(view.getByRole("checkbox", { name: mecoSnapshot.members[1].name }));
   fireEvent.changeText(view.getByLabelText("Notes"), "Verify once");
   const save = view.getByRole("button", { name: "Save QA report" });
   fireEvent.press(save);
@@ -309,6 +317,7 @@ test.each(["complete", "cancelled"] as const)("QA without an active request does
   const view = render(createElement(App));
   await signIn();
   act(() => screenProps().openCreateQaReportEditor(task.id));
+  fireEvent.press(view.getByRole("checkbox", { name: mecoSnapshot.members[1].name }));
   fireEvent.changeText(view.getByLabelText("Notes"), "New QA cycle without a request");
   await act(async () => fireEvent.press(view.getByRole("button", { name: "Save QA report" })));
   const payload = JSON.parse(String(request.mock.calls.find(([, path]) => path === "/api/qa-reports/submit")?.[2]?.body));
@@ -328,7 +337,7 @@ test("QA fallback selects an active request after historical records", async () 
   fireEvent.changeText(view.getByLabelText("Notes"), "Current QA cycle");
   await act(async () => fireEvent.press(view.getByRole("button", { name: "Save QA report" })));
   const payload = JSON.parse(String(request.mock.calls.find(([, path]) => path === "/api/qa-reports/submit")?.[2]?.body));
-  expect(payload).toMatchObject({ targetRefs: [{ kind: "task", id: task.id }, { kind: "qa-request", id: "current-request" }], mentorId: "riley", requestedById: "lucas" });
+  expect(payload).toMatchObject({ targetRefs: [{ kind: "task", id: task.id }, { kind: "qa-request", id: "current-request" }], mentorId: "riley", requestedById: "lucas", participantIds: ["lucas"] });
   view.unmount();
 });
 
@@ -764,4 +773,64 @@ test("timeline distinguishes active, archived and all task selections", async ()
   expect(taskProps().timelineTasks.map((item) => item.id)).toEqual(["completed"]);
   act(() => taskProps().queue.setFilter("taskArchiveFilter", "all"));
   expect(taskProps().timelineTasks).toHaveLength(2);
+});
+
+test("purchase actions send the approval decision and next order state", async () => {
+  const view = render(createElement(App));
+  await signIn();
+  const item = mecoSnapshot.purchaseItems[0];
+  for (const approved of [true, false]) {
+    await act(async () => { await screenProps().approvePurchaseItem(item, approved); });
+    expect(request.mock.calls).toContainEqual(expect.arrayContaining([
+      `/api/purchases/${item.id}/approval`, expect.objectContaining({ method: "PUT", body: JSON.stringify({ approvalStatus: approved ? "approved" : "rejected" }) }),
+    ]));
+  }
+  for (const orderStatus of ["ordered", "shipped", "delivered"] as const) {
+    await act(async () => { await screenProps().transitionPurchaseItem(item, orderStatus); });
+    expect(request.mock.calls).toContainEqual(expect.arrayContaining([
+      `/api/purchases/${item.id}/transition`, expect.objectContaining({ method: "POST", body: JSON.stringify({ orderStatus }) }),
+    ]));
+  }
+  view.unmount();
+});
+
+test("timer survives cancellation and local save failures until its own work log is durable", async () => {
+  const timer = { id: "paused-timer", elapsedMs: 42 * 60_000, startedAt: null, isPaused: true, reminderNotificationIds: [] };
+  jest.mocked(timerStorage.restorePersistedWorkLogTimerReminder).mockResolvedValueOnce(timer);
+  const storage = jest.spyOn(draftStorage, "savePendingWorkLogDrafts").mockResolvedValue();
+  const view = render(createElement(App));
+  try {
+    await signIn();
+    act(() => screenProps().openWorkLogFromTimer());
+    expect(view.getByLabelText("Hours").props.value).toBe("0.7");
+    fireEvent.press(view.getByRole("button", { name: "Cancel" }));
+    expect(screenProps().workLogTimer).toEqual(timer);
+    act(() => screenProps().openCreateWorkLogEditor(task.id));
+    fireEvent.changeText(view.getByLabelText("Hours"), "1");
+    fireEvent.changeText(view.getByLabelText("Notes"), "Separate work");
+    const participant = mecoSnapshot.members[1];
+    expect(view.queryAllByRole("checkbox", { checked: true })).toHaveLength(0);
+    await act(async () => { fireEvent.press(view.getByRole("button", { name: "Create work log" })); });
+    expect(view.getByText(/Add participants before saving/)).toBeTruthy();
+    fireEvent.press(view.getByRole("checkbox", { name: participant.name }));
+    await act(async () => { fireEvent.press(view.getByRole("button", { name: "Create work log" })); });
+    expect(screenProps().workLogTimer).toEqual(timer);
+    expect(storage.mock.calls.some(([, drafts]) => drafts.some((draft) => draft.payload.notes === "Separate work" && draft.payload.participantIds.join() === participant.id))).toBe(true);
+    act(() => screenProps().openWorkLogFromTimer());
+    fireEvent.changeText(view.getByLabelText("Notes"), "Timed work");
+    fireEvent.press(view.getByRole("checkbox", { name: participant.name }));
+    fireEvent.changeText(view.getByLabelText("Hours"), "0.1");
+    await act(async () => { fireEvent.press(view.getByRole("button", { name: "Create work log" })); });
+    expect(view.getByText(/at least 0.5 hours/)).toBeTruthy();
+    fireEvent.changeText(view.getByLabelText("Hours"), "0.7");
+    storage.mockRejectedValueOnce(new Error("Storage full"));
+    await act(async () => { fireEvent.press(view.getByRole("button", { name: "Create work log" })); });
+    expect(view.getByLabelText("Notes").props.value).toBe("Timed work");
+    expect(screenProps().workLogTimer).toEqual(timer);
+    expect(timerStorage.clearPersistedWorkLogTimerState).not.toHaveBeenCalled();
+    await act(async () => { fireEvent.press(view.getByRole("button", { name: "Create work log" })); });
+    expect(timerStorage.clearPersistedWorkLogTimerState).toHaveBeenCalledTimes(1);
+    expect(screenProps().workLogTimer).toBeNull();
+    expect(storage.mock.calls.some(([, drafts]) => drafts.some((draft) => draft.id === timer.id && draft.payload.notes === "Timed work"))).toBe(true);
+  } finally { storage.mockRestore(); view.unmount(); }
 });
