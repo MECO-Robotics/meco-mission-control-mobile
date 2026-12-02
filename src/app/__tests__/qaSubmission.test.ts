@@ -1,8 +1,9 @@
 import { createElement, Fragment, type ReactElement } from "react";
 import { act, fireEvent, render, waitFor } from "@testing-library/react-native";
 import App from "../../../App";
+import { getWorkLogDraftOwnerKey } from "../appModel";
 import { isLocalDevAuthBypassEnabled } from "../../data/devAuthBypass";
-import { ApiRequestError, requestJson } from "../../data/api";
+import { ApiRequestError, requestJson, resolveApiBaseUrl } from "../../data/api";
 import { mecoSnapshot } from "../../data/__tests__/fixtures/mockData";
 import { LoginScreen } from "../components/LoginScreen";
 import { WorkspaceShell } from "../components/WorkspaceShell";
@@ -53,6 +54,7 @@ beforeEach(() => {
       const item = { ...body, id: "persisted-report" };
       reports.push(item); return { item };
     }
+    if (path === "/api/work-logs" && init?.method === "POST") return { item: { ...JSON.parse(String(init.body)), id: "saved-work-log" } };
     return {};
   });
 });
@@ -91,7 +93,7 @@ const restoredSession = {
 test("restoring the active session flushes its draft and refresh keeps its credentials", async () => {
   jest.mocked(loadPersistedAuthSession).mockResolvedValue(restoredSession);
   const payload = { date: "2026-12-01", hours: 1, notes: "offline work", taskId: task.id, participantIds: ["ava"] };
-  const ownerKey = restoredSession.user.email;
+  const ownerKey = getWorkLogDraftOwnerKey(resolveApiBaseUrl(), restoredSession.user)!;
   const { drafts } = enqueuePendingWorkLogDraft([], payload, new Date(), { ownerKey, submissionId: "restored-draft" });
   const load = jest.spyOn(draftStorage, "loadPendingWorkLogDrafts").mockResolvedValue(drafts);
   const save = jest.spyOn(draftStorage, "savePendingWorkLogDrafts").mockResolvedValue();
@@ -108,6 +110,62 @@ test("restoring the active session flushes its draft and refresh keeps its crede
     expect(paths).not.toContain("/api/auth/config");
     expect(paths).not.toContain("/api/auth/dev-bypass");
     expect(request.mock.calls.find(([, path]) => path === "/api/bootstrap")?.[3]).toBe(restoredSession.token);
+  } finally {
+    view.unmount();
+    load.mockRestore();
+    save.mockRestore();
+  }
+});
+
+test("refresh reconciles a timer's lost reply with the corrected server log after reopen", async () => {
+  const actor = { ...mecoSnapshot.members[0], email: restoredSession.user.email };
+  const payload = { date: "2026-12-01", hours: 1, notes: "Timed work", taskId: task.id, participantIds: [actor.id] };
+  const id = "paused-timer-recovery";
+  const ownerKey = getWorkLogDraftOwnerKey(resolveApiBaseUrl(), restoredSession.user)!;
+  const { drafts } = enqueuePendingWorkLogDraft([], payload, new Date(), { ownerKey, submissionId: id });
+  jest.mocked(loadPersistedAuthSession).mockResolvedValue(restoredSession);
+  const load = jest.spyOn(draftStorage, "loadPendingWorkLogDrafts").mockResolvedValue(drafts);
+  const save = jest.spyOn(draftStorage, "savePendingWorkLogDrafts").mockResolvedValue();
+  const normal = request.getMockImplementation()!;
+  let committed = false;
+  request.mockImplementation(async (base, path, init, ...rest) => {
+    if (path === "/api/work-logs" && init?.method === "POST") {
+      expect(JSON.parse(String(init.body)).submissionId).toBe(id);
+      committed = true;
+      throw new Error("Connection closed before reply");
+    }
+    const result = await normal(base, path, init, ...rest);
+    if (path !== "/api/bootstrap") return result;
+    return { ...result as object, members: [actor], workLogs: committed ? [{
+      ...payload, id: "saved", submissionId: id, createdById: actor.id, notes: "Corrected by mentor",
+    }] : [] };
+  });
+  const view = render(createElement(App));
+  try {
+    await waitFor(() => expect(committed).toBe(true));
+    await waitFor(() => expect(save).toHaveBeenLastCalledWith(ownerKey, []));
+    expect(screenProps().filteredWorkLogs.map((row) => row.notes)).toEqual(["Corrected by mentor"]);
+    expect(screenProps().syncError).toBeNull();
+  } finally {
+    view.unmount();
+    load.mockRestore();
+    save.mockRestore();
+  }
+});
+
+test.each([null, { item: { submissionId: "different" } }])("an unconfirmed response retains the timer draft when bootstrap has no receipt", async (receipt) => {
+  jest.mocked(loadPersistedAuthSession).mockResolvedValue(restoredSession);
+  const ownerKey = getWorkLogDraftOwnerKey(resolveApiBaseUrl(), restoredSession.user)!;
+  const payload = { date: "2026-12-01", hours: 1, notes: "Timed work", taskId: task.id, participantIds: ["ava"] };
+  const { drafts } = enqueuePendingWorkLogDraft([], payload, new Date(), { ownerKey, submissionId: "timer" });
+  const load = jest.spyOn(draftStorage, "loadPendingWorkLogDrafts").mockResolvedValue(drafts);
+  const save = jest.spyOn(draftStorage, "savePendingWorkLogDrafts").mockResolvedValue();
+  const normal = request.getMockImplementation()!;
+  request.mockImplementation(async (base, path, ...rest) => path === "/api/work-logs" ? receipt : normal(base, path, ...rest));
+  const view = render(createElement(App));
+  try {
+    await waitFor(() => expect(screenProps().syncError).toContain("did not confirm"));
+    expect(save.mock.calls.at(-1)?.[1]).toMatchObject([{ id: "timer", status: "failed" }]);
   } finally {
     view.unmount();
     load.mockRestore();
@@ -871,7 +929,7 @@ test("a paused timer can be kept or discarded before starting another without su
     fireEvent.press(view.getByText("Discard timer"));
     jest.mocked(timerStorage.cancelWorkLogTimerReminders).mockClear();
     fireEvent.press(view.getByText("Confirm discard"));
-    expect(timerStorage.cancelWorkLogTimerReminders).toHaveBeenCalledWith(paused!.reminderNotificationIds);
+    expect(timerStorage.cancelWorkLogTimerReminders).toHaveBeenCalledWith(expect.any(String), paused!.reminderNotificationIds);
     expect(screenProps().workLogTimer).toBeNull();
     expect(timerStorage.clearPersistedWorkLogTimerState).toHaveBeenCalledTimes(1);
     fireEvent.press(view.getByText("Add"));

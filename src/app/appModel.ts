@@ -27,7 +27,8 @@ export type StartTaskOptions = {
 };
 export type BackendReachability = "unknown" | "reachable" | "unreachable";
 export type WorkLogMutationResponse = {
-  item?: WorkLog;
+  item: WorkLog | null;
+  replayed?: boolean;
 };
 export const RISK_PRIORITY_RANK: Record<RiskSeverity, number> = {
   critical: 0,
@@ -197,13 +198,9 @@ export function hasRequiredEmailDomain(email: string, requiredDomain: string) {
   );
 }
 
-export function getWorkLogDraftOwnerKey(user: SessionUser | null) {
-  return (
-    user?.email.trim().toLowerCase() ||
-    user?.accountId.trim().toLowerCase() ||
-    user?.name.trim().toLowerCase() ||
-    null
-  );
+export function getWorkLogDraftOwnerKey(apiBaseUrl: string, user: Pick<SessionUser, "accountId"> | null) {
+  if (!user?.accountId.trim()) return null;
+  return JSON.stringify([new URL(apiBaseUrl).toString().replace(/\/+$/, ""), user.accountId]);
 }
 
 export function isWorkLogDraftOwnedBy(

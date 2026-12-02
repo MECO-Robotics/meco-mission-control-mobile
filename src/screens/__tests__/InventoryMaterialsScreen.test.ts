@@ -5,7 +5,19 @@ import type { Material, MaterialTransaction } from "../../types/domain";
 import type { AppScreenProps } from "../types";
 import { InventoryMaterialsScreen } from "../inventory/InventoryMaterialsScreen";
 
-jest.mock("expo-crypto", () => ({ randomUUID: jest.fn(() => "operation-1") }));
+jest.mock("expo-crypto", () => ({
+  randomUUID: jest.fn(() => "operation-1"),
+  CryptoDigestAlgorithm: { SHA256: "SHA-256" },
+  digestStringAsync: async (_alg: string, value: string) => Buffer.from(value).toString("hex"),
+}));
+jest.mock("expo-secure-store", () => {
+  const store = new Map<string, string>();
+  return {
+    getItemAsync: async (key: string) => store.get(key) ?? null,
+    setItemAsync: async (key: string, value: string) => { store.set(key, value); },
+    deleteItemAsync: async (key: string) => { store.delete(key); },
+  };
+});
 
 const material: Material = {
   id: "steel", name: "Steel", category: "metal", unit: "sheet", onHandQuantity: 5,
@@ -16,8 +28,9 @@ const transaction: MaterialTransaction = {
   quantityDelta: 5, reason: "Received order", recordedAt: "2026-10-20T12:00:00Z", actorMemberId: "member-1",
 };
 
-function screen(mutate: AppScreenProps["mutate"] = jest.fn(async () => true), materialTransactions: MaterialTransaction[] = [], seedMaterial = material) {
+function screen(mutate: AppScreenProps["mutate"] = jest.fn(async () => true), materialTransactions: MaterialTransaction[] = [], seedMaterial = material, owner = "server/account") {
   const props = ({
+    stockMovementOwner: owner,
     materialsBrowse: {
       filters: { search: "", category: "all", stock: "all" }, updateFilters: jest.fn(),
       rows: [{ id: "steel", name: "Steel", category: "metal", onHand: seedMaterial.onHandQuantity, reorderPoint: seedMaterial.reorderPoint, openDemand: 0, openPurchaseCount: 0, openPurchaseQuantity: 0, suggestedOrderQuantity: seedMaterial.onHandQuantity === null || seedMaterial.reorderPoint === null ? null : 0, vendor: "Vendor", stock: seedMaterial.onHandQuantity === null || seedMaterial.reorderPoint === null ? "unknown" : "ok" }],
@@ -51,7 +64,7 @@ test("material consumption posts a positive quantity with an idempotency key and
   await waitFor(() => expect(mutate).toHaveBeenCalledWith("/api/materials/steel/transactions", expect.objectContaining({
     method: "POST",
     body: JSON.stringify({ operationId: "operation-1", movementType: "consumption", quantity: 2, reason: "Cutting practice pieces" }),
-  })));
+  }), expect.any(Function)));
 });
 
 test("unknown stock is labeled and consumption is unavailable", () => {
@@ -72,27 +85,47 @@ test("unset reorder point is displayed as not set", () => {
   expect(view.getByText(/Suggested restock Unknown/u)).toBeTruthy();
 });
 
-test("failed stock movement keeps its draft and operation ID, then reopening starts fresh", async () => {
-  jest.mocked(randomUUID).mockReturnValueOnce("first-movement").mockReturnValueOnce("second-movement");
-  const mutate = jest.fn(async (_path: string, _init: RequestInit) => true).mockResolvedValueOnce(false);
-  const { view } = screen(mutate);
-  const open = () => fireEvent.press(view.getByText("Record movement"));
-  const save = async () => act(async () => { fireEvent.press(view.getAllByText("Record movement").at(-1)!); });
-  open();
-  fireEvent.changeText(view.getByLabelText("Quantity (sheet)"), "2");
-  fireEvent.changeText(view.getByLabelText("Reason"), "Repair");
-  await save();
-  expect(view.getByLabelText("Reason").props.value).toBe("Repair");
-  await save();
-  expect(view.queryByLabelText("Reason")).toBeNull();
-  open();
-  expect(view.getByLabelText("Reason").props.value).toBe("");
-  expect(view.getByLabelText("Quantity (sheet)").props.value).toBe("");
-  fireEvent.changeText(view.getByLabelText("Quantity (sheet)"), "1");
-  fireEvent.changeText(view.getByLabelText("Reason"), "Test");
-  await save();
-  expect(mutate.mock.calls.map(([, init]) => JSON.parse(String(init.body)).operationId))
-    .toEqual(["first-movement", "first-movement", "second-movement"]);
+test("reopening an uncertain movement confirms it once and a later identical movement uses a new ID", async () => {
+  jest.mocked(randomUUID).mockReturnValueOnce("movement-a").mockReturnValueOnce("movement-b")
+    .mockReturnValueOnce("reopen-a").mockReturnValueOnce("new-movement");
+  const ledger = new Map<string, number>();
+  let loseReply = true;
+  const mutate = jest.fn(async (_path: string, init: RequestInit) => {
+    const payload = JSON.parse(String(init.body));
+    ledger.set(payload.operationId, payload.quantity);
+    if (loseReply) { loseReply = false; return false; }
+    return true;
+  });
+  const enter = (view: ReturnType<typeof screen>["view"]) => {
+    fireEvent.changeText(view.getByLabelText("Quantity (sheet)"), "2");
+    fireEvent.changeText(view.getByLabelText("Reason"), "Repair");
+  };
+  const open = async (owner: string) => {
+    const { view } = screen(mutate, [], material, owner);
+    await act(async () => fireEvent.press(view.getByText("Record movement")));
+    return view;
+  };
+  const submit = async (view: ReturnType<typeof screen>["view"], label: string) => {
+    await act(async () => fireEvent.press(view.getAllByText(label).at(-1)!));
+  };
+  let view = await open("server/account-one");
+  enter(view);
+  await submit(view, "Record movement");
+  await view.findByText("Confirm previous movement");
+  view.unmount();
+  view = await open("server/account-two");
+  expect(view.queryByText("Confirm previous movement")).toBeNull();
+  enter(view);
+  await submit(view, "Record movement");
+  view.unmount();
+  view = await open("server/account-one");
+  await view.findByText("Confirm previous movement");
+  await submit(view, "Confirm previous movement");
+  expect([...ledger.entries()]).toEqual([["movement-a", 2], ["movement-b", 2]]);
+  await act(async () => fireEvent.press(view.getByText("Record movement")));
+  enter(view);
+  await submit(view, "Record movement");
+  expect([...ledger.keys()]).toEqual(["movement-a", "movement-b", "new-movement"]);
 });
 
 test("a refreshed catalog prevents stale consumption and dismisses a material that leaves the view", async () => {
@@ -117,11 +150,11 @@ test("a pending save cannot dismiss a later draft for the same material", async 
   fireEvent.press(view.getByText("Record movement"));
   fireEvent.changeText(view.getByLabelText("Quantity (sheet)"), "1");
   fireEvent.changeText(view.getByLabelText("Reason"), "First movement");
-  fireEvent.press(view.getAllByText("Record movement").at(-1)!);
+  await act(async () => { fireEvent.press(view.getAllByText("Record movement").at(-1)!); });
   view.rerender(createElement(InventoryMaterialsScreen, { ...props, materialsBrowse: { ...props.materialsBrowse, rows: [] } }));
   view.rerender(createElement(InventoryMaterialsScreen, props));
   fireEvent.press(view.getByText("Record movement"));
-  fireEvent.changeText(view.getByLabelText("Reason"), "Second movement");
+  await view.findByText("Confirm previous movement");
   await act(async () => acknowledge(true));
-  expect(view.getByLabelText("Reason").props.value).toBe("Second movement");
+  expect(view.getByText("Confirm previous movement")).toBeTruthy();
 });

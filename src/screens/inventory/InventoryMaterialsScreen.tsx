@@ -98,7 +98,8 @@ export function InventoryMaterialsScreen(props: AppScreenProps) {
       ) : null}
 
       <InteractionNote steps={SUBVIEW_INTERACTION_GUIDANCE.materials} />
-      {movement && selectedMaterial && <StockMovementEditor key={movement.operationId} operationId={movement.operationId} selectedMaterial={selectedMaterial}
+      {movement && selectedMaterial && <StockMovementEditor key={JSON.stringify([props.stockMovementOwner, movement.operationId])} owner={props.stockMovementOwner} operationId={movement.operationId}
+        transactions={materialTransactions} selectedMaterial={selectedMaterial}
         tasks={tasks} projects={projects} mutate={mutate} onClose={() => setMovement((current) => current === movement ? null : current)} />}
     </WorkspacePanel>
   );

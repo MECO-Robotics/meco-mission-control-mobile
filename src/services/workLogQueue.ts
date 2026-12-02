@@ -70,7 +70,7 @@ export function createWorkLogQueue(owner: string | null, storage: Storage = {
     activate: () => { active = true; },
     dispose: () => { active = false; generation += 1; listeners.clear(); },
     update,
-    async sync(serverLogs: WorkLog[], upload: (draft: PendingWorkLogDraft) => Promise<void>,
+    async sync(serverLogs: WorkLog[], upload: (draft: PendingWorkLogDraft) => Promise<{ replayed?: boolean } | void>,
       onUploaded: (draft: PendingWorkLogDraft) => Promise<void>,
       isSessionError: (error: unknown) => boolean,
       message: (error: unknown) => string,
@@ -85,7 +85,6 @@ export function createWorkLogQueue(owner: string | null, storage: Storage = {
       syncIds = ids;
       const currentGeneration = generation;
       const canContinue = () => isActive() && generation === currentGeneration;
-      let errorMessage: string | null = null;
       try {
         await update((current) => reconcilePendingWorkLogDrafts(current, serverLogs, owner));
         for (const draft of drafts) ids.add(draft.id);
@@ -94,21 +93,21 @@ export function createWorkLogQueue(owner: string | null, storage: Storage = {
           await update((current) => markPendingWorkLogDraftSyncing(current, id));
           const draft = drafts.find((candidate) => candidate.id === id);
           if (!draft || !canContinue()) continue;
+          let receipt;
           try {
-            await upload(draft);
+            receipt = await upload(draft);
           } catch (error) {
             if (!canContinue()) break;
             if (isSessionError(error)) throw error;
             const failure = message(error);
             await update((current) => markPendingWorkLogDraftFailed(current, id, failure, new Date(), wasRejected(error)));
-            errorMessage ??= failure;
             continue;
           }
           if (!canContinue()) break;
           await update((current) => removePendingWorkLogDraft(current, id));
-          if (canContinue()) await onUploaded(draft);
+          if (canContinue() && !receipt?.replayed) await onUploaded(draft);
         }
-        return { error: errorMessage };
+        return true;
       } finally {
         syncIds = null;
       }

@@ -1,3 +1,4 @@
+import { getWorkLogDraftOwnerKey } from "../../app/appModel";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import * as Crypto from "expo-crypto";
 import * as SecureStore from "expo-secure-store";
@@ -135,6 +136,19 @@ describe("offline work log draft sync queue", () => {
       error: "Network unavailable.",
       status: "failed",
     });
+  });
+
+  it("opens only drafts for the current endpoint and immutable account after upgrade", async () => {
+    const a = getWorkLogDraftOwnerKey("https://pm.example/team-A", { accountId: "A1" })!;
+    const b = getWorkLogDraftOwnerKey("https://pm.example/team-a", { accountId: "A1" })!;
+    const other = getWorkLogDraftOwnerKey("https://pm.example/team-A", { accountId: "a1" })!;
+    await savePendingWorkLogDrafts(ownerKey, enqueuePendingWorkLogDraft([], payload, new Date(), { ownerKey }).drafts);
+    await expect(loadPendingWorkLogDrafts(a)).resolves.toEqual([]);
+    const { drafts } = enqueuePendingWorkLogDraft([], payload, new Date(), { ownerKey: a });
+    await savePendingWorkLogDrafts(a, drafts);
+    await expect(loadPendingWorkLogDrafts(b)).resolves.toEqual([]);
+    await expect(loadPendingWorkLogDrafts(other)).resolves.toEqual([]);
+    await expect(loadPendingWorkLogDrafts(a)).resolves.toEqual(drafts);
   });
 
   it("persists and reloads pending drafts from storage", async () => {

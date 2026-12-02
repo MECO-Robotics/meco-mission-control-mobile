@@ -68,6 +68,7 @@ export type ResponsiveScreenStyles = {
 };
 
 export interface AppScreenProps {
+  stockMovementOwner: string;
   materialsBrowse: ReturnType<typeof useMaterialsBrowse>;
   materialTransactions: MaterialTransaction[];
   materials: Material[];
@@ -94,7 +95,7 @@ export interface AppScreenProps {
   members: Member[];
   membersById: Record<string, Member>;
   openCreateMemberEditor: (role?: Member["role"]) => void;
-  mutate: (path: string, init: RequestInit) => Promise<boolean>;
+  mutate: <T = unknown>(path: string, init: RequestInit, onAcknowledged?: (response: T) => void) => Promise<boolean>;
   projects: Project[];
   openCreatePartDefinitionEditor: () => void;
   openCreatePurchaseEditor: () => void;

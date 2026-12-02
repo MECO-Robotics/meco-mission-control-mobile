@@ -5,8 +5,9 @@ import { STATUS_LABELS } from "../../ui/constants";
 import { compareNullableDateStrings, isoToday, localTodayDate } from "../../ui/helpers";
 import { taskDependsOnTarget } from "../../data/taskReadiness";
 import { eligibleTaskMentors, eligibleTaskOwners, getDefaultTaskPeople } from "../../data/taskPeople";
+import { ApiRequestError } from "../../data/api";
 import { getClientErrorMessage } from "../../app/appModel";
-import { buildTaskDraft, selectTaskSubsystem, selectTaskMechanism, selectTaskPart, type TaskDraft } from "./taskDraft";
+import { buildTaskDraft, taskWriteFields, selectTaskSubsystem, selectTaskMechanism, selectTaskPart, type TaskDraft } from "./taskDraft";
 
 type DependencyDraft = TaskDependency extends infer Edge ? Edge extends TaskDependency ? Omit<Edge, "id" | "taskId" | "createdAt"> : never : never;
 type Inputs = {
@@ -31,6 +32,7 @@ export function useTaskEditor({ mechanisms, partInstances, projects, workTypes, 
   subsystemsById, taskSubsystemOptions, activeResponsibleGroupId, setActiveResponsibleGroupId, request, refresh }: Inputs) {
   const editorVersion = useRef(0);
   const saving = useRef(false);
+  const opening = useRef<{ task: Task; draft: TaskDraft } | null>(null);
   const [taskEditorMode, setTaskEditorMode] = useState<EditorMode | null>(null);
   const [activeTaskId, setActiveTaskId] = useState<string | null>(null);
   const [taskDraft, setTaskDraft] = useState<TaskDraft>(buildTaskDraft());
@@ -60,6 +62,7 @@ export function useTaskEditor({ mechanisms, partInstances, projects, workTypes, 
 
   const openCreateTaskEditor = () => {
     editorVersion.current += 1;
+    opening.current = null;
     const today = localTodayDate();
     const project = projects.find((item) => item.projectType === "robot") ?? projects[0];
     const workType = workTypes.find((item) => item.projectType === project?.projectType && item.code === "planning") ?? workTypes.find((item) => item.projectType === project?.projectType);
@@ -71,14 +74,17 @@ export function useTaskEditor({ mechanisms, partInstances, projects, workTypes, 
   };
   const openEditTaskEditor = (task: Task) => {
     editorVersion.current += 1; setActiveTaskId(task.id);
-    setTaskDraft({ ...buildTaskDraft(task), dependencies: taskDependencies.filter((edge) => edge.taskId === task.id).map((edge): DependencyDraft => {
+    const draft: TaskDraft = { ...buildTaskDraft(task), dependencies: taskDependencies.filter((edge) => edge.taskId === task.id).map((edge): DependencyDraft => {
       if (edge.kind === "task") return { kind: edge.kind, refId: edge.refId, dependencyType: edge.dependencyType, requiredState: edge.requiredState };
       if (edge.kind === "milestone") return { kind: edge.kind, refId: edge.refId, dependencyType: edge.dependencyType, requiredState: edge.requiredState };
       return { kind: edge.kind, refId: edge.refId, dependencyType: edge.dependencyType, requiredCondition: edge.requiredCondition };
-    }) });
+    }) };
+    opening.current = { task, draft };
+    setTaskDraft(draft);
     setTaskEditorError(null); setTaskDependencySearch(""); setTaskEditorMode("edit");
   };
   const openDuplicateTaskEditor = (task: Task) => {
+    opening.current = null;
     editorVersion.current += 1; setActiveTaskId(null);
     const projectSeasonId = projects.find((project) => project.id === task.projectId)?.seasonId;
     const taskOwners = eligibleTaskOwners(members, projectSeasonId);
@@ -104,11 +110,11 @@ export function useTaskEditor({ mechanisms, partInstances, projects, workTypes, 
     const version = editorVersion.current;
     const assertCurrent = () => { if (editorVersion.current !== version) throw new Error("The task editor changed during save."); };
     const isEdit = taskEditorMode === "edit" && activeTaskId;
-    const existingTask = isEdit ? taskById[activeTaskId] : null;
+    const initial = isEdit ? opening.current : null;
+    const existingTask = initial?.task ?? (isEdit ? taskById[activeTaskId] : null);
     const projectSeasonId = projects.find((project) => project.id === taskDraft.projectId)?.seasonId;
     const taskOwners = eligibleTaskOwners(members, projectSeasonId);
     const taskMentors = eligibleTaskMentors(members, projectSeasonId);
-    const checklistItems = taskDraft.checklistItemsText.split(",").map((item) => item.trim()).filter(Boolean);
     const dependencyRefs = taskDraft.dependencies.filter((edge) => edge.kind === "task").map((edge) => edge.refId).filter((id) => taskById[id] && id !== activeTaskId);
     const title = taskDraft.title.trim(); const summary = taskDraft.summary.trim(); const estimatedHours = Number(taskDraft.estimatedHours);
     const missing = [!title ? "title" : null, !summary ? "summary" : null, !projects.some((project) => project.id === taskDraft.projectId) ? "project" : null, !taskDraft.workTypeId ? "work type" : null,
@@ -124,39 +130,45 @@ export function useTaskEditor({ mechanisms, partInstances, projects, workTypes, 
       if (circular.length) { setTaskEditorError(`Remove circular dependencies before saving: ${circular.map((id) => taskById[id]?.title ?? id).join(", ")}.`); return; }
     }
     setTaskEditorError(null);
-    const payload = {
-      projectId: taskDraft.projectId, workTypeId: taskDraft.workTypeId, responsibleGroupId: taskDraft.responsibleGroupId || null,
-      title, summary, subsystemIds: taskDraft.subsystemIds, mechanismIds: taskDraft.mechanismIds, partInstanceIds: taskDraft.partInstanceIds,
-      scheduleRefs: taskDraft.scheduleRefs, workstreamIds: taskDraft.workstreamIds, ownerId: taskDraft.ownerId || null,
-      assigneeIds: taskDraft.assigneeIds, requestedById: existingTask?.requestedById ?? null, mentorId: taskDraft.mentorId || null,
-      startDate: taskDraft.startDate || null, dueDate: taskDraft.dueDate || null, priority: taskDraft.priority,
-      ...(isEdit && existingTask?.status === "unrecorded" && taskDraft.status === "unrecorded"
-        ? {}
-        : { status: taskDraft.status }),
-      checklistItems, estimatedHours,
-      requiresDocumentation: existingTask?.requiresDocumentation ?? false, manufacturingDetails: taskDraft.manufacturingDetails,
-    };
+    const fields = taskWriteFields(taskDraft, existingTask);
+    let payload: object = fields;
+    if (initial && activeTaskId) {
+      const original = taskWriteFields(initial.draft, initial.task);
+      const changed = Object.entries(fields).filter(([key, value]) => JSON.stringify(value) !== JSON.stringify(original[key as keyof typeof original]));
+      const expected = Object.fromEntries(changed.map(([key]) => [key, initial.task[key as keyof Task] ?? null]));
+      const edges = (draft: TaskDraft) => draft.dependencies.map(edge => ({ ...edge, taskId: activeTaskId }));
+      payload = { ...Object.fromEntries(changed), expected,
+        ...(JSON.stringify(initial.draft.dependencies) === JSON.stringify(taskDraft.dependencies) ? {} :
+          { dependencyEdit: { before: edges(initial.draft), after: edges(taskDraft) } }),
+      };
+    }
     saving.current = true;
     try {
       const response = await request<{ item: Task }>(isEdit ? `/api/tasks/${activeTaskId}` : "/api/tasks", { method: isEdit ? "PATCH" : "POST", body: JSON.stringify(payload) });
       assertCurrent(); const taskId = response.item.id; setActiveTaskId(taskId); setTaskEditorMode("edit");
-      const { taskDependencies: currentEdges } = await request<{ taskDependencies: TaskDependency[] }>("/api/bootstrap", {}); assertCurrent();
-      const current = currentEdges.filter((edge) => edge.taskId === taskId);
-      const same = (a: DependencyDraft, b: DependencyDraft) => JSON.stringify(a) === JSON.stringify(b);
-      for (const edge of current) {
-        const { id: _id, taskId: _taskId, createdAt: _createdAt, ...value } = edge;
-        if (!taskDraft.dependencies.some((desired) => same(value as DependencyDraft, desired))) { assertCurrent(); await request(`/api/task-dependencies/${edge.id}`, { method: "DELETE" }); }
-      }
-      for (const edge of taskDraft.dependencies) {
-        if (!current.some((existing) => { const { id: _id, taskId: _taskId, createdAt: _createdAt, ...value } = existing; return same(value as DependencyDraft, edge); })) {
-          assertCurrent(); await request("/api/task-dependencies", { method: "POST", body: JSON.stringify({ ...edge, taskId }) });
+      if (!initial) {
+        const { taskDependencies: currentEdges } = await request<{ taskDependencies: TaskDependency[] }>("/api/bootstrap", {}); assertCurrent();
+        const current = currentEdges.filter((edge) => edge.taskId === taskId);
+        const same = (a: DependencyDraft, b: DependencyDraft) => JSON.stringify(a) === JSON.stringify(b);
+        for (const edge of current) {
+          const { id: _id, taskId: _taskId, createdAt: _createdAt, ...value } = edge;
+          if (!taskDraft.dependencies.some((desired) => same(value as DependencyDraft, desired))) { assertCurrent(); await request(`/api/task-dependencies/${edge.id}`, { method: "DELETE" }); }
+        }
+        for (const edge of taskDraft.dependencies) {
+          if (!current.some((existing) => { const { id: _id, taskId: _taskId, createdAt: _createdAt, ...value } = existing; return same(value as DependencyDraft, edge); })) {
+            assertCurrent(); await request("/api/task-dependencies", { method: "POST", body: JSON.stringify({ ...edge, taskId }) });
+          }
         }
       }
       await refresh(); assertCurrent();
       if (taskDraft.responsibleGroupId) setActiveResponsibleGroupId(taskDraft.responsibleGroupId);
       closeTaskEditor();
     } catch (error) {
-      if (editorVersion.current === version) setTaskEditorError(`Work item save incomplete: ${getClientErrorMessage(error)}. Review and retry.`);
+      if (editorVersion.current === version) {
+        const conflict = error instanceof ApiRequestError && error.status === 409;
+        setTaskEditorError(conflict ? getClientErrorMessage(error) : `Work item save incomplete: ${getClientErrorMessage(error)}. Review and retry.`);
+        if (conflict) await refresh().catch(() => undefined);
+      }
     } finally { saving.current = false; }
   };
 
