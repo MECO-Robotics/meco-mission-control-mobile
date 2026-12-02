@@ -216,12 +216,13 @@ jobs:
               throw new Error(`Could not resolve ${promotionSourceRef} HEAD SHA for ${owner}/${repo}.`);
             }
 
-            const checks = await gh(`/repos/${owner}/${repo}/commits/${sha}/check-runs?per_page=100`);
-            const successful = new Set(
-              (checks.check_runs ?? [])
-                .filter((check) => check.conclusion === 'success')
-                .map((check) => check.name),
-            );
+            const runs = await gh(`/repos/${owner}/${repo}/actions/workflows/ci.yml/runs?event=push&branch=${promotionSourcePath}&head_sha=${sha}&per_page=1`);
+            const latest = runs.workflow_runs?.[0];
+            if (latest?.head_sha !== sha || latest.status !== 'completed' || latest.conclusion !== 'success') {
+              throw new Error(`Latest branch CI has not succeeded for ${repo}@${sha}.`);
+            }
+            const attempt = await gh(`/repos/${owner}/${repo}/actions/runs/${latest.id}/attempts/${latest.run_attempt}/jobs?per_page=100`);
+            const successful = new Set(attempt.jobs.filter(job => job.conclusion === 'success').map(job => job.name));
 
             for (const checkName of requiredChecks[repo]) {
               if (!successful.has(checkName)) {

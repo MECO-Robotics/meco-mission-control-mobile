@@ -28,20 +28,27 @@ export function createWorkLogQueue(owner: string | null, storage: Storage = {
   let generation = 0;
   const isActive = () => active && isSessionCurrent();
   let syncing = false;
-  let loadError: unknown;
+  let loaded: Promise<void> | undefined;
   const listeners = new Set<() => void>();
   const publish = (next: PendingWorkLogDraft[]) => {
     drafts = next;
     listeners.forEach((listener) => listener());
   };
-  const loaded = owner ? accessStorage(() => storage.load(owner)).then((next) => {
-    drafts = next;
-    if (isActive()) publish(next);
-  }).catch((error: unknown) => { loadError = error; }) : Promise.resolve();
-  let writes: Promise<unknown> = loaded;
+  const ready = () => {
+    if (!owner) return Promise.resolve();
+    loaded ??= accessStorage(() => storage.load(owner)).then((next) => {
+      if (isActive()) publish(next);
+      else drafts = next;
+    }).catch((error: unknown) => {
+      loaded = undefined;
+      throw error;
+    });
+    return loaded;
+  };
+  let writes: Promise<unknown> = Promise.resolve();
   const update = (transform: (current: PendingWorkLogDraft[]) => PendingWorkLogDraft[]) => {
     const operation = writes.then(async () => {
-      if (loadError) throw loadError;
+      await ready();
       if (!isActive() || !owner) throw new Error("The work-log queue session changed. Retry after signing in.");
       const next = transform(drafts);
       if (next === drafts) return;
@@ -58,7 +65,7 @@ export function createWorkLogQueue(owner: string | null, storage: Storage = {
       listeners.add(listener);
       return () => { listeners.delete(listener); };
     },
-    ready: async () => { await loaded; if (loadError) throw loadError; },
+    ready,
     isActive,
     activate: () => { active = true; },
     dispose: () => { active = false; generation += 1; listeners.clear(); },
@@ -66,7 +73,8 @@ export function createWorkLogQueue(owner: string | null, storage: Storage = {
     async sync(serverLogs: WorkLog[], upload: (draft: PendingWorkLogDraft) => Promise<void>,
       onUploaded: (draft: PendingWorkLogDraft) => Promise<void>,
       isSessionError: (error: unknown) => boolean,
-      message: (error: unknown) => string) {
+      message: (error: unknown) => string,
+      wasRejected: (error: unknown) => boolean = () => false) {
       if (syncing || !isActive() || !owner) return null;
       syncing = true;
       const currentGeneration = generation;
@@ -86,7 +94,7 @@ export function createWorkLogQueue(owner: string | null, storage: Storage = {
             if (!canContinue()) break;
             if (isSessionError(error)) throw error;
             const failure = message(error);
-            await update((current) => markPendingWorkLogDraftFailed(current, id, failure));
+            await update((current) => markPendingWorkLogDraftFailed(current, id, failure, new Date(), wasRejected(error)));
             errorMessage ??= failure;
             continue;
           }

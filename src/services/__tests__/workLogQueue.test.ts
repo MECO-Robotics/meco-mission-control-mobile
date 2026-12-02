@@ -37,6 +37,15 @@ test.each(["edit", "delete", "enqueue"])("upload completion preserves concurrent
   expect(onUploaded).toHaveBeenCalledTimes(1);
 });
 
+test("retries an initial storage read before saving", async () => {
+  const { queue, storage } = setup();
+  storage.load.mockRejectedValueOnce(new Error("locked"));
+  await expect(queue.ready()).rejects.toThrow("locked");
+  await queue.update((current) => enqueuePendingWorkLogDraft(current, { ...payload, notes: "New" }, new Date(), { ownerKey: owner }).drafts);
+  expect(queue.getSnapshot().map((draft) => draft.payload.notes)).toEqual(["New", "Original"]);
+  expect(storage.load).toHaveBeenCalledTimes(2);
+});
+
 test("failed durable save reports failure and subsequent updates start from committed state", async () => {
   const { queue, storage } = setup();
   await queue.ready();
