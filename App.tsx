@@ -2516,6 +2516,7 @@ export default function App() {
   };
 
   const screenProps = {
+    stockMovementOwner: JSON.stringify([apiBaseUrl, sessionUser?.accountId ?? null]),
     artifacts,
     projectsById: Object.fromEntries(projects.map((project) => [project.id, project])),
     purchaseBrowse,
