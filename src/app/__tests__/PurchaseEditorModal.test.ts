@@ -7,7 +7,7 @@ import { mecoSnapshot } from "../../data/__tests__/fixtures/mockData";
 
 const purchase = mecoSnapshot.purchaseItems[0];
 function Editor({ mutate }: { mutate: () => Promise<boolean> }) {
-  const editor = usePurchaseEditor({ tasks: mecoSnapshot.tasks, materials: [], vendors: mecoSnapshot.vendors, purchaseItems: mecoSnapshot.purchaseItems, canMentorApprove: true, mutate });
+  const editor = usePurchaseEditor({ tasks: mecoSnapshot.tasks, projects: mecoSnapshot.projects, workTypes: mecoSnapshot.workTypes, materials: [], vendors: mecoSnapshot.vendors, purchaseItems: mecoSnapshot.purchaseItems, canMentorApprove: true, mutate });
   return createElement(Fragment, null,
     createElement(Button, { title: "Open purchase", onPress: () => editor.open(purchase) }),
     createElement(PurchaseEditorModal, { editor, appResponsiveStyles: { calloutBody: {}, calloutBox: {}, calloutTitle: {} } }),

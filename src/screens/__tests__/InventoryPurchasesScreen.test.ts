@@ -63,3 +63,21 @@ test("fractional receipt history normalizes partial and complete totals", () => 
   const receipt = JSON.parse(JSON.stringify({ id: "receipt-1", operationId: "op-1", quantity: 0.75, location: "Liquid shelf", receivedAt: "2026-10-13T10:00:00Z", partInstanceIds: [] }));
   expect(receipt.operationId).toBe("op-1");
 });
+
+test("mentors can approve a quoted purchase and can order it after approval", () => {
+  const item = { ...basePurchase, orderStatus: "not-ordered", approvalStatus: "pending" } as const;
+  const unquoted = screen(item, true);
+  expect(unquoted.queryByText("Approve")).toBeNull();
+  expect(unquoted.queryByText("Mark ordered")).toBeNull();
+  const quoted = { ...item, quotes: [{ id: "q", vendorId: "vendor", amount: null, quotedAt: null, reference: null }], selectedQuoteId: "q" };
+  const historical = screen({ ...quoted, sourceReference: "Season history" }, true);
+  expect(historical.getByText("Approve")).toBeTruthy();
+  const historicalOrder = screen({ ...quoted, approvalStatus: "approved", sourceReference: "Season history" }, true);
+  expect(historicalOrder.getByText("Mark ordered")).toBeTruthy();
+  const pending = screen(quoted, true);
+  expect(pending.getByText("Approve")).toBeTruthy();
+  expect(pending.queryByText("Mark ordered")).toBeNull();
+  const approved = screen({ ...quoted, approvalStatus: "approved" }, true);
+  expect(approved.queryByText("Approve")).toBeNull();
+  expect(approved.getByText("Mark ordered")).toBeTruthy();
+});

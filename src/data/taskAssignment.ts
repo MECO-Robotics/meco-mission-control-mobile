@@ -124,15 +124,8 @@ export function getTaskAssignmentState({
   };
 }
 
-export function getDefaultWorkLogParticipantIds(
-  signedInMember: Member | null,
-  members: Member[],
-) {
-  if (signedInMember?.id) {
-    return [signedInMember.id];
-  }
-
-  return members[0]?.id ? [members[0].id] : [];
+export function getDefaultWorkLogParticipantIds(signedInMember: Member | null) {
+  return signedInMember ? [signedInMember.id] : [];
 }
 
 export function getTaskStartActionLabel(task: Pick<Task, "ownerId">) {
