@@ -60,7 +60,11 @@ test("platform categories appear in order and send their recorded IDs from the m
   view.rerender(createElement(InventoryMaterialsScreen, {
     ...props,
     materials: [{ ...material, category: "tool" }],
-    materialsBrowse: { ...props.materialsBrowse, kind: "tools", rows: props.materialsBrowse.rows.map((row) => ({ ...row, category: "tool" })) },
+    materialsBrowse: {
+      ...props.materialsBrowse,
+      kind: "tools",
+      rows: props.materialsBrowse.rows.map((row) => ({ ...row, category: "tool" as const })),
+    },
   }));
   fireEvent.press(view.getByText("Tool"));
   expect(props.materialsBrowse.updateFilters).toHaveBeenLastCalledWith({ category: "tool" });
