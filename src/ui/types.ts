@@ -1,4 +1,4 @@
-import type { MemberRole } from "../types/domain";
+import type { Material, MemberRole } from "../types/domain";
 export type ViewTab =
   | "home"
   | "work-tasks" | "work-schedule" | "work-risks" | "work-activity" | "work-documents" | "work-reports"
@@ -29,7 +29,7 @@ export type SummaryChipData = {
 export type MaterialRollup = {
   id: string;
   name: string;
-  category: string;
+  category: Material["category"];
   onHand: number | null;
   reorderPoint: number | null;
   openDemand: number;
