@@ -20,6 +20,7 @@ type QaReportEditorModalProps = {
   setQaReportError: (value: string | null) => void;
   taskOptions: Option[];
   memberOptions: Option[];
+  projectOptions: Option[] | null;
 };
 
 export function QaReportEditorModal({
@@ -35,6 +36,7 @@ export function QaReportEditorModal({
   setQaReportError,
   taskOptions,
   memberOptions,
+  projectOptions,
 }: QaReportEditorModalProps) {
   return (
     <EditorModal
@@ -61,6 +63,16 @@ export function QaReportEditorModal({
         options={taskOptions}
         placeholder="Select task"
         value={qaReportDraft.taskId}
+      />}
+      {projectOptions && <DropdownField
+        label="Project"
+        onChange={(projectId) => {
+          setQaReportDraft((current) => ({ ...current, projectId }));
+          setQaReportError(null);
+        }}
+        options={projectOptions}
+        placeholder="Select project"
+        value={qaReportDraft.projectId}
       />}
       <DropdownField
         label="Result"

@@ -462,6 +462,7 @@ export default function App() {
   const [qaReportEditorMode, setQaReportEditorMode] = useState<EditorMode | null>(null);
   const [activeQaRequestId, setActiveQaRequestId] = useState<string | null>(null);
   const [qaReportDraft, setQaReportDraft] = useState<QaReportDraft>({
+    projectId: "",
     taskId: "",
     participantIdsText: "",
     result: "pass",
@@ -2180,6 +2181,7 @@ export default function App() {
     const request = resolveActiveQaRequest(qaRequests, taskId, qaRequestId);
 
     setQaReportDraft({
+      projectId: "",
       taskId,
       participantIdsText: request?.requestedById ?? signedInMember?.id ?? members[0]?.id ?? "",
       result: "pass",
@@ -2229,6 +2231,8 @@ export default function App() {
 
   const linkedQaRequest = resolveActiveQaRequest(qaRequests, qaReportDraft.taskId, activeQaRequestId);
 
+  const needsQaReportProject = Boolean(activeQaRequestId && linkedQaRequest && !linkedQaRequest.projectId && !qaReportDraft.taskId);
+
   const saveQaReportDraft = async () => {
     if (!canSubmitQa) { setQaReportError("Only leads, mentors, and admins can submit QA reports."); return; }
     const task = taskById[qaReportDraft.taskId];
@@ -2236,14 +2240,16 @@ export default function App() {
       setQaReportError("This QA request is no longer active for this selection. Reopen the current request before saving.");
       return;
     }
-    const projectId = task?.projectId ?? linkedQaRequest?.projectId;
+    const projectId = needsQaReportProject
+      ? projects.find((project) => project.id === qaReportDraft.projectId)?.id
+      : task?.projectId ?? linkedQaRequest?.projectId;
     const participants = splitList(qaReportDraft.participantIdsText);
     if (participants.some((id) => !membersById[id])) {
       setQaReportError("Choose participants from the current roster."); return;
     }
 
     const missingFields = [
-      !projectId ? "a task or a QA request with a project" : null,
+      !projectId ? (needsQaReportProject ? "a project" : "a task") : null,
       participants.length === 0 ? "participants" : null,
       !qaReportDraft.notes.trim() ? "notes" : null,
     ].filter((field): field is string => Boolean(field));
@@ -2705,6 +2711,7 @@ export default function App() {
           appResponsiveStyles={appResponsiveStyles}
           onCancel={closeQaReportEditor}
           onSave={saveQaReportDraft}
+          projectOptions={needsQaReportProject ? projectOptions : null}
           qaReportDraft={qaReportDraft}
           qaReportEditorMode={qaReportEditorMode}
           qaReportError={qaReportError}

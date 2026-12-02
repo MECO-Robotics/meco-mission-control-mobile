@@ -227,6 +227,11 @@ test("a student can retry a subject-only request and its mentor can review it wi
     fireEvent.press(view.getByLabelText("Project: Robot"));
     fireEvent.press(view.getByText("Training"));
     fireEvent.changeText(view.getByLabelText("What needs QA"), "Inspect harness");
+    fireEvent.press(view.getByLabelText("Linked task: No linked task"));
+    fireEvent.press(view.getByText(task.title));
+    expect(view.getByLabelText("What needs QA").props.value).toBe("Inspect harness");
+    fireEvent.press(view.getByLabelText(`Linked task: ${task.title}`));
+    fireEvent.press(view.getByText("No linked task"));
     await act(async () => fireEvent.press(view.getByRole("button", { name: "Submit request" })));
     expect(view.getByText("Request temporarily unavailable")).toBeTruthy();
     expect(view.getByLabelText("What needs QA").props.value).toBe("Inspect harness");
@@ -260,6 +265,7 @@ test("a student can retry a subject-only request and its mentor can review it wi
     fireEvent.press(reviewer.getByText("Pending QA"));
     fireEvent.press(reviewer.getByRole("button", { name: "Write report" }));
     expect(reviewer.queryByLabelText(/^Task:/)).toBeNull();
+    expect(reviewer.queryByLabelText(/^Project:/)).toBeNull();
     fireEvent.changeText(reviewer.getByLabelText("Notes"), "Harness inspected against checklist");
     fireEvent.press(reviewer.getByRole("switch", { name: "Mentor approved" }));
     failRefresh = true;
@@ -276,6 +282,22 @@ test("a student can retry a subject-only request and its mentor can review it wi
   } finally {
     workspace.mockImplementation(({ editorModals }) => createElement(Fragment, null, editorModals));
   }
+});
+
+test("a reviewer can assign the missing project on a taskless QA request", async () => {
+  qaRequests = [{ id: "unscoped", projectId: "", targetRefs: [], subject: "Inspect harness",
+    requestedById: "ava", mentorId: "jordan", createdAt: "2026-12-02T12:00:00Z", status: "requested" }];
+  const view = render(createElement(App));
+  await signIn();
+  act(() => screenProps().openCreateQaReportEditor("", "unscoped"));
+  fireEvent.changeText(view.getByLabelText("Notes"), "Harness inspected");
+  await act(async () => fireEvent.press(view.getByRole("button", { name: "Save QA report" })));
+  expect(reports).toHaveLength(0);
+  expect(view.getByText("Add a project before saving this QA report.")).toBeTruthy();
+  fireEvent.press(view.getByLabelText("Project: Select project"));
+  fireEvent.press(view.getByText("Training"));
+  await act(async () => fireEvent.press(view.getByRole("button", { name: "Save QA report" })));
+  expect(reports).toEqual([expect.objectContaining({ projectId: "training-project", targetRefs: [{ kind: "qa-request", id: "unscoped" }] })]);
 });
 
 test.each(["complete", "cancelled"] as const)("QA without an active request does not inherit %s request context", async (status) => {

@@ -50,7 +50,7 @@ export function QaActivity(props: AppScreenProps & { mode: "pending" | "history"
   const initialRequest = {
     projectId: props.projects[0]?.id ?? "",
     taskId: "",
-    subject: "",
+    subject: null as string | null,
     mentorId: rosterMentors[0]?.id ?? "",
   };
   const [qaRequestDraft, setQaRequestDraft] = useState(initialRequest);
@@ -72,7 +72,8 @@ export function QaActivity(props: AppScreenProps & { mode: "pending" | "history"
     taskById,
     workLogsById,
   });
-  const subject = qaRequestDraft.subject.trim() || selectedTask?.title.trim() || "";
+  const subjectText = qaRequestDraft.subject ?? selectedTask?.title ?? "";
+  const subject = subjectText.trim();
   const projectId = selectedTask?.projectId ?? qaRequestDraft.projectId;
   const validationError = qaRequestDraft.taskId && !selectedTask ? "Choose an available task or clear the task selection."
     : !props.projects.some((project) => project.id === projectId) ? "Choose a project for the QA request."
@@ -137,7 +138,6 @@ const renderScreen = () => {
               ...current,
               taskId: value,
               mentorId: reviewersFor(task).some((mentor) => mentor.id === current.mentorId) ? current.mentorId : "",
-              subject: task ? task.title : current.subject,
             }));
           }}
           options={taskOptions}
@@ -158,7 +158,7 @@ const renderScreen = () => {
             setQaRequestDraft((current) => ({ ...current, subject: value }))
           }
           placeholder="Describe the task, part, code change, or evidence that needs QA"
-          value={qaRequestDraft.subject}
+          value={subjectText}
         />
         <DropdownField
           clearLabel="No mentor"
