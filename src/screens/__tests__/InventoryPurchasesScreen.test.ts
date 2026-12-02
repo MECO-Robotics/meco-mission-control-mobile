@@ -70,6 +70,10 @@ test("mentors can approve a quoted purchase and can order it after approval", ()
   expect(unquoted.queryByText("Approve")).toBeNull();
   expect(unquoted.queryByText("Mark ordered")).toBeNull();
   const quoted = { ...item, quotes: [{ id: "q", vendorId: "vendor", amount: null, quotedAt: null, reference: null }], selectedQuoteId: "q" };
+  const historical = screen({ ...quoted, sourceReference: "Season history" }, true);
+  expect(historical.getByText("Approve")).toBeTruthy();
+  const historicalOrder = screen({ ...quoted, approvalStatus: "approved", sourceReference: "Season history" }, true);
+  expect(historicalOrder.getByText("Mark ordered")).toBeTruthy();
   const pending = screen(quoted, true);
   expect(pending.getByText("Approve")).toBeTruthy();
   expect(pending.queryByText("Mark ordered")).toBeNull();

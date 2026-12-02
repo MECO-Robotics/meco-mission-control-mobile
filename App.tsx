@@ -1988,7 +1988,7 @@ export default function App() {
     setWorkLogError(null);
     setWorkLogDraft(
       buildWorkLogDraft({
-        taskId: tasks[0]?.id ?? "",
+        taskId: "",
         date: isoToday(),
         hours: Number(formatHoursFromTimer(elapsedMs)),
         participantIds: getDefaultWorkLogParticipantIds(signedInMember),
@@ -2144,7 +2144,7 @@ export default function App() {
   };
 
   const purchaseEditor = usePurchaseEditor({
-    tasks, materials, vendors, purchaseItems,
+    tasks, projects, workTypes, materials, vendors, purchaseItems,
     canMentorApprove, mutate: runMutation,
   });
 
