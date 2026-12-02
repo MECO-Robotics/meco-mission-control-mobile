@@ -21,6 +21,7 @@ import {
 import {
   buildDateTime,
   buildWorkLogDraft,
+  compareNullableDateStrings,
   formatDate,
   formatDateTime,
   isoToday,
@@ -77,6 +78,7 @@ import type {
   Member,
   Mechanism,
   Material,
+  MaterialTransaction,
   Project,
   PartDefinition,
   PartInstance,
@@ -118,7 +120,6 @@ import {
   normalizeRequiredEmailDomain,
   parseClientError,
   resolveActiveTaskQaRequest,
-  shouldQueueWorkLogDraftAfterError,
   type BackendReachability,
   type StartTaskOptions,
   type WorkLogMutationResponse,
@@ -153,9 +154,10 @@ import { WorkLogEditorModal } from "./src/app/editorModals/WorkLogEditorModal";
 import { appThemes, type AppThemeName } from "./src/theme";
 import type { AttendanceStatus, WorkLogListItem } from "./src/screens/types";
 import {
-  buildWorkLogDraftFingerprint,
   enqueuePendingWorkLogDraft,
+  isRecordedWorkLog,
   reconcilePendingWorkLogDrafts,
+  submittedByMember,
   removePendingWorkLogDraft,
 } from "./src/services/workLogDraftSync";
 import {
@@ -170,7 +172,7 @@ import {
 } from "./src/services/authSessionStorage";
 import { ActiveMobileSessionCoordinator } from "./src/services/activeMobileSession";
 import { MobileSessionClient, SessionChangedError } from "./src/services/mobileSessionClient";
-import { revokeThenClearMobileSession } from "./src/services/mobileLogout";
+import { randomUUID } from "expo-crypto";
 import {
   cancelWorkLogTimerReminders,
   clearPersistedWorkLogTimerState,
@@ -410,6 +412,7 @@ export default function App() {
     return () => workLogQueue.dispose();
   }, [workLogQueue]);
   const [materials, setMaterials] = useState<Material[]>([]);
+  const [materialTransactions, setMaterialTransactions] = useState<MaterialTransaction[]>([]);
   const [manufacturingProcesses, setManufacturingProcesses] = useState<ManufacturingProcess[]>([]);
   const [purchaseItems, setPurchaseItems] = useState<PurchaseItem[]>([]);
   const [partDefinitions, setPartDefinitions] = useState<PartDefinition[]>([]);
@@ -492,6 +495,7 @@ export default function App() {
     workLogsRef.current = payloadWorkLogs;
     setWorkLogs(payloadWorkLogs);
     setMaterials(ensureArray(payload.materials));
+    setMaterialTransactions(ensureArray(payload.materialTransactions));
     setManufacturingProcesses(ensureArray(payload.manufacturingProcesses));
     setPurchaseItems(ensureArray(payload.purchaseItems));
     setQaRequests(ensureArray(payload.qaRequests));
@@ -525,6 +529,8 @@ export default function App() {
     [activeSessionVersion, applyBootstrapPayload, authenticatedRequestJson],
   );
 
+  const submissionActor = members.find((member) => member.email && sessionUser?.email &&
+    member.email.trim().toLowerCase() === sessionUser.email.trim().toLowerCase())?.id;
   const syncPendingWorkLogDrafts = useCallback(async (
     token: string | null, serverWorkLogs: WorkLog[] = workLogsRef.current,
     ownerKey: string | null = activeWorkLogDraftOwnerKey,
@@ -532,20 +538,37 @@ export default function App() {
     if (ownerKey !== activeWorkLogDraftOwnerKey) return null;
     await workLogQueue.ready();
     if (workLogQueue.getSnapshot().length === 0) return null;
-    const result = await workLogQueue.sync(serverWorkLogs, async (draft) => {
+    const result = await workLogQueue.sync(submittedByMember(serverWorkLogs, submissionActor), async (draft) => {
       await authenticatedRequestJson<WorkLogMutationResponse>("/api/work-logs", {
-        method: "POST", body: JSON.stringify(draft.payload),
+        method: "POST", body: JSON.stringify({ ...draft.payload, submissionId: draft.id }),
       }, undefined, token);
     }, async (draft) => {
       const task = taskState.getSnapshot().find((candidate) => candidate.id === draft.payload.taskId);
       if (task) await startTaskRef.current(task, { openWorkLog: false });
-    }, (failure) => classifyMobileAuthError(failure, "authenticated") === "expired-session", getClientErrorMessage);
+    }, (failure) => classifyMobileAuthError(failure, "authenticated") === "expired-session", getClientErrorMessage,
+    (error) => error instanceof ApiRequestError && error.status >= 400 && error.status < 500 && error.status !== 408 && error.status !== 409);
     if (!result || !workLogQueue.isActive()) return null;
     const payload = await refreshWorkspaceFromServer(token, workLogQueue.isActive);
     if (!workLogQueue.isActive()) return null;
-    await workLogQueue.update((current) => reconcilePendingWorkLogDrafts(current, ensureArray(payload.workLogs), ownerKey));
+    await workLogQueue.update((current) => reconcilePendingWorkLogDrafts(current, submittedByMember(ensureArray(payload.workLogs), submissionActor), ownerKey));
     return result.error;
-  }, [activeWorkLogDraftOwnerKey, workLogQueue, authenticatedRequestJson, taskState, refreshWorkspaceFromServer]);
+  }, [activeWorkLogDraftOwnerKey, workLogQueue, authenticatedRequestJson, taskState, refreshWorkspaceFromServer, submissionActor]);
+
+  const syncRestoredDrafts = useRef(() => Promise.resolve<string | null>(null));
+  useEffect(() => {
+    syncRestoredDrafts.current = () => syncPendingWorkLogDrafts(apiToken);
+  }, [apiToken, syncPendingWorkLogDrafts]);
+
+  useEffect(() => {
+    if (!hasAuthenticated || !activeWorkLogDraftOwnerKey) return;
+    let active = true;
+    void syncRestoredDrafts.current().then((failure) => {
+      if (active && failure) setSyncError(failure);
+    }).catch((error: unknown) => {
+      if (active && workLogQueue.isActive()) setSyncError(getClientErrorMessage(error));
+    });
+    return () => { active = false; };
+  }, [hasAuthenticated, activeWorkLogDraftOwnerKey, workLogQueue]);
 
   const loadPublicAuthConfig = useCallback(async () => {
     const version = authSessionVersionRef.current;
@@ -636,16 +659,11 @@ export default function App() {
       try {
         await applyThemePreferenceFromServer(token, version);
         if (authSessionVersionRef.current !== version) return;
-        const payload = await refreshWorkspaceFromServer(token, undefined, version);
-        const draftSyncError = await syncPendingWorkLogDrafts(
-          token,
-          ensureArray(payload.workLogs),
-          getWorkLogDraftOwnerKey(user),
-        );
+        await refreshWorkspaceFromServer(token, undefined, version);
         if (authSessionVersionRef.current !== version) return;
-        setBackendStatus(draftSyncError ? "offline" : "connected");
+        setBackendStatus("connected");
         setBackendReachability("reachable");
-        setSyncError(draftSyncError);
+        setSyncError(null);
         setHasAuthenticated(true);
       } catch (error) {
         if (authSessionVersionRef.current !== version || error instanceof SessionChangedError) return;
@@ -674,7 +692,6 @@ export default function App() {
       refreshWorkspaceFromServer,
       saveActiveMobileSession,
       sessionUser,
-      syncPendingWorkLogDrafts,
     ],
   );
 
@@ -901,35 +918,8 @@ export default function App() {
     setSyncError(null);
 
     try {
-      const authConfig = await requestJson<PublicAuthConfig>(
-        apiBaseUrl,
-        "/api/auth/config",
-      );
-
-      if (authSessionVersionRef.current !== version) return;
-      let token = "";
-      let syncSessionUser = sessionUser;
-
-      if (authConfig.devBypassAvailable) {
-        const session = await requestJson<SessionResponse>(
-          apiBaseUrl,
-          "/api/auth/dev-bypass",
-          { method: "POST" },
-        );
-        if (authSessionVersionRef.current !== version) return;
-        token = session.token;
-        syncSessionUser = session.user;
-        setSessionUser(session.user);
-      }
-
-      const resolvedToken = token || null;
-      setApiToken(resolvedToken);
-      const payload = await refreshWorkspaceFromServer(resolvedToken);
-      const draftSyncError = await syncPendingWorkLogDrafts(
-        resolvedToken,
-        ensureArray(payload.workLogs),
-        getWorkLogDraftOwnerKey(syncSessionUser),
-      );
+      const payload = await refreshWorkspaceFromServer(apiToken);
+      const draftSyncError = await syncPendingWorkLogDrafts(apiToken, ensureArray(payload.workLogs));
       if (authSessionVersionRef.current !== version) return;
       setBackendStatus(draftSyncError ? "offline" : "connected");
       setBackendReachability("reachable");
@@ -948,10 +938,9 @@ export default function App() {
       if (authSessionVersionRef.current === version) setIsSyncing(false);
     }
   }, [
-    apiBaseUrl,
+    apiToken,
     endSessionForAuthFailure,
     refreshWorkspaceFromServer,
-    sessionUser,
     syncPendingWorkLogDrafts,
   ]);
 
@@ -1149,18 +1138,11 @@ export default function App() {
   });
   const { openCreateTaskEditor, openEditTaskEditor, openDuplicateTaskEditor, closeTaskEditor } = taskEditor;
   const workLogsForDisplay = useMemo<WorkLogListItem[]>(() => {
-    const serverFingerprints = new Set(
-      workLogs.map((workLog) => buildWorkLogDraftFingerprint(workLog)),
-    );
-    const localDraftRows = visiblePendingWorkLogDrafts
-      .filter(
-        (draft) =>
-          draft.attemptCount === 0 || !serverFingerprints.has(draft.fingerprint),
-      )
+    const localDraftRows = reconcilePendingWorkLogDrafts(visiblePendingWorkLogDrafts, submittedByMember(workLogs, submissionActor), activeWorkLogDraftOwnerKey)
       .map(mapPendingWorkLogDraftToWorkLog);
 
     return [...localDraftRows, ...workLogs];
-  }, [visiblePendingWorkLogDrafts, workLogs]);
+  }, [visiblePendingWorkLogDrafts, workLogs, activeWorkLogDraftOwnerKey, submissionActor]);
   const failedWorkLogDraftCount = useMemo(
     () => visiblePendingWorkLogDrafts.filter((draft) => draft.status === "failed").length,
     [visiblePendingWorkLogDrafts],
@@ -1171,12 +1153,14 @@ export default function App() {
     responsibleGroups.find((group) => group.id === activeResponsibleGroupId)?.name ?? "All groups";
   const taskLoggedHoursById = useMemo(() => {
     return workLogsForDisplay.reduce<Record<string, number>>((hoursByTaskId, workLog) => {
-      hoursByTaskId[workLog.taskId] = (hoursByTaskId[workLog.taskId] ?? 0) + workLog.hours;
+      if (workLog.recordType !== "reconstructed" && workLog.hours !== null) {
+        hoursByTaskId[workLog.taskId] = (hoursByTaskId[workLog.taskId] ?? 0) + workLog.hours;
+      }
       return hoursByTaskId;
     }, {});
   }, [workLogsForDisplay]);
 
-  const purchaseTaskIds = useMemo(() => new Set(purchaseItems.map((item) => item.taskId)), [purchaseItems]);
+  const purchaseTaskIds = useMemo(() => new Set(purchaseItems.flatMap((item) => item.taskId ? [item.taskId] : [])), [purchaseItems]);
   const taskQueue = useTaskQueue({ tasks, taskLoggedHoursById, activeResponsibleGroupId, responsibleGroups, purchaseTaskIds,
     canMentorApprove, activePersonFilter, membersById, mechanismsById, subsystemsById });
   const { taskArchiveFilter } = taskQueue.filters;
@@ -1270,9 +1254,7 @@ export default function App() {
       )
       .filter((task) => taskArchiveFilter === "all" ||
         (taskArchiveFilter === "archived" ? task.status === "complete" : task.status !== "complete"))
-      .sort((left, right) =>
-      left.dueDate.localeCompare(right.dueDate),
-    );
+      .sort((left, right) => compareNullableDateStrings(left.dueDate, right.dueDate));
   }, [activeResponsibleGroupIdTasks, activePersonFilter, taskArchiveFilter, timelineMilestoneFilter, timelineSubsystemFilter]);
 
   const filteredWorkLogs = useMemo(() => {
@@ -1309,18 +1291,18 @@ export default function App() {
 
     return filtered.sort((left, right) => {
       if (workLogSortMode === "oldest") {
-        return left.date.localeCompare(right.date);
+        return (left.date ?? "").localeCompare(right.date ?? "");
       }
 
       if (workLogSortMode === "longest") {
-        return right.hours - left.hours || right.date.localeCompare(left.date);
+        return (right.hours ?? -1) - (left.hours ?? -1) || (right.date ?? "").localeCompare(left.date ?? "");
       }
 
       if (workLogSortMode === "shortest") {
-        return left.hours - right.hours || right.date.localeCompare(left.date);
+        return (left.hours ?? Number.POSITIVE_INFINITY) - (right.hours ?? Number.POSITIVE_INFINITY) || (right.date ?? "").localeCompare(left.date ?? "");
       }
 
-      return right.date.localeCompare(left.date);
+      return (right.date ?? "").localeCompare(left.date ?? "");
     });
   }, [
     activePersonFilter,
@@ -1339,7 +1321,7 @@ export default function App() {
     const totalHours = filteredWorkLogs.reduce((sum, workLog) => {
       taskIds.add(workLog.taskId);
       workLog.participantIds.forEach((participantId) => participantIds.add(participantId));
-      return sum + workLog.hours;
+      return sum + (workLog.recordType === "reconstructed" ? 0 : workLog.hours ?? 0);
     }, 0);
 
     const summary: SummaryChipData[] = [
@@ -1369,7 +1351,7 @@ export default function App() {
   const vendorsById = useMemo(() => Object.fromEntries(vendors.map((vendor) => [vendor.id, vendor])), [vendors]);
   const purchaseBrowse = usePurchaseBrowse({ items: purchaseItems, tasksById: taskById, vendorsById });
 
-  const materialsBrowse = useMaterialsBrowse({ materials, purchaseItems });
+  const materialsBrowse = useMaterialsBrowse({ materials, purchaseItems, kind: activeTab === "resources-tools" ? "tools" : "materials" });
   const partsBrowse = usePartsBrowse({ partDefinitions, partInstances, tasks, partDefinitionsById, mechanismsById });
 
   const subsystemBrowse = useSubsystemBrowse({
@@ -1427,7 +1409,7 @@ export default function App() {
             source: "task" as const,
             title: task.title,
           });
-        } else if (task.dueDate < today) {
+        } else if (task.dueDate && task.dueDate < today) {
           actions.push({
             detail: `${subsystemName} - ${ownerName} - was due ${formatDate(task.dueDate)}`,
             id: `overdue-${task.id}`,
@@ -1457,7 +1439,7 @@ export default function App() {
             source: "task" as const,
             title: task.title,
           });
-        } else if (task.dueDate <= dueSoonDate) {
+        } else if (task.dueDate && task.dueDate <= dueSoonDate) {
           actions.push({
             detail: `${subsystemName} - ${ownerName} - due ${formatDate(task.dueDate)}`,
             id: `due-soon-${task.id}`,
@@ -1473,16 +1455,19 @@ export default function App() {
       });
 
     const purchaseActions = purchaseItems
-      .filter((item) => item.approvalStatus === "pending" || item.orderStatus === "not-ordered")
-      .map((item) => ({
-        detail: `${taskById[item.taskId]?.title ?? "Procurement work"} - Qty ${item.quantity} - ${item.approvalStatus}`,
-        id: `purchase-${item.taskId}`,
-        label: "Procurement work",
-        onPressTargetId: item.taskId,
-        priority: item.approvalStatus === "approved" ? "high" as const : "medium" as const,
-        source: "purchase" as const,
-        title: taskById[item.taskId]?.title ?? item.title,
-      }));
+      .filter((item) => item.taskId && (item.approvalStatus === "pending" || item.orderStatus === "not-ordered"))
+      .map((item) => {
+        const task = item.taskId ? taskById[item.taskId] : undefined;
+        return {
+          detail: `${task?.title ?? "Procurement work"} - Qty ${item.quantity ?? "unknown"} - ${item.approvalStatus}`,
+          id: `purchase-${item.id}`,
+          label: "Procurement work",
+          onPressTargetId: item.taskId!,
+          priority: item.approvalStatus === "approved" ? "high" as const : "medium" as const,
+          source: "purchase" as const,
+          title: task?.title ?? item.title,
+        };
+      });
 
     const priorityRank = { critical: 0, high: 1, medium: 2 };
 
@@ -1493,7 +1478,7 @@ export default function App() {
   const homeTaskSummary = useMemo(() => {
     const openTasks = tasks.filter((task) => task.status !== "complete");
     const blockedTasks = openTasks.filter((task) => task.isBlocked);
-    const dueToday = openTasks.filter((task) => task.dueDate <= isoToday());
+    const dueToday = openTasks.filter((task) => task.dueDate === isoToday());
     const waitingQa = openTasks.filter((task) => task.status === "waiting-for-qa");
 
     return [
@@ -1705,7 +1690,7 @@ export default function App() {
   };
 
   const shiftTaskDueDates = async (tasksToShift: Task[], dayDelta: number) => {
-    const openTasksToShift = tasksToShift.filter((task) => task.status !== "complete");
+    const openTasksToShift = tasksToShift.filter((task) => task.status !== "complete" && task.dueDate !== null);
 
     if (openTasksToShift.length === 0 || dayDelta === 0) {
       return;
@@ -1723,7 +1708,7 @@ export default function App() {
             {
               method: "PATCH",
               body: JSON.stringify({
-                dueDate: shiftDateByDays(task.dueDate, dayDelta),
+                dueDate: shiftDateByDays(task.dueDate!, dayDelta),
               }),
             },
           ),
@@ -1907,7 +1892,7 @@ export default function App() {
   const openCreateWorkLogEditor = (taskId?: string) => {
     const selectedTaskId = taskId && taskById[taskId] ? taskId : tasks[0]?.id ?? "";
 
-    setActiveWorkLogId(null);
+    setActiveWorkLogId(randomUUID());
     setWorkLogError(null);
     setWorkLogDraft(
       buildWorkLogDraft({
@@ -1996,7 +1981,7 @@ export default function App() {
 
     const elapsedMs = getWorkLogTimerElapsedMs(workLogTimer);
 
-    setActiveWorkLogId(null);
+    setActiveWorkLogId(randomUUID());
     setWorkLogDraft(
       buildWorkLogDraft({
         taskId: tasks[0]?.id ?? "",
@@ -2025,6 +2010,7 @@ export default function App() {
   };
 
   const openEditWorkLogEditor = (workLog: WorkLog) => {
+    if (!isRecordedWorkLog(workLog)) return;
     setActiveWorkLogId(workLog.id);
     setWorkLogDraft(buildWorkLogDraft(workLog));
     setWorkLogError(null);
@@ -2047,7 +2033,7 @@ export default function App() {
 
     const missingFields = [
       !workLogDraft.taskId || !taskById[workLogDraft.taskId] ? "task" : null,
-      Number.isNaN(parsedHours) || parsedHours <= 0 ? "hours" : null,
+      !Number.isFinite(parsedHours) || parsedHours <= 0 ? "hours" : null,
       participants.length === 0 ? "participants" : null,
       !notes ? "notes" : null,
     ].filter((field): field is string => Boolean(field));
@@ -2075,10 +2061,13 @@ export default function App() {
 
       if (localDraft) {
         try {
-          await workLogQueue.update((current) => enqueuePendingWorkLogDraft(
-            removePendingWorkLogDraft(current, localDraft.id), payload, new Date(),
-            { ownerKey: activeWorkLogDraftOwnerKey },
-          ).drafts);
+          await workLogQueue.update((current) => {
+            const pending = current.find((draft) => draft.id === localDraft.id);
+            if (!pending || (pending.attemptCount > 0 && !pending.rejected)) {
+              throw new Error("Refresh to confirm this submission before editing it.");
+            }
+            return current.map((draft) => draft.id === localDraft.id ? { ...draft, payload, rejected: undefined, error: undefined, status: "pending", attemptCount: 0 } : draft);
+          });
         } catch (error) { setWorkLogError(getClientErrorMessage(error)); return; }
         closeWorkLogEditor();
         return;
@@ -2101,90 +2090,26 @@ export default function App() {
       return;
     }
 
-    const fingerprint = buildWorkLogDraftFingerprint(payload);
-    if (
-      workLogQueue.getSnapshot().some(
-        (draft) =>
-          draft.fingerprint === fingerprint &&
-          isWorkLogDraftOwnedBy(draft, activeWorkLogDraftOwnerKey),
-      )
-    ) {
-      setSyncError("Work log draft is already saved locally and waiting to sync.");
-      closeWorkLogEditor();
-      return;
-    }
-
-    if (backendStatus === "offline" && backendReachability === "unreachable") {
-      try {
-        await workLogQueue.update((current) => enqueuePendingWorkLogDraft(current, payload, new Date(), { ownerKey: activeWorkLogDraftOwnerKey }).drafts);
-        setSyncError("Work log saved locally. It will sync when the backend is reachable.");
-      } catch (error) { setWorkLogError(getClientErrorMessage(error)); return; }
-      closeWorkLogEditor();
-      return;
-    }
-
-    setIsSyncing(true);
-    setSyncError(null);
-
-    let serverCreateSucceeded = false;
+    if (!activeWorkLogId) return;
     try {
-      await authenticatedRequestJson<WorkLogMutationResponse>(
-        "/api/work-logs",
-        {
-          method: "POST",
-          body: JSON.stringify(payload),
-        },
-      );
-      serverCreateSucceeded = true;
-      const refreshedPayload = await refreshWorkspaceFromServer(apiToken);
-      const draftSyncError = await syncPendingWorkLogDrafts(
-        apiToken,
-        ensureArray(refreshedPayload.workLogs),
-        activeWorkLogDraftOwnerKey,
-      );
-      setBackendStatus(draftSyncError ? "offline" : "connected");
-      setBackendReachability("reachable");
-      setSyncError(draftSyncError);
-
-      const loggedTask = taskById[workLogDraft.taskId];
-      if (loggedTask) {
-        await startTask(loggedTask, { openWorkLog: false });
-      }
-
-      closeWorkLogEditor();
+      await workLogQueue.update((current) => enqueuePendingWorkLogDraft(current, payload, new Date(), {
+        ownerKey: activeWorkLogDraftOwnerKey, submissionId: activeWorkLogId,
+      }).drafts);
     } catch (error) {
-      if (classifyMobileAuthError(error, "authenticated") === "expired-session") {
-        endSessionForAuthFailure(getMobileAuthErrorMessage("expired-session"));
-        return;
-      }
-
-      if (serverCreateSucceeded) {
-        setBackendStatus("offline");
-        setBackendReachability("reachable");
-        setSyncError(getClientErrorMessage(error));
-        closeWorkLogEditor();
-        return;
-      }
-
-      if (!shouldQueueWorkLogDraftAfterError(error)) {
-        setBackendStatus("offline");
-        setBackendReachability(backendReachabilityAfterError(error));
-        setSyncError(getClientErrorMessage(error));
-        return;
-      }
-
-      const message = getClientErrorMessage(error);
-      try {
-        await workLogQueue.update((current) => enqueuePendingWorkLogDraft(current, payload, new Date(), {
-          ownerKey: activeWorkLogDraftOwnerKey, attemptCount: 1, error: message, status: "failed",
-        }).drafts);
-        setBackendStatus("offline");
-        setBackendReachability(backendReachabilityAfterError(error));
-        setSyncError(`Work log saved locally. ${message}`);
-      } catch (storageError) { setWorkLogError(getClientErrorMessage(storageError)); return; }
-      closeWorkLogEditor();
-    } finally {
-      setIsSyncing(false);
+      setWorkLogError(getClientErrorMessage(error));
+      return;
+    }
+    if (!workLogQueue.isActive()) return;
+    closeWorkLogEditor();
+    if (backendStatus === "offline" && backendReachability === "unreachable") {
+      setSyncError("Work log saved locally. It will sync when the backend is reachable.");
+      return;
+    }
+    try {
+      const failure = await syncPendingWorkLogDrafts(apiToken);
+      if (workLogQueue.isActive()) setSyncError(failure);
+    } catch (error) {
+      if (workLogQueue.isActive()) setSyncError(getClientErrorMessage(error));
     }
   };
 
@@ -2397,6 +2322,7 @@ export default function App() {
     setWorkLogs([]);
     workLogQueue.dispose();
     setMaterials([]);
+    setMaterialTransactions([]);
     setManufacturingProcesses([]);
     setPurchaseItems([]);
     setPartDefinitions([]);
@@ -2422,11 +2348,11 @@ export default function App() {
   };
   clearIdentityScopedStateRef.current = clearIdentityScopedState;
 
-  const finishLocalSignOut = async (serverSignOutConfirmed: boolean) => {
+  const signOut = async (alreadyRevoked: boolean) => {
+    const mobileSession = mobileSessionRef.current;
     const version = ++authSessionVersionRef.current;
     mobileSessionRef.current = null;
-    await authSessionCoordinatorRef.current.clear().catch(() => undefined);
-    if (authSessionVersionRef.current !== version) return;
+    const clearing = authSessionCoordinatorRef.current.clear();
     setIsSyncing(false);
     setApiToken(null);
     setSessionUser(null);
@@ -2435,11 +2361,7 @@ export default function App() {
     setAuthCode("");
     setAuthEmail("");
     setAuthError(null);
-    setAuthNotice(
-      serverSignOutConfirmed
-        ? null
-        : "Local sign-out completed, but the server could not confirm revocation. Sign in again when connected to manage this device session.",
-    );
+    setAuthNotice(null);
     setIsAuthenticating(false);
     setHasRequestedEmailCode(false);
     setSyncError(null);
@@ -2447,30 +2369,23 @@ export default function App() {
     setDeviceSessions([]);
     setDeviceSessionsError(null);
     clearIdentityScopedState();
-    await purgeExpiredWorkLogDrafts().catch(() => undefined);
-  };
-
-  const signOut = async () => {
-    const mobileSession = mobileSessionRef.current;
-    if (!mobileSession) {
-      await finishLocalSignOut(true);
-      return;
+    void purgeExpiredWorkLogDrafts().catch(() => undefined);
+    try {
+      const [revoked] = await Promise.all([
+        mobileSession && !alreadyRevoked ? requestJson(apiBaseUrl, "/api/auth/mobile/logout", {
+          method: "POST",
+          body: JSON.stringify({ refreshToken: mobileSession.refreshToken }),
+        }, mobileSession.token, AUTH_REQUEST_TIMEOUT_MS).then(() => true, () => false) : true,
+        clearing,
+      ]);
+      if (!revoked && authSessionVersionRef.current === version) {
+        setAuthNotice("Signed out on this device. The server could not confirm revocation.");
+      }
+    } catch {
+      if (authSessionVersionRef.current === version) {
+        setAuthError("Could not confirm credential removal on this device. Unlock the device, then sign in and sign out again.");
+      }
     }
-
-    await revokeThenClearMobileSession({
-      revokeServerState: () =>
-        requestJson(
-          apiBaseUrl,
-          "/api/auth/mobile/logout",
-          {
-            method: "POST",
-            body: JSON.stringify({ refreshToken: mobileSession.refreshToken }),
-          },
-          mobileSession.token,
-          AUTH_REQUEST_TIMEOUT_MS,
-        ),
-      clearLocalState: finishLocalSignOut,
-    });
   };
 
   const openDeviceSessions = async () => {
@@ -2497,7 +2412,7 @@ export default function App() {
         method: "DELETE",
       });
       if (mobileSessionRef.current?.session.id === sessionId) {
-        await finishLocalSignOut(true);
+        await signOut(true);
         return;
       }
       setDeviceSessions((current) =>
@@ -2512,7 +2427,7 @@ export default function App() {
     setDeviceSessionsError(null);
     try {
       await authenticatedRequestJson("/api/auth/mobile/logout-all", { method: "POST" });
-      await finishLocalSignOut(true);
+      await signOut(true);
     } catch (error) {
       setDeviceSessionsError(getClientErrorMessage(error));
     }
@@ -2596,6 +2511,8 @@ export default function App() {
     projectsById: Object.fromEntries(projects.map((project) => [project.id, project])),
     purchaseBrowse,
     materialsBrowse,
+    materialTransactions,
+    materials,
     partsBrowse,
     subsystemBrowse,
     appResponsiveStyles,
@@ -2840,7 +2757,7 @@ export default function App() {
             onRevokeAllDeviceSessions={() => { void revokeAllDeviceSessions(); }}
             onRevokeDeviceSession={(sessionId) => { void revokeDeviceSession(sessionId); }}
             onSelectTab={setActiveTab}
-            onSignOut={signOut}
+            onSignOut={() => signOut(false)}
             onToggleTheme={() => { void updateThemePreference(themeMode === "dark" ? "light" : "dark", apiToken); }}
             personInitial={signedInEmailInitial}
             syncError={syncError}

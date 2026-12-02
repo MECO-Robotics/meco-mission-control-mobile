@@ -41,5 +41,5 @@ Risk is the canonical stored unresolved-risk record. Dependency, schedule, QA, i
 
 ## Bootstrap and prototype state
 
-Bootstrap collection names and every wire field come from `contracts/platform/bootstrap/v1/contract.json`. Snapshot schema versioning and reset are platform-owned. An older or incompatible local prototype snapshot is archived and replaced with canonical seed data; mobile does not migrate ambiguous legacy Tasks, ManufacturingItems, Purchases, blockers, risks, PartInstances, project types, or acquisition state.
+Bootstrap collection names and every wire field come from `contracts/platform/bootstrap/v1/contract.json`. Snapshot schema versioning and reset are platform-owned. Startup rejects an incompatible snapshot. To archive disposable development data and seed again, stop the platform, run `npm run snapshot:reset` in its checkout, and restart it.
 Team group workload and capacity summaries are derived from members, group-owned tasks, work logs, and planned weekly attendance hours. These totals are not persisted.

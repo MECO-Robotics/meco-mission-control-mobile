@@ -3,18 +3,23 @@ import type { Material, PurchaseItem } from "../../types/domain";
 import type { MaterialRollup } from "../../ui/types";
 
 type Filters = { search: string; category: string; stock: string };
-type Inputs = { materials: Material[]; purchaseItems: PurchaseItem[] };
+type InventoryKind = "materials" | "tools";
+type Inputs = { materials: Material[]; purchaseItems: PurchaseItem[]; kind?: InventoryKind };
+const defaultFilters: Filters = { search: "", category: "all", stock: "all" };
 
-export function useMaterialsBrowse({ materials, purchaseItems }: Inputs) {
-  const [filters, setFilters] = useState<Readonly<Filters>>({ search: "", category: "all", stock: "all" });
-  const updateFilters = (patch: Partial<Filters>) => setFilters((current) => ({ ...current, ...patch }));
+export function useMaterialsBrowse({ materials, purchaseItems, kind = "materials" }: Inputs) {
+  const [filtersByKind, setFilters] = useState({ materials: defaultFilters, tools: defaultFilters });
+  const filters = filtersByKind[kind];
+  const updateFilters = (patch: Partial<Filters>) => setFilters((current) => ({
+    ...current, [kind]: { ...current[kind], ...patch },
+  }));
   const materialRollups = useMemo(() => {
     const rows: MaterialRollup[] = [];
 
     for (const material of materials) {
       const relatedPurchases = purchaseItems.filter((item) => item.materialId === material.id);
       const openPurchases = relatedPurchases.filter((item) => !["delivered", "cancelled"].includes(item.orderStatus));
-      const openPurchaseQuantity = openPurchases.reduce((sum, item) => sum + item.quantity, 0);
+      const openPurchaseQuantity = openPurchases.reduce((sum, item) => sum + (item.quantity ?? 0), 0);
       rows.push({
         id: material.id,
         name: material.name,
@@ -24,9 +29,13 @@ export function useMaterialsBrowse({ materials, purchaseItems }: Inputs) {
         openDemand: 0,
         openPurchaseCount: openPurchases.length,
         openPurchaseQuantity,
-        suggestedOrderQuantity: Math.max(0, material.reorderPoint - material.onHandQuantity - openPurchaseQuantity),
+        suggestedOrderQuantity: material.onHandQuantity === null || material.reorderPoint === null
+          ? null
+          : Math.max(0, material.reorderPoint - material.onHandQuantity - openPurchaseQuantity),
         vendor: "See purchasing records",
-        stock: material.onHandQuantity <= material.reorderPoint ? "low" : "ok",
+        stock: material.onHandQuantity === null || material.reorderPoint === null
+          ? "unknown"
+          : material.onHandQuantity <= material.reorderPoint ? "low" : "ok",
       });
     }
 
@@ -37,6 +46,7 @@ export function useMaterialsBrowse({ materials, purchaseItems }: Inputs) {
     const search = filters.search.trim().toLowerCase();
 
     return materialRollups.filter((row) => {
+      if ((row.category === "tool") !== (kind === "tools")) return false;
       if (filters.category !== "all" && row.category !== filters.category) {
         return false;
       }
@@ -51,16 +61,16 @@ export function useMaterialsBrowse({ materials, purchaseItems }: Inputs) {
 
       return `${row.name} ${row.vendor} ${row.category}`.toLowerCase().includes(search);
     });
-  }, [materialRollups, filters]);
+  }, [materialRollups, filters, kind]);
 
   const summary = useMemo(() => rows.reduce(
     (summary, row) => ({
       lowStockCount: summary.lowStockCount + (row.stock === "low" ? 1 : 0),
       suggestedRestockCount:
-        summary.suggestedRestockCount + (row.suggestedOrderQuantity > 0 ? 1 : 0),
+        summary.suggestedRestockCount + (row.suggestedOrderQuantity !== null && row.suggestedOrderQuantity > 0 ? 1 : 0),
     }),
     { lowStockCount: 0, suggestedRestockCount: 0 },
   ), [rows]);
 
-  return { filters, updateFilters, rows, summary };
+  return { kind, filters, updateFilters, rows, summary };
 }

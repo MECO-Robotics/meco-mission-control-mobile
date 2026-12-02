@@ -134,7 +134,7 @@ Schedule record fields are `startAt` and `endAt`. Artifacts use `uri` and typed 
 
 `actions` are platform audit history. Automatic expiration and privacy maintenance are not implemented. Before deployment, establish the [platform audit retention policy](https://github.com/MECO-Robotics/meco-mission-control-platform/blob/development/docs/backend-overview.md) and its enforcement; the policy is a requirement, not an existing background process.
 
-The platform owns snapshot schema versioning. If a local prototype snapshot is older or incompatible, startup archives it and creates canonical seed data; `npm run snapshot:reset` performs the destructive reset explicitly. Mobile does not migrate ambiguous prototype records or maintain compatibility fields.
+The platform owns snapshot schema versioning. Startup rejects an incompatible snapshot and leaves the file in place. To reset disposable development data, stop the platform and run `npm run snapshot:reset` in its checkout. The command archives the snapshot and the next startup creates canonical seed data. Mobile does not migrate ambiguous prototype records or maintain compatibility fields.
 
 ## Mutation Endpoints Used By The App
 
@@ -173,7 +173,7 @@ Work-log creation has an offline-safe mobile fallback. Draft payloads are
 encrypted with XChaCha20-Poly1305 under an installation key held in SecureStore;
 only ciphertext and expiry metadata are kept in AsyncStorage. The account and
 schema version are authenticated as associated data. Same-account drafts remain
-available for seven days after logout, while other accounts' drafts stay hidden.
+available for seven days after the last draft write, while other accounts' drafts stay hidden.
 Corrupt, expired, or undecryptable envelopes are purged.
 
 The server remains authoritative for permissions: any internal user may create

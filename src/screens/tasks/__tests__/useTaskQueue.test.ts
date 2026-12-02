@@ -15,7 +15,7 @@ const tasks = [ready, blocked, waiting, complete];
 const inputs = {
   tasks, taskById: Object.fromEntries(tasks.map((task) => [task.id, task])),
   taskLoggedHoursById: { ready: 3 }, activeResponsibleGroupId: "programming" as const,
-  responsibleGroups: [{ id: "programming", seasonId: "season", name: "Programming", projectIds: ["robot"], workTypeIds: [], primaryMemberIds: [], memberIds: [], isArchived: false }],
+  responsibleGroups: [{ id: "programming", seasonId: "season", name: "Programming", icon: "code" as const, color: "#7C3AED", projectIds: ["robot"], workTypeIds: [], primaryMemberIds: [], memberIds: [], isArchived: false }],
   purchaseTaskIds: new Set<string>(), canMentorApprove: false, activePersonFilter: "all", mechanismsById: {}, subsystemsById: {},
   membersById: { student: { id: "student", name: "Ada", role: "student" as const, email: "ada@example.org", elevated: false, seasonId: "season", activeSeasonIds: ["season"] } },
 };
@@ -35,6 +35,15 @@ test("filter changes compose and queue navigation resets the entire selection", 
   expect(result.current.filteredTaskQueue).toHaveLength(3);
   expect(result.current.filters.taskSearch).toBe("");
   expect(result.current.filters.taskPriorityFilter).toBe("all");
+});
+
+test("status filters can isolate unrecorded source tasks", () => {
+  const sourceTask = { ...ready, id: "source", status: "unrecorded" as const };
+  const { result } = renderHook(() => useTaskQueue({ ...inputs, tasks: [ready, sourceTask] }));
+
+  act(() => result.current.setFilter("taskStatusFilter", "unrecorded"));
+
+  expect(result.current.filteredTaskQueue.map((task) => task.id)).toEqual(["source"]);
 });
 
 test.each([

@@ -113,7 +113,7 @@ Most local fallback data is not durable backend sync. Work-log creation is the
 exception: failed offline creates are encrypted with XChaCha20-Poly1305 under
 an installation key held in SecureStore. AsyncStorage contains only the
 account-bound ciphertext envelope. Same-account drafts remain recoverable for
-seven days after logout; other accounts cannot view them. Other failed sync and
+seven days after the last draft write; other accounts cannot view them. Other failed sync and
 mutation paths surface `syncError`, set backend status to offline, and leave an
 already-loaded same-account workspace in place.
 

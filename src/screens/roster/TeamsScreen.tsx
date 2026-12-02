@@ -32,14 +32,13 @@ export function TeamsScreen(props: AppScreenProps) {
     if (!draft?.name.trim()) { setError("Enter a team name."); return; }
     if (!canMentorApprove) { setError("Only mentors can manage teams."); return; }
     const group = responsibleGroups.find((item) => item.id === draft.id);
-    const payload = { seasonId: group?.seasonId ?? members[0]?.seasonId ?? projects[0]?.seasonId, name: draft.name.trim(), projectIds: draft.projectIds, memberIds: draft.memberIds };
+    const payload = { ...(draft.id ? {} : { icon: "users", color: "#4F86C6" }), seasonId: group?.seasonId ?? members[0]?.seasonId ?? projects[0]?.seasonId, name: draft.name.trim(), projectIds: draft.projectIds, memberIds: draft.memberIds };
     const ok = await mutate(draft.id ? `/api/responsible-groups/${draft.id}` : "/api/responsible-groups", { method: draft.id ? "PATCH" : "POST", body: JSON.stringify(payload) });
-    if (ok) { setDraft(null); await props.syncFromBackend(); } else setError("Could not confirm this team was saved.");
+    if (ok) setDraft(null); else setError("Could not confirm this team was saved.");
   };
   const archive = async () => {
     if (!selected || !canMentorApprove) return;
-    const ok = await mutate(`/api/responsible-groups/${selected.id}`, { method: "PATCH", body: JSON.stringify({ isArchived: !selected.isArchived }) });
-    if (ok) await props.syncFromBackend();
+    await mutate(`/api/responsible-groups/${selected.id}`, { method: "PATCH", body: JSON.stringify({ isArchived: !selected.isArchived }) });
   };
   const metricRows = [
     ["Members", String(groupMembers.length)], ["Planned weekly capacity", `${capacity}h`], ["Open tasks", String(metrics.open)], ["Blocked tasks", String(metrics.blocked)], ["Overdue tasks", String(metrics.overdue)], ["Estimated hours remaining", `${metrics.remainingHours.toFixed(1)}h`],

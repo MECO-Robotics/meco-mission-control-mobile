@@ -3,8 +3,9 @@ import * as Crypto from "expo-crypto";
 import * as SecureStore from "expo-secure-store";
 
 import {
-  buildWorkLogDraftFingerprint,
   enqueuePendingWorkLogDraft,
+  isRecordedWorkLog,
+  submittedByMember,
   markPendingWorkLogDraftFailed,
   markPendingWorkLogDraftSyncing,
   reconcilePendingWorkLogDrafts,
@@ -53,12 +54,16 @@ jest.mock("expo-crypto", () => ({
 
 jest.mock("expo-secure-store", () => {
   const store = new Map<string, string>();
+  function valid(key: string) {
+    if (!/^[\w.-]+$/.test(key)) throw new Error("Invalid SecureStore key");
+    return key;
+  }
   return {
     __store: store,
     WHEN_UNLOCKED_THIS_DEVICE_ONLY: "WHEN_UNLOCKED_THIS_DEVICE_ONLY",
-    getItemAsync: jest.fn((key: string) => Promise.resolve(store.get(key) ?? null)),
+    getItemAsync: jest.fn((key: string) => Promise.resolve(store.get(valid(key)) ?? null)),
     setItemAsync: jest.fn((key: string, value: string) => {
-      store.set(key, value);
+      store.set(valid(key), value);
       return Promise.resolve();
     }),
   };
@@ -105,7 +110,6 @@ describe("offline work log draft sync queue", () => {
     expect(result.draft).toMatchObject({
       attemptCount: 0,
       createdAt: "2026-04-23T18:00:00.000Z",
-      fingerprint: buildWorkLogDraftFingerprint(payload),
       id: "work-log-draft-1776967200000-4fzyo8",
       payload,
       status: "pending",
@@ -192,8 +196,9 @@ describe("offline work log draft sync queue", () => {
     );
 
     await expect(loadPendingWorkLogDrafts("sam@mecorobotics.org")).resolves.toEqual([]);
+    await expect(loadPendingWorkLogDrafts(ownerKey, new Date("2026-04-30T17:59:59.999Z"))).resolves.toEqual(drafts);
     await expect(
-      loadPendingWorkLogDrafts(ownerKey, new Date("2026-04-30T18:00:00.001Z")),
+      loadPendingWorkLogDrafts(ownerKey, new Date("2026-04-30T18:00:00.000Z")),
     ).resolves.toEqual([]);
   });
 
@@ -242,6 +247,10 @@ describe("offline work log draft sync queue", () => {
     });
   });
 
+  it.each([Infinity, -Infinity, NaN, 0])("rejects invalid hours %s", (hours) => {
+    expect(() => enqueuePendingWorkLogDraft([], { ...payload, hours })).toThrow("positive");
+  });
+
   it("removes a draft after successful sync", () => {
     const { draft, drafts } = enqueuePendingWorkLogDraft(
       [],
@@ -252,7 +261,7 @@ describe("offline work log draft sync queue", () => {
     expect(removePendingWorkLogDraft(drafts, draft.id)).toEqual([]);
   });
 
-  it("prevents duplicate pending drafts for the same work log payload", () => {
+  it("keeps independent submissions with the same content", () => {
     const first = enqueuePendingWorkLogDraft(
       [],
       payload,
@@ -268,9 +277,9 @@ describe("offline work log draft sync queue", () => {
       new Date("2026-04-23T18:01:00.000Z"),
     );
 
-    expect(second.didCreate).toBe(false);
-    expect(second.draft.id).toBe(first.draft.id);
-    expect(second.drafts).toHaveLength(1);
+    expect(second.didCreate).toBe(true);
+    expect(second.draft.id).not.toBe(first.draft.id);
+    expect(second.drafts).toHaveLength(2);
   });
 
   it("allows the same work log payload to be queued for separate owners", () => {
@@ -291,7 +300,7 @@ describe("offline work log draft sync queue", () => {
     expect(second.drafts).toHaveLength(2);
   });
 
-  it("drops matching local drafts when the server already has the work log", () => {
+  it("keeps a draft when the server has independently recorded equal content", () => {
     const { drafts } = enqueuePendingWorkLogDraft(
       [],
       payload,
@@ -302,7 +311,28 @@ describe("offline work log draft sync queue", () => {
       ...payload,
     };
 
-    expect(reconcilePendingWorkLogDrafts(drafts, [serverWorkLog])).toEqual([]);
+    expect(reconcilePendingWorkLogDrafts(drafts, [serverWorkLog])).toEqual(drafts);
+  });
+
+  it("keeps a local draft when matching imports are source evidence or reconstructed", () => {
+    const { drafts } = enqueuePendingWorkLogDraft([], payload);
+    const records: WorkLog[] = [
+      { id: "source-evidence", ...payload, recordType: "source-evidence" },
+      { id: "reconstructed", ...payload, recordType: "reconstructed" },
+      { id: "unknown-date-and-time", ...payload, recordType: "source-evidence", date: null, hours: null },
+    ];
+
+    expect(records.some(isRecordedWorkLog)).toBe(false);
+    expect(reconcilePendingWorkLogDrafts(drafts, records)).toEqual(drafts);
+  });
+
+  it("scope-matches the server actor before acknowledging an operation", () => {
+    const { draft, drafts } = enqueuePendingWorkLogDraft([], payload);
+    const other = { id: "server", ...payload, submissionId: draft.id, createdById: "other" };
+    const ours = { ...other, createdById: "member" };
+    expect(reconcilePendingWorkLogDrafts(drafts, submittedByMember([other], "member"))).toEqual(drafts);
+    expect(reconcilePendingWorkLogDrafts(drafts, submittedByMember([ours], undefined))).toEqual(drafts);
+    expect(reconcilePendingWorkLogDrafts(drafts, submittedByMember([ours], "member"))).toEqual([]);
   });
 
   it("keeps attempted matching drafts from another owner", () => {
@@ -357,6 +387,6 @@ describe("offline work log draft sync queue", () => {
       ...payload,
     };
 
-    expect(reconcilePendingWorkLogDrafts(attemptedDrafts, [serverWorkLog])).toEqual([]);
+    expect(reconcilePendingWorkLogDrafts(attemptedDrafts, [{ ...serverWorkLog, submissionId: draft.id }])).toEqual([]);
   });
 });

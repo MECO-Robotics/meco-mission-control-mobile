@@ -9,6 +9,8 @@ import { WorkspaceShell } from "../components/WorkspaceShell";
 import { loadPersistedAuthSession, savePersistedAuthSession } from "../../services/authSessionStorage";
 import type { AppScreenProps } from "../../screens/types";
 import type { TaskScreenProps } from "../../screens/tasks/taskScreenTypes";
+import * as draftStorage from "../../services/workLogDraftStorage";
+import { enqueuePendingWorkLogDraft } from "../../services/workLogDraftSync";
 import type { QaRequest } from "../../types/domain";
 
 jest.mock("../../data/api", () => ({ ...jest.requireActual("../../data/api"), requestJson: jest.fn() }));
@@ -67,8 +69,7 @@ test("failed bootstrap keeps a fresh sign-in behind the auth gate until retry su
   view.unmount();
 });
 
-test("restored sessions do not expose workspace state when bootstrap fails", async () => {
-  jest.mocked(loadPersistedAuthSession).mockResolvedValue({
+const restoredSession = {
     token: "restored-token",
     refreshToken: "refresh-token",
     accessTokenExpiresAt: "2999-01-01T00:00:00.000Z",
@@ -76,7 +77,37 @@ test("restored sessions do not expose workspace state when bootstrap fails", asy
     user: { accountId: "account", authProvider: "email", email: "member@mecorobotics.org", name: "Member", picture: null, hostedDomain: "mecorobotics.org" },
     session: { id: "session", createdAt: "2026-01-01T00:00:00.000Z", lastUsedAt: "2026-01-01T00:00:00.000Z" },
     deviceNumber: "123456789012",
-  });
+} as const;
+
+test("restoring the active session flushes its draft and refresh keeps its credentials", async () => {
+  jest.mocked(loadPersistedAuthSession).mockResolvedValue(restoredSession);
+  const payload = { date: "2026-12-01", hours: 1, notes: "offline work", taskId: task.id, participantIds: ["ava"] };
+  const ownerKey = restoredSession.user.email;
+  const { drafts } = enqueuePendingWorkLogDraft([], payload, new Date(), { ownerKey, submissionId: "restored-draft" });
+  const load = jest.spyOn(draftStorage, "loadPendingWorkLogDrafts").mockResolvedValue(drafts);
+  const save = jest.spyOn(draftStorage, "savePendingWorkLogDrafts").mockResolvedValue();
+  const view = render(createElement(App));
+  try {
+    await waitFor(() => expect(request.mock.calls.some(([, path, init]) => path === "/api/work-logs" &&
+      JSON.parse(String(init?.body)).submissionId === "restored-draft")).toBe(true));
+    await waitFor(() => expect(save).toHaveBeenCalledWith(ownerKey, []));
+    expect(load).toHaveBeenCalledWith(ownerKey);
+    request.mockClear();
+    await act(async () => { await shell().onRefresh(); });
+    const paths = request.mock.calls.map(([, path]) => path);
+    expect(paths).toContain("/api/bootstrap");
+    expect(paths).not.toContain("/api/auth/config");
+    expect(paths).not.toContain("/api/auth/dev-bypass");
+    expect(request.mock.calls.find(([, path]) => path === "/api/bootstrap")?.[3]).toBe(restoredSession.token);
+  } finally {
+    view.unmount();
+    load.mockRestore();
+    save.mockRestore();
+  }
+});
+
+test("restored sessions do not expose workspace state when bootstrap fails", async () => {
+  jest.mocked(loadPersistedAuthSession).mockResolvedValue(restoredSession);
   failRefresh = true;
   const view = render(createElement(App));
   await waitFor(() => expect(LoginScreen).toHaveBeenCalled());

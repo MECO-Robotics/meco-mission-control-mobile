@@ -216,15 +216,22 @@ jobs:
               throw new Error(`Could not resolve ${promotionSourceRef} HEAD SHA for ${owner}/${repo}.`);
             }
 
-            const checks = await gh(`/repos/${owner}/${repo}/commits/${sha}/check-runs?per_page=100`);
-            const successful = new Set(
-              (checks.check_runs ?? [])
-                .filter((check) => check.conclusion === 'success')
-                .map((check) => check.name),
-            );
+            const runs = await gh(`/repos/${owner}/${repo}/actions/workflows/ci.yml/runs?event=push&branch=${promotionSourcePath}&head_sha=${sha}&per_page=1`);
+            const latest = runs.workflow_runs?.[0];
+            if (latest?.head_sha !== sha || latest.status !== 'completed' || latest.conclusion !== 'success') {
+              throw new Error(`Latest branch CI has not succeeded for ${repo}@${sha}.`);
+            }
+            const required = requiredChecks[repo];
+            const outcomes = new Map();
+            for (let number = latest.run_attempt; number > 0 && outcomes.size < required.length; number--) {
+              const attempt = await gh(`/repos/${owner}/${repo}/actions/runs/${latest.id}/attempts/${number}/jobs?per_page=100`);
+              for (const job of attempt.jobs) {
+                if (required.includes(job.name) && !outcomes.has(job.name)) outcomes.set(job.name, job.conclusion);
+              }
+            }
 
-            for (const checkName of requiredChecks[repo]) {
-              if (!successful.has(checkName)) {
+            for (const checkName of required) {
+              if (outcomes.get(checkName) !== 'success') {
                 throw new Error(
                   `${owner}/${repo}@${sha} is missing successful check: ${checkName}.`,
                 );

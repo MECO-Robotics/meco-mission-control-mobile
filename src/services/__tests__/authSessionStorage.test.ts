@@ -33,16 +33,20 @@ jest.mock("expo-crypto", () => ({
 
 jest.mock("expo-secure-store", () => {
   const store = new Map<string, string>();
+  function valid(key: string) {
+    if (!/^[\w.-]+$/.test(key)) throw new Error("Invalid SecureStore key");
+    return key;
+  }
 
   return {
     __store: store,
     deleteItemAsync: jest.fn((key: string) => {
-      store.delete(key);
+      store.delete(valid(key));
       return Promise.resolve();
     }),
-    getItemAsync: jest.fn((key: string) => Promise.resolve(store.get(key) ?? null)),
+    getItemAsync: jest.fn((key: string) => Promise.resolve(store.get(valid(key)) ?? null)),
     setItemAsync: jest.fn((key: string, value: string) => {
-      store.set(key, value);
+      store.set(valid(key), value);
       return Promise.resolve();
     }),
   };
@@ -84,6 +88,16 @@ describe("auth session storage", () => {
     jest.clearAllMocks();
   });
 
+  it("blocks restoration when the keychain rejects deletion", async () => {
+    const session = { ...mobileSession, deviceNumber: await getOrCreateAuthDeviceNumber() };
+    await savePersistedAuthSession(session);
+    jest.mocked(SecureStore.deleteItemAsync).mockRejectedValueOnce(new Error("keychain locked"));
+    await clearPersistedAuthSession();
+    await expect(loadPersistedAuthSession(session.deviceNumber)).resolves.toBeNull();
+    await savePersistedAuthSession(session);
+    await expect(loadPersistedAuthSession(session.deviceNumber)).resolves.toMatchObject({ token: session.token });
+  });
+
   it("creates and reuses one numeric device number for the install", async () => {
     const firstDeviceNumber = await getOrCreateAuthDeviceNumber();
     const secondDeviceNumber = await getOrCreateAuthDeviceNumber();
@@ -105,7 +119,7 @@ describe("auth session storage", () => {
       ...mobileSession,
     });
     expect(storage.__store.get("meco-mobile-auth-session:v1")).toBeUndefined();
-    expect(secureStorage.__store.get("meco-mobile-auth-session:v3")).toContain(
+    expect(secureStorage.__store.get("meco-mobile-auth-session.v3")).toContain(
       "refresh-token",
     );
   });
@@ -120,13 +134,13 @@ describe("auth session storage", () => {
 
     await expect(loadPersistedAuthSession("999999999999")).resolves.toBeNull();
     await expect(loadPersistedAuthSession(deviceNumber)).resolves.toBeNull();
-    expect(secureStorage.__store.get("meco-mobile-auth-session:v3")).toBeUndefined();
+    expect(secureStorage.__store.get("meco-mobile-auth-session.v3")).toBeUndefined();
   });
 
   it("clears the current secure session", async () => {
-    secureStorage.__store.set("meco-mobile-auth-session:v3", "session-token");
+    secureStorage.__store.set("meco-mobile-auth-session.v3", "session-token");
     await clearPersistedAuthSession();
-    expect(secureStorage.__store.get("meco-mobile-auth-session:v3")).toBeUndefined();
+    expect(secureStorage.__store.get("meco-mobile-auth-session.v3")).toBeUndefined();
   });
 
   it("propagates secure storage read failures instead of treating them as no session", async () => {

@@ -13,7 +13,7 @@ const workTypes: WorkType[] = [
   ...["design", "manufacturing", "assembly", "electrical-wiring", "programming", "testing", "driving", "planning"].map((code) => ({ id: code, projectType: "robot" as const, code, name: code, isActive: true })),
   ...(["media", "outreach", "operations", "strategy", "training"] as const).map((projectType) => ({ id: `${projectType}-planning`, projectType, code: "planning", name: "Planning", isActive: true })),
 ];
-const responsibleGroups: ResponsibleGroup[] = [{ id: "robot-build", seasonId, name: "Robot Build", projectIds: [project.id], workTypeIds: [], primaryMemberIds: [], memberIds: ["ava", "lucas", "priya", "ethan"], isArchived: false }];
+const responsibleGroups: ResponsibleGroup[] = [{ id: "robot-build", seasonId, name: "Robot Build", icon: "wrench", color: "#B45309", projectIds: [project.id], workTypeIds: [], primaryMemberIds: [], memberIds: ["ava", "lucas", "priya", "ethan"], isArchived: false }];
 const members: Member[] = [
   ["ava", "Ava Chen", "student"], ["lucas", "Lucas Brooks", "student"], ["priya", "Priya Patel", "student"],
   ["ethan", "Ethan Hall", "student"], ["jordan", "Jordan Lee", "mentor"], ["riley", "Riley Kim", "mentor"], ["maya", "Maya Ortiz", "admin"],
@@ -28,7 +28,7 @@ const requirements: Requirement[] = [{ id: "drive-req-1", subsystemId: "drive", 
 const partDefinitions: PartDefinition[] = [
   ["pd-swerve-encoder-bracket", "Swerve Encoder Bracket", "DRV-101"], ["pd-intake-guard", "Intake Guard Plate", "MAN-214"], ["pd-pdh-label-sheet", "PDH Label Set", "ELE-052"],
   ["pd-swerve-wheel-service-kit", "Swerve Wheel Service Kit", "DRV-330"], ["pd-battery-cart-harness", "Battery Cart Harness", "OPS-305"], ["pd-driver-station-image", "Driver Station Image", "CTL-410"],
-].map(([id, name, partNumber]) => ({ id, seasonId, activeSeasonIds: [seasonId], name, partNumber, revision: "A", iteration: 1, isArchived: false, type: "custom", defaultAcquisitionMethod: "manufacture", materialId: null, description: "", cadSource: "manual", cadImportSource: "MANUAL", cadEditedAfterImport: false }));
+].map(([id, name, partNumber]) => ({ id, seasonId, activeSeasonIds: [seasonId], name, partNumber, vendorPartNumbers: {}, revision: "A", iteration: 1, isArchived: false, type: "custom", defaultAcquisitionMethod: "manufacture", materialId: null, description: "", cadSource: "manual", cadImportSource: "MANUAL", cadEditedAfterImport: false }));
 const partInstances: PartInstance[] = partDefinitions.slice(0, 3).map((definition, index) => ({
   id: `pi-${definition.id}`, partDefinitionId: definition.id, intendedSubsystemId: index === 1 ? "manipulator" : "drive", intendedMechanismId: index === 1 ? "intake-roller" : "swerve-module",
   location: { kind: "installed", subsystemId: index === 1 ? "manipulator" : "drive", mechanismId: index === 1 ? "intake-roller" : "swerve-module" }, readinessStatus: "ready",
