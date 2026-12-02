@@ -540,7 +540,7 @@ export default function App() {
     await workLogQueue.ready();
     if (workLogQueue.getSnapshot().length === 0) return null;
     const result = await workLogQueue.sync(submittedByMember(serverWorkLogs, submissionActor), async (draft) => {
-      await authenticatedRequestJson<WorkLogMutationResponse>("/api/work-logs", {
+      return authenticatedRequestJson<WorkLogMutationResponse>("/api/work-logs", {
         method: "POST", body: JSON.stringify({ ...draft.payload, submissionId: draft.id }),
       }, undefined, token);
     }, async (draft) => {
@@ -552,7 +552,7 @@ export default function App() {
     const payload = await refreshWorkspaceFromServer(token, workLogQueue.isActive);
     if (!workLogQueue.isActive()) return null;
     await workLogQueue.update((current) => reconcilePendingWorkLogDrafts(current, submittedByMember(ensureArray(payload.workLogs), submissionActor), ownerKey));
-    return result.error;
+    return workLogQueue.getSnapshot().find((draft) => draft.status === "failed")?.error ?? null;
   }, [activeWorkLogDraftOwnerKey, workLogQueue, authenticatedRequestJson, taskState, refreshWorkspaceFromServer, submissionActor]);
 
   const syncRestoredDrafts = useRef(() => Promise.resolve<string | null>(null));

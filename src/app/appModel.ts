@@ -27,7 +27,8 @@ export type StartTaskOptions = {
 };
 export type BackendReachability = "unknown" | "reachable" | "unreachable";
 export type WorkLogMutationResponse = {
-  item?: WorkLog;
+  item: WorkLog | null;
+  replayed?: boolean;
 };
 export const RISK_PRIORITY_RANK: Record<RiskSeverity, number> = {
   critical: 0,

@@ -115,6 +115,41 @@ test("restoring the active session flushes its draft and refresh keeps its crede
   }
 });
 
+test("refresh reconciles a timer's lost reply with the corrected server log after reopen", async () => {
+  const actor = { ...mecoSnapshot.members[0], email: restoredSession.user.email };
+  const payload = { date: "2026-12-01", hours: 1, notes: "Timed work", taskId: task.id, participantIds: [actor.id] };
+  const id = "paused-timer-recovery";
+  const { drafts } = enqueuePendingWorkLogDraft([], payload, new Date(), { ownerKey: actor.email, submissionId: id });
+  jest.mocked(loadPersistedAuthSession).mockResolvedValue(restoredSession);
+  const load = jest.spyOn(draftStorage, "loadPendingWorkLogDrafts").mockResolvedValue(drafts);
+  const save = jest.spyOn(draftStorage, "savePendingWorkLogDrafts").mockResolvedValue();
+  const normal = request.getMockImplementation()!;
+  let committed = false;
+  request.mockImplementation(async (base, path, init, ...rest) => {
+    if (path === "/api/work-logs" && init?.method === "POST") {
+      expect(JSON.parse(String(init.body)).submissionId).toBe(id);
+      committed = true;
+      throw new Error("Connection closed before reply");
+    }
+    const result = await normal(base, path, init, ...rest);
+    if (path !== "/api/bootstrap") return result;
+    return { ...result as object, members: [actor], workLogs: committed ? [{
+      ...payload, id: "saved", submissionId: id, createdById: actor.id, notes: "Corrected on web",
+    }] : [] };
+  });
+  const view = render(createElement(App));
+  try {
+    await waitFor(() => expect(committed).toBe(true));
+    await waitFor(() => expect(save).toHaveBeenLastCalledWith(actor.email, []));
+    expect(screenProps().filteredWorkLogs.map((row) => row.notes)).toEqual(["Corrected on web"]);
+    expect(screenProps().syncError).toBeNull();
+  } finally {
+    view.unmount();
+    load.mockRestore();
+    save.mockRestore();
+  }
+});
+
 test("restored sessions do not expose workspace state when bootstrap fails", async () => {
   jest.mocked(loadPersistedAuthSession).mockResolvedValue(restoredSession);
   failRefresh = true;

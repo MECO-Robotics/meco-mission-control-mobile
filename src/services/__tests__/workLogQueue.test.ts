@@ -106,3 +106,21 @@ test("an old session upload cannot run task callbacks or upload subsequent draft
   expect(upload).toHaveBeenCalledTimes(1);
   expect(onUploaded).not.toHaveBeenCalled();
 });
+
+test("a reopened queue acknowledges a replay without restarting the task", async () => {
+  const { queue, storage } = setup();
+  const onUploaded = jest.fn(async () => undefined);
+  await queue.ready();
+  const id = queue.getSnapshot()[0].id;
+  await queue.sync([], async () => { throw new Error("Reply lost"); }, onUploaded, () => false, String);
+  expect(queue.getSnapshot()[0]).toMatchObject({ id, status: "failed" });
+  queue.dispose();
+  const reopened = createWorkLogQueue(owner, storage);
+  await reopened.ready();
+  await reopened.sync([], async (draft) => {
+    expect(draft.id).toBe(id);
+    return { replayed: true };
+  }, onUploaded, () => false, String);
+  expect(reopened.getSnapshot()).toEqual([]);
+  expect(onUploaded).not.toHaveBeenCalled();
+});
