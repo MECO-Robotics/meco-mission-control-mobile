@@ -119,7 +119,7 @@ import {
   mapPendingWorkLogDraftToWorkLog,
   normalizeRequiredEmailDomain,
   parseClientError,
-  resolveActiveTaskQaRequest,
+  resolveActiveQaRequest,
   type BackendReachability,
   type StartTaskOptions,
   type WorkLogMutationResponse,
@@ -152,7 +152,7 @@ import { TaskEditorModal } from "./src/screens/tasks/TaskEditorModal";
 import { WorkLogEditorModal } from "./src/app/editorModals/WorkLogEditorModal";
 
 import { appThemes, type AppThemeName } from "./src/theme";
-import type { AttendanceStatus, WorkLogListItem } from "./src/screens/types";
+import type { AppScreenProps, AttendanceStatus, WorkLogListItem } from "./src/screens/types";
 import {
   enqueuePendingWorkLogDraft,
   isRecordedWorkLog,
@@ -967,13 +967,15 @@ export default function App() {
   }, [activeWorkLogDraftOwnerKey, apiToken, refreshWorkspaceFromServer, syncPendingWorkLogDrafts]);
 
   const runMutation = useCallback(
-    async (path: string, init: RequestInit) => {
+    async <T,>(path: string, init: RequestInit, onAcknowledged?: (response: T) => void) => {
       const version = authSessionVersionRef.current;
       setIsSyncing(true);
       setSyncError(null);
 
       try {
-        await authenticatedRequestJson(path, init);
+        const response = await authenticatedRequestJson<T>(path, init);
+        if (authSessionVersionRef.current !== version) return false;
+        onAcknowledged?.(response);
         await completeMutation();
         return true;
       } catch (error) {
@@ -2175,13 +2177,13 @@ export default function App() {
 
   const openCreateQaReportEditor = (taskId = tasks[0]?.id ?? "", qaRequestId?: string) => {
     if (!canSubmitQa) return;
-    const request = resolveActiveTaskQaRequest(qaRequests, taskId, qaRequestId);
+    const request = resolveActiveQaRequest(qaRequests, taskId, qaRequestId);
 
     setQaReportDraft({
       taskId,
       participantIdsText: request?.requestedById ?? signedInMember?.id ?? members[0]?.id ?? "",
       result: "pass",
-      mentorApproved: Boolean(canMentorApprove),
+      mentorApproved: false,
       notes: "",
       evidenceNotes: "",
       followUpTaskTitle: "",
@@ -2197,28 +2199,16 @@ export default function App() {
     setQaReportError(null);
   };
 
-  const createQaRequest = (subject: string, mentorId: string, taskId?: string | null) => {
-    const trimmedSubject = subject.trim();
-    const task = taskId ? taskById[taskId] : null;
-    const requestSubject = trimmedSubject || task?.title.trim() || "";
-
-    if (!requestSubject || !membersById[mentorId]) {
-      return;
-    }
-
-    setQaRequests((current) => [
-      {
-        id: `qa-request-local-${Date.now()}`,
-        projectId: task?.projectId ?? projects[0]?.id ?? "",
-        targetRefs: task ? [{ kind: "task", id: task.id }] : [],
-        subject: requestSubject,
-        mentorId,
+  const createQaRequest: AppScreenProps["createQaRequest"] = (input) => {
+    return runMutation<{ item: QaRequest }>("/api/qa-requests", {
+      method: "POST",
+      body: JSON.stringify({
+        ...input,
         requestedById: signedInMember?.id ?? null,
-        createdAt: new Date().toISOString(),
-        status: "requested",
-      },
-      ...current,
-    ]);
+      }),
+    }, ({ item }) => {
+      setQaRequests((current) => [item, ...current.filter((request) => request.id !== item.id)]);
+    });
   };
 
   const requestHelp = async (input: HelpRequestInput) => {
@@ -2237,16 +2227,23 @@ export default function App() {
     }) });
   };
 
+  const linkedQaRequest = resolveActiveQaRequest(qaRequests, qaReportDraft.taskId, activeQaRequestId);
+
   const saveQaReportDraft = async () => {
     if (!canSubmitQa) { setQaReportError("Only leads, mentors, and admins can submit QA reports."); return; }
     const task = taskById[qaReportDraft.taskId];
+    if (activeQaRequestId && !linkedQaRequest) {
+      setQaReportError("This QA request is no longer active for this selection. Reopen the current request before saving.");
+      return;
+    }
+    const projectId = task?.projectId ?? linkedQaRequest?.projectId;
     const participants = splitList(qaReportDraft.participantIdsText);
     if (participants.some((id) => !membersById[id])) {
       setQaReportError("Choose participants from the current roster."); return;
     }
 
     const missingFields = [
-      !task ? "task" : null,
+      !projectId ? "a task or a QA request with a project" : null,
       participants.length === 0 ? "participants" : null,
       !qaReportDraft.notes.trim() ? "notes" : null,
     ].filter((field): field is string => Boolean(field));
@@ -2256,37 +2253,45 @@ export default function App() {
       return;
     }
 
-    if (task && qaReportDraft.result === "pass" && !isTaskReadyForQaPass(task)) {
+    const reviewed = qaReportDraft.mentorApproved && canMentorApprove && Boolean(signedInMember);
+    if (task && reviewed && qaReportDraft.result === "pass" && !isTaskReadyForQaPass(task)) {
       setQaReportError(
         "A pass report can only complete a task that is waiting for QA with no blockers or unfinished dependencies.",
       );
       return;
     }
 
+    const targetRefs = linkedQaRequest
+      ? [...linkedQaRequest.targetRefs, { kind: "qa-request", id: linkedQaRequest.id }]
+      : [{ kind: "task", id: task.id }];
     setQaReportError(null);
-    const linkedQaRequest = resolveActiveTaskQaRequest(qaRequests, task.id, activeQaRequestId);
     const sessionVersion = authSessionVersionRef.current;
     try {
       const { item } = await authenticatedRequestJson<{ item: Extract<Report, { reportType: "qa" }> }>("/api/qa-reports/submit", {
         method: "POST", body: JSON.stringify({
-          projectId: task.projectId,
-          targetRefs: [{ kind: "task", id: task.id }],
+          projectId,
+          reportType: "qa",
+          createdAt: new Date().toISOString(),
+          targetRefs,
           participantIds: participants,
           result: qaReportDraft.result,
-          summary: qaReportDraft.notes.trim(),
+          summary: linkedQaRequest?.subject ?? qaReportDraft.notes.trim(),
           notes: qaReportDraft.notes.trim(),
           evidenceNotes: qaReportDraft.evidenceNotes.trim(),
-          qaRequestId: linkedQaRequest?.id ?? null,
+          followUpTaskTitle: task && reviewed && qaReportDraft.result !== "pass" ? qaReportDraft.followUpTaskTitle.trim() : undefined,
           createdByMemberId: signedInMember?.id ?? null,
           mentorId: linkedQaRequest?.mentorId ?? null,
           requestedById: linkedQaRequest?.requestedById ?? signedInMember?.id ?? null,
-          status: "submitted",
-          reviewedById: canMentorApprove ? signedInMember?.id ?? null : null,
-          reviewedAt: canMentorApprove ? new Date().toISOString() : null,
+          status: reviewed ? "reviewed" : "submitted",
+          reviewedById: null,
+          reviewedAt: null,
         }),
       });
       if (authSessionVersionRef.current !== sessionVersion) return;
       setReports((current) => [item, ...current.filter((report) => report.id !== item.id)]);
+      if (linkedQaRequest && item.status === "reviewed") {
+        setQaRequests((current) => current.filter((request) => request.id !== linkedQaRequest.id));
+      }
       closeQaReportEditor();
     } catch (error) {
       if (authSessionVersionRef.current !== sessionVersion) return;
@@ -2535,6 +2540,7 @@ export default function App() {
     membersById,
     mutate: runMutation,
     projects,
+    syncError,
     createQaRequest,
     openCreateMemberEditor: memberEditor.open,
     openCreatePartDefinitionEditor: partDefinitionEditor.open,
@@ -2694,7 +2700,7 @@ export default function App() {
         />
 
         <QaReportEditorModal
-          canMentorApprove={canMentorApprove}
+          canMentorApprove={canMentorApprove && Boolean(signedInMember)}
           memberOptions={memberOptions}
           appResponsiveStyles={appResponsiveStyles}
           onCancel={closeQaReportEditor}
@@ -2702,7 +2708,7 @@ export default function App() {
           qaReportDraft={qaReportDraft}
           qaReportEditorMode={qaReportEditorMode}
           qaReportError={qaReportError}
-          setActiveQaRequestId={setActiveQaRequestId}
+          requestSubject={activeQaRequestId ? linkedQaRequest?.subject ?? "Selected QA request" : null}
           setQaReportDraft={setQaReportDraft}
           setQaReportError={setQaReportError}
           taskOptions={taskOptions}

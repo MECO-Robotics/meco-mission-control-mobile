@@ -4,7 +4,7 @@ import type { Dispatch, SetStateAction } from "react";
 
 import { QA_RESULT_OPTIONS } from "../../ui/constants";
 import type { Option, QaReportDraft } from "../../ui/types";
-import { AdvancedOptions, DropdownField, EditorModal, ModalField, ToggleField } from "../../ui/ui";
+import { DropdownField, EditorModal, ModalField, ToggleField } from "../../ui/ui";
 import type { ResponsiveScreenStyles } from "../../screens/types";
 
 type QaReportEditorModalProps = {
@@ -15,7 +15,7 @@ type QaReportEditorModalProps = {
   qaReportDraft: QaReportDraft;
   qaReportEditorMode: string | null;
   qaReportError: string | null;
-  setActiveQaRequestId: (value: string | null) => void;
+  requestSubject: string | null;
   setQaReportDraft: Dispatch<SetStateAction<QaReportDraft>>;
   setQaReportError: (value: string | null) => void;
   taskOptions: Option[];
@@ -30,7 +30,7 @@ export function QaReportEditorModal({
   qaReportDraft,
   qaReportEditorMode,
   qaReportError,
-  setActiveQaRequestId,
+  requestSubject,
   setQaReportDraft,
   setQaReportError,
   taskOptions,
@@ -47,22 +47,21 @@ export function QaReportEditorModal({
       {qaReportError ? (
         <Callout
           body={qaReportError}
-          title="Missing QA details"
+          title="QA report could not be saved"
           responsiveStyles={appResponsiveStyles}
         />
       ) : null}
-      <DropdownField
+      {requestSubject ? <Callout title="QA request" body={requestSubject} responsiveStyles={appResponsiveStyles} /> : <DropdownField
         clearLabel="No task"
         label="Task"
         onChange={(value) => {
           setQaReportDraft((current) => ({ ...current, taskId: value }));
-          setActiveQaRequestId(null);
           setQaReportError(null);
         }}
         options={taskOptions}
         placeholder="Select task"
         value={qaReportDraft.taskId}
-      />
+      />}
       <DropdownField
         label="Result"
         onChange={(value) => {
@@ -100,8 +99,16 @@ export function QaReportEditorModal({
         placeholder="Photo links, notebook page, test run ID, video, or file reference"
         value={qaReportDraft.evidenceNotes}
       />
-      <AdvancedOptions>
-        <ModalField
+      {canMentorApprove ? <>
+        <ToggleField
+          label="Mentor approved"
+          onToggle={(value) => {
+            setQaReportError(null);
+            setQaReportDraft((current) => ({ ...current, mentorApproved: value }));
+          }}
+          value={qaReportDraft.mentorApproved}
+        />
+        {Boolean(qaReportDraft.taskId) && qaReportDraft.mentorApproved && qaReportDraft.result !== "pass" ? <ModalField
           label="Follow-up task title"
           onChangeText={(value) => {
             setQaReportError(null);
@@ -109,16 +116,8 @@ export function QaReportEditorModal({
           }}
           placeholder="Leave blank to create one automatically"
           value={qaReportDraft.followUpTaskTitle}
-        />
-        {canMentorApprove ? <ToggleField
-          label="Mentor approved"
-          onToggle={(value) => {
-            setQaReportError(null);
-            setQaReportDraft((current) => ({ ...current, mentorApproved: value }));
-          }}
-          value={qaReportDraft.mentorApproved}
         /> : null}
-      </AdvancedOptions>
+      </> : null}
     </EditorModal>
   );
 }

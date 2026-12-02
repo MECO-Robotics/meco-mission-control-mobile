@@ -11,6 +11,7 @@ import type { AppScreenProps } from "../../screens/types";
 import type { TaskScreenProps } from "../../screens/tasks/taskScreenTypes";
 import * as draftStorage from "../../services/workLogDraftStorage";
 import { enqueuePendingWorkLogDraft } from "../../services/workLogDraftSync";
+import contract from "../../../contracts/platform/bootstrap/v1/contract.json";
 import type { QaRequest } from "../../types/domain";
 
 jest.mock("../../data/api", () => ({ ...jest.requireActual("../../data/api"), requestJson: jest.fn() }));
@@ -41,7 +42,13 @@ beforeEach(() => {
     }
     if (path === "/api/qa-reports/submit") {
       if (failSave) throw new Error("Report write failed");
-      const item = { ...JSON.parse(String(init?.body)), id: "persisted-report", reportType: "qa" };
+      const body = JSON.parse(String(init?.body));
+      const command = contract.x_commands.qaSubmit;
+      expect(Object.keys(body)).toEqual(expect.arrayContaining(command.required));
+      expect(Object.keys(body).filter((key) => !(key in command.properties))).toEqual([]);
+      expect(body.reportType).toBe("qa");
+      expect(new Date(body.createdAt).toISOString()).toBe(body.createdAt);
+      const item = { ...body, id: "persisted-report" };
       reports.push(item); return { item };
     }
     return {};
@@ -128,7 +135,7 @@ test("QA uses one atomic command, survives bootstrap and retains a failed draft"
   failSave = false;
   failRefresh = true;
   await act(async () => fireEvent.press(view.getByRole("button", { name: "Save QA report" })));
-  expect(reports).toHaveLength(1);
+  expect(reports).toEqual([expect.objectContaining({ status: "submitted", reviewedById: null, reviewedAt: null })]);
   expect(view.queryByRole("button", { name: "Save QA report" })).toBeNull();
   expect(screenProps().qaReports).toEqual(expect.arrayContaining([expect.objectContaining({ id: "persisted-report", notes: "Bearing inspection passed" })]));
   expect(request.mock.calls.filter(([, , init]) => init?.method === "POST").map(([, path]) => path)).toEqual(["/api/qa-reports/submit", "/api/qa-reports/submit"]);
@@ -137,6 +144,138 @@ test("QA uses one atomic command, survives bootstrap and retains a failed draft"
   render(createElement(App));
   await signIn();
   expect(screenProps().qaReports[0].id).toBe("persisted-report");
+});
+
+test("reviewing a failed inspection sends the chosen follow-up title and delegates the reviewer stamp to the platform", async () => {
+  const view = render(createElement(App));
+  await waitFor(() => expect(LoginScreen).toHaveBeenCalled());
+  act(() => jest.mocked(LoginScreen).mock.calls.at(-1)![0].setAuthEmail("jordan@team7667.org"));
+  await signIn();
+  act(() => screenProps().openCreateQaReportEditor(task.id));
+  fireEvent.press(view.getByLabelText("Result: Pass"));
+  fireEvent.press(view.getByText("Minor fix"));
+  expect(view.queryByLabelText("Follow-up task title")).toBeNull();
+  fireEvent.press(view.getByRole("switch", { name: "Mentor approved" }));
+  fireEvent.changeText(view.getByLabelText("Follow-up task title"), "Replace loose bearing");
+  fireEvent.changeText(view.getByLabelText("Notes"), "Movement beyond tolerance");
+  await act(async () => fireEvent.press(view.getByRole("button", { name: "Save QA report" })));
+  expect(reports).toEqual([expect.objectContaining({
+    status: "reviewed", result: "minor-fix", followUpTaskTitle: "Replace loose bearing",
+    reviewedById: null, reviewedAt: null,
+  })]);
+});
+
+test("an in-flight QA report accepts one save and cannot be dismissed and reopened mid-write", async () => {
+  let acknowledge!: () => void;
+  const pending = new Promise<void>((resolve) => { acknowledge = resolve; });
+  const originalRequest = request.getMockImplementation()!;
+  request.mockImplementation(async (base, path, ...rest) => {
+    if (path === "/api/qa-reports/submit") await pending;
+    return originalRequest(base, path, ...rest);
+  });
+  const view = render(createElement(App));
+  await signIn();
+  act(() => screenProps().openCreateQaReportEditor(task.id));
+  fireEvent.changeText(view.getByLabelText("Notes"), "Verify once");
+  const save = view.getByRole("button", { name: "Save QA report" });
+  fireEvent.press(save);
+  fireEvent.press(save);
+  fireEvent.press(view.getByRole("button", { name: "Cancel" }));
+  expect(view.getByRole("button", { name: "Cancel" })).toBeDisabled();
+  expect(request.mock.calls.filter(([, path]) => path === "/api/qa-reports/submit")).toHaveLength(1);
+  await act(async () => { acknowledge(); });
+  expect(reports).toHaveLength(1);
+  expect(view.queryByRole("button", { name: "Save QA report" })).toBeNull();
+  act(() => screenProps().openCreateQaReportEditor(task.id));
+  expect(view.getByLabelText("Notes").props.value).toBe("");
+});
+
+test("a student can retry a subject-only request and its mentor can review it without assigning an unrelated task", async () => {
+  const originalRequest = request.getMockImplementation()!;
+  let rejectRequest = true;
+  let acknowledge!: () => void;
+  const waitingForResponse = new Promise<void>((resolve) => { acknowledge = resolve; });
+  request.mockImplementation(async (base, path, init, ...rest) => {
+    if (path === "/api/qa-requests" && init?.method === "POST") {
+      if (rejectRequest) throw new Error("Request temporarily unavailable");
+      await waitingForResponse;
+      const item = { ...JSON.parse(String(init.body)), id: "server-qa", status: "requested", createdAt: new Date().toISOString() };
+      qaRequests = [item];
+      return { item };
+    }
+    const response = await originalRequest(base, path, init, ...rest);
+    if (path === "/api/qa-reports/submit") {
+      const body = JSON.parse(String(init?.body));
+      if (body.status === "reviewed") qaRequests = qaRequests.filter((row) => !body.targetRefs.some((ref: { kind: string; id: string }) => ref.kind === "qa-request" && ref.id === row.id));
+    }
+    return response;
+  });
+  const workspace = jest.mocked(WorkspaceShell);
+  workspace.mockImplementation(({ activeTabContent, editorModals }) => createElement(Fragment, null, activeTabContent, editorModals));
+  try {
+    const setAccount = (id: string, role: "student" | "mentor") => {
+      jest.mocked(loadPersistedAuthSession).mockResolvedValue({ ...restoredSession, user: {
+        ...restoredSession.user, role, accountId: id, email: id + "@team7667.org",
+      } });
+    };
+    setAccount("ava", "student");
+    const view = render(createElement(App));
+    await waitFor(() => expect(WorkspaceShell).toHaveBeenCalled());
+    act(() => screenProps().setActiveTab("work-reports"));
+    fireEvent.press(view.getByText("Pending QA"));
+    fireEvent.press(view.getByText("Request QA"));
+    fireEvent.press(view.getByLabelText("Project: Robot"));
+    fireEvent.press(view.getByText("Training"));
+    fireEvent.changeText(view.getByLabelText("What needs QA"), "Inspect harness");
+    await act(async () => fireEvent.press(view.getByRole("button", { name: "Submit request" })));
+    expect(view.getByText("Request temporarily unavailable")).toBeTruthy();
+    expect(view.getByLabelText("What needs QA").props.value).toBe("Inspect harness");
+    rejectRequest = false;
+    failRefresh = true;
+    const submit = view.getByRole("button", { name: "Submit request" });
+    fireEvent.press(submit);
+    fireEvent.press(submit);
+    fireEvent.press(view.getByRole("button", { name: "Cancel" }));
+    expect(view.getByRole("button", { name: "Cancel" })).toBeDisabled();
+    expect(request.mock.calls.filter(([, path]) => path === "/api/qa-requests")).toHaveLength(2);
+    await act(async () => { acknowledge(); });
+    expect(view.queryByRole("button", { name: "Submit request" })).toBeNull();
+    expect(view.getByText("Inspect harness")).toBeTruthy();
+    expect(shell().syncError).toContain("Saved. Workspace refresh failed");
+    fireEvent.press(view.getByText("Request QA"));
+    expect(view.getByLabelText("What needs QA").props.value).toBe("");
+    fireEvent.press(view.getByRole("button", { name: "Cancel" }));
+    failRefresh = false;
+    await act(async () => { await shell().onRefresh(); });
+    expect(view.getByText("Inspect harness")).toBeTruthy();
+    expect(screenProps().qaRequests).toEqual([expect.objectContaining({ id: "server-qa", projectId: "training-project",
+      mentorId: "jordan", requestedById: "ava", subject: "Inspect harness", targetRefs: [] })]);
+    expect(view.getByRole("button", { name: "Write report" })).toBeDisabled();
+    view.unmount();
+    workspace.mockClear();
+    setAccount("jordan", "mentor");
+    const reviewer = render(createElement(App));
+    await waitFor(() => expect(WorkspaceShell).toHaveBeenCalled());
+    act(() => screenProps().setActiveTab("work-reports"));
+    fireEvent.press(reviewer.getByText("Pending QA"));
+    fireEvent.press(reviewer.getByRole("button", { name: "Write report" }));
+    expect(reviewer.queryByLabelText(/^Task:/)).toBeNull();
+    fireEvent.changeText(reviewer.getByLabelText("Notes"), "Harness inspected against checklist");
+    fireEvent.press(reviewer.getByRole("switch", { name: "Mentor approved" }));
+    failRefresh = true;
+    await act(async () => fireEvent.press(reviewer.getByRole("button", { name: "Save QA report" })));
+    expect(reports).toEqual([expect.objectContaining({ status: "reviewed", projectId: "training-project",
+      targetRefs: [{ kind: "qa-request", id: "server-qa" }], mentorId: "jordan", requestedById: "ava",
+      summary: "Inspect harness", notes: "Harness inspected against checklist" })]);
+    expect(screenProps().qaRequests).toEqual([]);
+    failRefresh = false;
+    await act(async () => { await shell().onRefresh(); });
+    expect(reviewer.getByText("No QA requests are waiting yet.")).toBeTruthy();
+    fireEvent.press(reviewer.getByText("Reports"));
+    expect(reviewer.getByText("Inspect harness")).toBeTruthy();
+  } finally {
+    workspace.mockImplementation(({ editorModals }) => createElement(Fragment, null, editorModals));
+  }
 });
 
 test.each(["complete", "cancelled"] as const)("QA without an active request does not inherit %s request context", async (status) => {
@@ -151,7 +290,7 @@ test.each(["complete", "cancelled"] as const)("QA without an active request does
   fireEvent.changeText(view.getByLabelText("Notes"), "New QA cycle without a request");
   await act(async () => fireEvent.press(view.getByRole("button", { name: "Save QA report" })));
   const payload = JSON.parse(String(request.mock.calls.find(([, path]) => path === "/api/qa-reports/submit")?.[2]?.body));
-  expect(payload).toMatchObject({ qaRequestId: null, mentorId: null });
+  expect(payload).toMatchObject({ targetRefs: [{ kind: "task", id: task.id }], mentorId: null });
   expect(payload.requestedById).not.toBe("historical-requester");
   view.unmount();
 });
@@ -167,7 +306,7 @@ test("QA fallback selects an active request after historical records", async () 
   fireEvent.changeText(view.getByLabelText("Notes"), "Current QA cycle");
   await act(async () => fireEvent.press(view.getByRole("button", { name: "Save QA report" })));
   const payload = JSON.parse(String(request.mock.calls.find(([, path]) => path === "/api/qa-reports/submit")?.[2]?.body));
-  expect(payload).toMatchObject({ qaRequestId: "current-request", mentorId: "riley", requestedById: "lucas" });
+  expect(payload).toMatchObject({ targetRefs: [{ kind: "task", id: task.id }, { kind: "qa-request", id: "current-request" }], mentorId: "riley", requestedById: "lucas" });
   view.unmount();
 });
 
@@ -181,10 +320,8 @@ test("stale selected QA request does not inherit context or switch to another re
   act(() => screenProps().openCreateQaReportEditor(task.id, "selected-cancelled"));
   fireEvent.changeText(view.getByLabelText("Notes"), "Unlinked QA cycle");
   await act(async () => fireEvent.press(view.getByRole("button", { name: "Save QA report" })));
-  const payload = JSON.parse(String(request.mock.calls.find(([, path]) => path === "/api/qa-reports/submit")?.[2]?.body));
-  expect(payload).toMatchObject({ qaRequestId: null, mentorId: null });
-  expect(payload.requestedById).not.toBe("ava");
-  expect(payload.requestedById).not.toBe("lucas");
+  expect(view.getByText(/This QA request is no longer active/)).toBeTruthy();
+  expect(request.mock.calls.some(([, path]) => path === "/api/qa-reports/submit")).toBe(false);
   view.unmount();
 });
 
@@ -197,9 +334,8 @@ test("selected QA request for another task is not attached", async () => {
   act(() => screenProps().openCreateQaReportEditor(task.id, "wrong-task-request"));
   fireEvent.changeText(view.getByLabelText("Notes"), "QA without the unrelated request");
   await act(async () => fireEvent.press(view.getByRole("button", { name: "Save QA report" })));
-  const payload = JSON.parse(String(request.mock.calls.find(([, path]) => path === "/api/qa-reports/submit")?.[2]?.body));
-  expect(payload).toMatchObject({ qaRequestId: null, mentorId: null });
-  expect(payload.requestedById).not.toBe("ava");
+  expect(view.getByText(/This QA request is no longer active/)).toBeTruthy();
+  expect(request.mock.calls.some(([, path]) => path === "/api/qa-reports/submit")).toBe(false);
   view.unmount();
 });
 

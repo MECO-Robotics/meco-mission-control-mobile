@@ -136,13 +136,13 @@ export function isActiveQaRequest(request: QaRequest) {
   return request.status === "requested" || request.status === "in-review";
 }
 
-export function resolveActiveTaskQaRequest(requests: QaRequest[], taskId: string, selectedRequestId?: string | null) {
-  const matchesTask = (request: QaRequest) =>
-    isActiveQaRequest(request) && request.targetRefs.some((target) => target.kind === "task" && target.id === taskId);
-  if (selectedRequestId != null) {
-    return requests.find((request) => request.id === selectedRequestId && matchesTask(request)) ?? null;
-  }
-  return requests.find(matchesTask) ?? null;
+export function resolveActiveQaRequest(requests: QaRequest[], taskId: string, selectedRequestId?: string | null) {
+  if (!taskId && !selectedRequestId) return null;
+  return requests.find((request) => {
+    if (!isActiveQaRequest(request) || (selectedRequestId && request.id !== selectedRequestId)) return false;
+    const linkedTaskId = request.targetRefs.find((ref) => ref.kind === "task")?.id ?? "";
+    return linkedTaskId === taskId;
+  }) ?? null;
 }
 
 export function ensureArray<T>(value: T[] | undefined | null): T[] {
