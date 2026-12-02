@@ -1,5 +1,5 @@
 import { createElement } from "react";
-import { fireEvent, render, waitFor } from "@testing-library/react-native";
+import { act, fireEvent, render, waitFor } from "@testing-library/react-native";
 import { appThemes } from "../../../theme";
 import { AppThemeProvider } from "../../../ui/themeContext";
 import type { AppScreenProps } from "../../types";
@@ -18,12 +18,25 @@ function renderTeams(screenProps: AppScreenProps) {
   return render(createElement(AppThemeProvider, { value: { colors: appThemes.light, mode: "light" } }, createElement(TeamsScreen, screenProps)));
 }
 
+test("new teams include the platform-required icon and color", async () => {
+  const screenProps = props();
+  const view = renderTeams(screenProps);
+  fireEvent.press(view.getByText("Add team"));
+  fireEvent.changeText(view.getByPlaceholderText("Team name"), "Programming");
+  await act(async () => fireEvent.press(view.getByRole("button", { name: "Add team" })));
+  await waitFor(() => expect(screenProps.mutate).toHaveBeenCalledTimes(1));
+  const [path, init] = jest.mocked(screenProps.mutate).mock.calls[0];
+  expect(path).toBe("/api/responsible-groups");
+  expect(init.method).toBe("POST");
+  expect(JSON.parse(String(init.body))).toMatchObject({ name: "Programming", seasonId: "season", icon: "users", color: "#4F86C6" });
+});
+
 test("team edits and archive/restore rely on the reconciled mutation", async () => {
   const screenProps = props();
   const view = renderTeams(screenProps);
 
   fireEvent.press(view.getByText("Edit team"));
-  fireEvent.press(view.getByText("Update team"));
+  await act(async () => fireEvent.press(view.getByText("Update team")));
   await waitFor(() => expect(screenProps.mutate).toHaveBeenCalledTimes(1));
 
   fireEvent.press(view.getByText("Archive"));
