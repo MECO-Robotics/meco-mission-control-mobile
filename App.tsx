@@ -1351,7 +1351,7 @@ export default function App() {
   const vendorsById = useMemo(() => Object.fromEntries(vendors.map((vendor) => [vendor.id, vendor])), [vendors]);
   const purchaseBrowse = usePurchaseBrowse({ items: purchaseItems, tasksById: taskById, vendorsById });
 
-  const materialsBrowse = useMaterialsBrowse({ materials, purchaseItems });
+  const materialsBrowse = useMaterialsBrowse({ materials, purchaseItems, kind: activeTab === "resources-tools" ? "tools" : "materials" });
   const partsBrowse = usePartsBrowse({ partDefinitions, partInstances, tasks, partDefinitionsById, mechanismsById });
 
   const subsystemBrowse = useSubsystemBrowse({

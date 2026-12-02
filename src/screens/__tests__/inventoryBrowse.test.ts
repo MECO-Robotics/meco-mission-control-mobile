@@ -29,6 +29,22 @@ test("materials calculate commercial open orders from PurchaseItems and keep raw
   expect(result.current.rows).toHaveLength(1);
 });
 
+test("switching between tools and materials preserves only each view's own filters and summary", () => {
+  const base: Material = { id: "steel", name: "Steel", category: "metal", unit: "sheet", onHandQuantity: 0, reorderPoint: 1, location: "", preferredVendorId: null, notes: "" };
+  const materials: Material[] = [base, { ...base, id: "saw", name: "Saw", category: "tool", onHandQuantity: 2 }];
+  const { result, rerender } = renderHook(({ kind }: { kind: "materials" | "tools" }) => useMaterialsBrowse({ materials, purchaseItems: [], kind }), { initialProps: { kind: "materials" as "materials" | "tools" } });
+  act(() => result.current.updateFilters({ category: "metal" }));
+  rerender({ kind: "tools" });
+  expect(result.current.filters.category).toBe("all");
+  expect(result.current.rows.map(row => row.id)).toEqual(["saw"]);
+  expect(result.current.summary.lowStockCount).toBe(0);
+  act(() => result.current.updateFilters({ category: "tool" }));
+  rerender({ kind: "materials" });
+  expect(result.current.filters.category).toBe("metal");
+  expect(result.current.rows.map(row => row.id)).toEqual(["steel"]);
+  expect(result.current.summary.lowStockCount).toBe(1);
+});
+
 test("unknown stock remains unknown instead of producing a guessed restock quantity", () => {
   const materials: Material[] = [
     { id: "steel", name: "Steel", category: "metal", unit: "sheet", onHandQuantity: null, reorderPoint: 5, location: "Rack A", preferredVendorId: null, notes: "" },

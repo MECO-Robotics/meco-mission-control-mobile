@@ -3,11 +3,16 @@ import type { Material, PurchaseItem } from "../../types/domain";
 import type { MaterialRollup } from "../../ui/types";
 
 type Filters = { search: string; category: string; stock: string };
-type Inputs = { materials: Material[]; purchaseItems: PurchaseItem[] };
+type InventoryKind = "materials" | "tools";
+type Inputs = { materials: Material[]; purchaseItems: PurchaseItem[]; kind?: InventoryKind };
+const defaultFilters: Filters = { search: "", category: "all", stock: "all" };
 
-export function useMaterialsBrowse({ materials, purchaseItems }: Inputs) {
-  const [filters, setFilters] = useState<Readonly<Filters>>({ search: "", category: "all", stock: "all" });
-  const updateFilters = (patch: Partial<Filters>) => setFilters((current) => ({ ...current, ...patch }));
+export function useMaterialsBrowse({ materials, purchaseItems, kind = "materials" }: Inputs) {
+  const [filtersByKind, setFilters] = useState({ materials: defaultFilters, tools: defaultFilters });
+  const filters = filtersByKind[kind];
+  const updateFilters = (patch: Partial<Filters>) => setFilters((current) => ({
+    ...current, [kind]: { ...current[kind], ...patch },
+  }));
   const materialRollups = useMemo(() => {
     const rows: MaterialRollup[] = [];
 
@@ -41,6 +46,7 @@ export function useMaterialsBrowse({ materials, purchaseItems }: Inputs) {
     const search = filters.search.trim().toLowerCase();
 
     return materialRollups.filter((row) => {
+      if ((row.category === "tool") !== (kind === "tools")) return false;
       if (filters.category !== "all" && row.category !== filters.category) {
         return false;
       }
@@ -55,7 +61,7 @@ export function useMaterialsBrowse({ materials, purchaseItems }: Inputs) {
 
       return `${row.name} ${row.vendor} ${row.category}`.toLowerCase().includes(search);
     });
-  }, [materialRollups, filters]);
+  }, [materialRollups, filters, kind]);
 
   const summary = useMemo(() => rows.reduce(
     (summary, row) => ({
@@ -66,5 +72,5 @@ export function useMaterialsBrowse({ materials, purchaseItems }: Inputs) {
     { lowStockCount: 0, suggestedRestockCount: 0 },
   ), [rows]);
 
-  return { filters, updateFilters, rows, summary };
+  return { kind, filters, updateFilters, rows, summary };
 }
