@@ -37,10 +37,8 @@ export function InventoryMaterialsScreen(props: AppScreenProps) {
     openCreatePurchaseEditor,
     openMaterialRestockEditor,
   } = props;
-  const inventoryKind = props.inventoryKind ?? "materials";
-  const isToolsView = inventoryKind === "tools";
-  const { filters, updateFilters, rows, summary } = materialsBrowse;
-  const visibleRows = rows.filter((row) => (row.category === "tool") === isToolsView);
+  const isToolsView = materialsBrowse.kind === "tools";
+  const { filters, updateFilters, rows: visibleRows, summary } = materialsBrowse;
   const [activeMaterialId, setActiveMaterialId] = useState<string | null>(null);
   const [historyMaterialId, setHistoryMaterialId] = useState<string | null>(null);
   const [operationId, setOperationId] = useState("");
