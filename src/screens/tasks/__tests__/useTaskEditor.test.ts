@@ -29,7 +29,7 @@ function setup(deletion?: Promise<void>, members: Member[] = mecoSnapshot.member
     subsystemsById: Object.fromEntries(mecoSnapshot.subsystems.map((row) => [row.id, row])), taskSubsystemOptions: mecoSnapshot.subsystems.map((row) => ({ id: row.id, name: row.name })),
     activeResponsibleGroupId: "robot-build", setActiveResponsibleGroupId: jest.fn(), request, refresh: jest.fn(async () => undefined),
   };
-  return { task: sourceTask, calls, ...renderHook(() => useTaskEditor(inputs)) };
+  return { task: sourceTask, calls, inputs, ...renderHook(() => useTaskEditor(inputs)) };
 }
 
 test("task edits keep execution data on Task and do not write a duplicate blocker store", async () => {
@@ -225,4 +225,23 @@ test.each(["resolve", "reject"])("deleting an old task cannot change a newer edi
   expect(result.current.taskEditorMode).toBe("create");
   expect(result.current.taskDraft.title).toBe("New unsaved work");
   expect(result.current.taskEditorError).toBeNull();
+});
+
+test("a refreshed task cannot replace the editor's opening baseline after a lost PATCH reply", async () => {
+  const { result, inputs, rerender } = setup();
+  act(() => result.current.openEditTaskEditor(task));
+  act(() => result.current.setTaskDraft(current => ({ ...current, summary: "Save from mobile" })));
+  const write = jest.fn(async () => { throw new Error("Lost response"); });
+  inputs.request = write;
+  inputs.taskById = { [task.id]: { ...task, summary: "Later web edit" } };
+  inputs.taskDependencies = [];
+  rerender(undefined);
+  await act(async () => result.current.saveTaskDraft());
+  await act(async () => result.current.saveTaskDraft());
+  expect(write).toHaveBeenCalledTimes(2);
+  for (const call of write.mock.calls as unknown as [string, RequestInit][]) {
+    expect(JSON.parse(call[1].body as string)).toEqual({ summary: "Save from mobile", expected: { summary: task.summary } });
+  }
+  expect(result.current.taskDraft.summary).toBe("Save from mobile");
+  expect(result.current.taskEditorError).toContain("Lost response");
 });

@@ -1712,6 +1712,7 @@ export default function App() {
               method: "PATCH",
               body: JSON.stringify({
                 dueDate: shiftDateByDays(task.dueDate!, dayDelta),
+                expected: { dueDate: task.dueDate },
               }),
             },
           ),
@@ -1866,7 +1867,7 @@ export default function App() {
 
     const ok = await runMutation(`/api/tasks/${task.id}`, {
       method: "PATCH",
-      body: JSON.stringify({ status }),
+      body: JSON.stringify({ status, expected: { status: currentTask.status } }),
     });
     if (ok && openWorkLog) {
       openCreateWorkLogEditor(task.id);
