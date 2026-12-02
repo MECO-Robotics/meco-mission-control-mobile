@@ -8,7 +8,7 @@ import { InventoryMaterialsScreen } from "../inventory/InventoryMaterialsScreen"
 jest.mock("expo-crypto", () => ({
   randomUUID: jest.fn(() => "operation-1"),
   CryptoDigestAlgorithm: { SHA256: "SHA-256" },
-  digestStringAsync: async (_alg: string, value: string) => require("node:crypto").createHash("sha256").update(value).digest("hex"),
+  digestStringAsync: async (_alg: string, value: string) => Buffer.from(value).toString("hex"),
 }));
 jest.mock("expo-secure-store", () => {
   const store = new Map<string, string>();
