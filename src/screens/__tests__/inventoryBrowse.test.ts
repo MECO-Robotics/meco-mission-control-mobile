@@ -16,13 +16,13 @@ const purchase = (id: string, materialId: string, orderStatus: PurchaseItem["ord
 
 test("materials calculate commercial open orders from PurchaseItems and keep raw stock ownership separate", () => {
   const materials: Material[] = [
-    { id: "steel", name: "Steel", category: "metal", unit: "sheet", onHandQuantity: 1, reorderPoint: 5, location: "Rack A", preferredVendorId: null, notes: "" },
+    { id: "steel", name: "Steel", category: "metal", unit: "sheet", onHandQuantity: 6, reorderPoint: 15, location: "Rack A", preferredVendorId: null, notes: "" },
     { id: "pla", name: "PLA", category: "filament", unit: "spool", onHandQuantity: 10, reorderPoint: 2, location: "Cabinet", preferredVendorId: null, notes: "" },
   ];
-  const purchases = [purchase("open-steel", "steel", "ordered", 2), purchase("received-steel", "steel", "delivered", 1)];
+  const purchases: PurchaseItem[] = [{ ...purchase("rejected", "steel", "not-ordered", 20), approvalStatus: "rejected" }, { ...purchase("open-steel", "steel", "ordered", 10), receipts: [{ id: "received", quantity: 6, location: "Rack A", receivedAt: null, partInstanceIds: [] }] }, purchase("received-steel", "steel", "delivered", 1)];
   const { result } = renderHook(() => useMaterialsBrowse({ materials, purchaseItems: purchases }));
   expect(result.current.rows).toEqual(expect.arrayContaining([
-    expect.objectContaining({ name: "Steel", onHand: 1, openPurchaseCount: 1, openPurchaseQuantity: 2, suggestedOrderQuantity: 2 }),
+    expect.objectContaining({ name: "Steel", onHand: 6, openPurchaseCount: 1, openPurchaseQuantity: 4, suggestedOrderQuantity: 5 }),
     expect.objectContaining({ name: "PLA", onHand: 10, openPurchaseCount: 0, suggestedOrderQuantity: 0 }),
   ]));
   act(() => result.current.updateFilters({ search: "steel", category: "metal", stock: "low" }));

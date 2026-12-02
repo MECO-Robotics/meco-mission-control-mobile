@@ -284,9 +284,10 @@ describe("task assignment requests", () => {
 });
 
 describe("worklog participant defaults", () => {
-  it("prefills worklogs with the signed-in member before roster fallback", () => {
-    expect(getDefaultWorkLogParticipantIds(otherStudent, [student, otherStudent])).toEqual([
+  it("prefills work logs only for a matched member", () => {
+    expect(getDefaultWorkLogParticipantIds(otherStudent)).toEqual([
       otherStudent.id,
     ]);
+    expect(getDefaultWorkLogParticipantIds(null)).toEqual([]);
   });
 });

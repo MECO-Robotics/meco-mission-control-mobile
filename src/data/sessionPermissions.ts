@@ -2,13 +2,11 @@ import type { Member, SessionUser } from "../types/domain";
 
 /** UI permissions use the authenticated identity, never the selected roster filter. */
 export function getSessionPermissions(user: SessionUser | null, members: Member[]) {
-  const signedInMember = user
-    ? members.find((member) =>
-        member.id.toLowerCase() === user.accountId.trim().toLowerCase() ||
-        member.name.trim().toLowerCase() === user.name.trim().toLowerCase() ||
-        member.email?.trim().toLowerCase() === user.email.trim().toLowerCase(),
-      ) ?? null
-    : null;
+  const accountId = user?.accountId.trim().toLowerCase();
+  const email = user?.email.trim().toLowerCase();
+  const signedInMember = (accountId ? members.find((member) => member.id.trim().toLowerCase() === accountId) : null)
+    ?? (email ? members.find((member) => member.email?.trim().toLowerCase() === email) : null)
+    ?? null;
   const roles = user ? [user.role, signedInMember?.role] : [];
   const canMentorApprove = roles.some((role) => role === "mentor" || role === "admin");
   return {
