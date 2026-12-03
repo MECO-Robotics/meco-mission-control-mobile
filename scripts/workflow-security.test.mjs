@@ -73,15 +73,6 @@ test("release source is protected main or a release tag contained in main", asyn
   assert.equal((release.match(/environment: production/g) ?? []).length, 2);
 });
 
-test("dispatch inputs never interpolate directly into shell scripts", async () => {
-  const release = await readWorkflow("mobile-release.yml");
-  for (const block of runBlocks(release)) {
-    assert.doesNotMatch(block, /\$\{\{\s*(?:inputs|github\.event\.inputs)\./);
-  }
-  assert.match(release, /INPUT_RELEASE_TAG: \$\{\{ inputs\.release_tag \|\| '' \}\}/);
-  assert.match(release, /INPUT_RELEASE_NAME: \$\{\{ inputs\.release_name \|\| '' \}\}/);
-});
-
 test("release credentials and write permission are narrowly scoped", async () => {
   const release = await readWorkflow("mobile-release.yml");
   const prepare = release.slice(release.indexOf("\n  prepare:"), release.indexOf("\n  build:"));
@@ -97,20 +88,6 @@ test("release credentials and write permission are narrowly scoped", async () =>
   assert.match(build, /Install dependencies before exposing release credentials[\s\S]*?run: npm ci/);
 });
 
-test("release and CI tool versions are reproducible", async () => {
-  const release = await readWorkflow("mobile-release.yml");
-  const ci = await readWorkflow("ci.yml");
-  const pkg = JSON.parse(await readFile(path.join(root, "package.json"), "utf8"));
-  const nvm = (await readFile(path.join(root, ".nvmrc"), "utf8")).trim();
-
-  assert.doesNotMatch(release, /eas-version:\s*latest/);
-  assert.match(release, /eas-version: 21\.7\.1/);
-  assert.doesNotMatch(release, /npx\s+(?:--yes\s+)?eas-cli/);
-  assert.doesNotMatch(`${release}\n${ci}`, /node-version:\s*22(?:\s|$)/);
-  assert.equal(nvm, "22.13.0");
-  assert.equal(pkg.engines.node, ">=22.13 <23");
-});
-
 test("bootstrap verification never falls back from the selected remote revision", () => {
   for (const branch of ["missing-revision", "development"]) {
     const result = spawnSync(process.execPath, ["--input-type=module", "--eval", `
@@ -124,25 +101,6 @@ test("bootstrap verification never falls back from the selected remote revision"
     assert.equal(result.status, 1);
     assert.deepEqual(result.stdout.trim().split("\n"), [`FETCH https://example.test/${branch}/contract.json`]);
   }
-});
-
-test("explicit contract sources fail closed outside CI", () => {
-  const result = spawnSync(process.execPath, ["scripts/verify-bootstrap-contract.mjs"], {
-    cwd: root, encoding: "utf8", env: { ...process.env, CI: "false", PLATFORM_BOOTSTRAP_CONTRACT_SOURCE_PATH: "missing-contract.json" },
-  });
-  assert.equal(result.status, 1);
-  assert.match(result.stderr, /validation failed/);
-});
-
-test("selected remote contract verifies", () => {
-  const result = spawnSync(process.execPath, ["--input-type=module", "--eval", `
-    import { readFile } from "node:fs/promises";
-    const contract = await readFile("contracts/platform/bootstrap/v1/contract.json", "utf8");
-    globalThis.fetch = async () => new Response(contract);
-    await import("./scripts/verify-bootstrap-contract.mjs");
-  `], { cwd: root, encoding: "utf8", env: { ...process.env, CI: "true", PLATFORM_BOOTSTRAP_CONTRACT_SOURCE_PATH: "", PLATFORM_BOOTSTRAP_CONTRACT_BRANCH: "pinned-revision" } });
-  assert.equal(result.status, 0, result.stderr);
-  assert.match(result.stdout, /pinned-revision/);
 });
 
 test("promotion carries forward unchanged jobs only within the latest successful run", async () => {

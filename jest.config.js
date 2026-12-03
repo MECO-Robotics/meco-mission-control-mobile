@@ -1,4 +1,5 @@
 module.exports = {
+  testResultsProcessor: "<rootDir>/scripts/jest-case-budget.cjs",
   preset: "jest-expo",
   testMatch: ["**/__tests__/**/*.test.ts"],
   transformIgnorePatterns: [

@@ -15,7 +15,7 @@
     "ios": "DEVELOPER_DIR=${DEVELOPER_DIR:-/Applications/Xcode-beta.app/Contents/Developer} expo start --localhost --port 8081",
     "lint": "eslint .",
     "test": "jest --runInBand",
-    "test:workflow-security": "node --test scripts/workflow-security.test.mjs scripts/dependency-security.test.mjs",
+    "test:workflow-security": "node --test --test-reporter=./scripts/workflow-case-budget.mjs scripts/*.test.mjs",
     "typecheck": "tsc --noEmit",
     "verify:bootstrap-contract": "node scripts/verify-bootstrap-contract.mjs",
     "verify:dependencies": "node scripts/verify-dependencies.mjs"
