@@ -3,12 +3,20 @@ name: Check shared skills
 on:
   workflow_dispatch:
   pull_request:
+    paths:
+      - ".github/workflows/check-skills.yml"
+      - "scripts/check-skills-current.sh"
+      - "scripts/sync-skills.sh"
   push:
     branches:
       - development
       - staging
       - "staging/**"
       - main
+    paths:
+      - ".github/workflows/check-skills.yml"
+      - "scripts/check-skills-current.sh"
+      - "scripts/sync-skills.sh"
 
 permissions:
   contents: read

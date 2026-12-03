@@ -45,18 +45,6 @@ if [ -n "$SKILLS_REF" ]; then
   echo "Using skills ref: $SKILLS_REF"
 fi
 
-if ! git clone "$SKILLS_REPO" "$TMP_DIR"; then
-  fail "failed to clone shared skills repo: $SKILLS_REPO"
-fi
-
-if [ -n "$SKILLS_REF" ] && ! git -C "$TMP_DIR" checkout --quiet "$SKILLS_REF"; then
-  fail "failed to checkout SKILLS_REF '$SKILLS_REF' from shared skills repo."
-fi
-
-if [ ! -d "$TMP_DIR/skills" ]; then
-  fail "shared repo ref '${SKILLS_REF:-default branch}' does not contain a skills/ directory."
-fi
-
 if [ ! -d "skills" ]; then
   if [ "$SYNC_MISSING_SKILLS" = "true" ]; then
     echo "skills/ is missing in this checkout; syncing for validation."
@@ -68,6 +56,18 @@ if [ ! -d "skills" ]; then
   echo "skills/ is missing in this checkout."
   echo "Run: bash scripts/sync-skills.sh"
   exit 1
+fi
+
+if ! git clone "$SKILLS_REPO" "$TMP_DIR"; then
+  fail "failed to clone shared skills repo: $SKILLS_REPO"
+fi
+
+if [ -n "$SKILLS_REF" ] && ! git -C "$TMP_DIR" checkout --quiet "$SKILLS_REF"; then
+  fail "failed to checkout SKILLS_REF '$SKILLS_REF' from shared skills repo."
+fi
+
+if [ ! -d "$TMP_DIR/skills" ]; then
+  fail "shared repo ref '${SKILLS_REF:-default branch}' does not contain a skills/ directory."
 fi
 
 set +e
