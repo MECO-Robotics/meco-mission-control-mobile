@@ -8,7 +8,7 @@ import { getAutoTaskStatus, isTaskBlocked, isTaskReadyForQaPass } from "./src/da
 import { useTaskEditor } from "./src/screens/tasks/useTaskEditor";
 import { eligibleTaskMentors, eligibleTaskOwners } from "./src/data/taskPeople";
 import { createWorkLogQueue } from "./src/services/workLogQueue";
-import { createTaskState } from "./src/screens/tasks/taskState";
+import { createWorkspaceState } from "./src/app/workspaceState";
 import { getSessionPermissions } from "./src/data/sessionPermissions";
 import * as ScreenOrientation from "expo-screen-orientation";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
@@ -70,37 +70,21 @@ import {
   releaseTaskRequest,
 } from "./src/data/taskAssignment";
 import type {
-  Artifact,
-  Event,
-  Meeting,
-  Milestone,
-  ManufacturingProcess,
-  Member,
-  Mechanism,
-  Material,
-  MaterialTransaction,
-  Project,
-  PartDefinition,
   PartInstance,
   MobileDeviceSessionSummary,
   PlatformBootstrapPayload,
   PublicAuthConfig,
   PurchaseItem,
   QaRequest,
-  QaFinding,
   Report,
-  Risk,
   RiskMutationPayload,
-  ResponsibleGroup,
   MobileSessionResponse,
   SessionResponse,
   SessionUser,
-  Subsystem,
   Task,
   TaskDependency,
   Workstream,
   WorkType,
-  Vendor,
   WorkLog,
 } from "./src/types/domain";
 import {
@@ -110,7 +94,6 @@ import {
   buildSubsystemOptions,
   buildTaskById,
   buildScheduleEntries,
-  ensureArray,
   getClientErrorMessage,
   getEmailCodeVerificationErrorMessage,
   getWorkLogDraftOwnerKey,
@@ -372,23 +355,13 @@ export default function App() {
   const [languageOverride] = useState<LanguageCode | null>(null);
   const [activePersonFilter, setActivePersonFilter] = useState("all");
 
-  const [members, setMembers] = useState<Member[]>([]);
-  const [subsystems, setSubsystems] = useState<Subsystem[]>([]);
-  const [projects, setProjects] = useState<Project[]>([]);
-  const [workTypes, setWorkTypes] = useState<WorkType[]>([]);
-  const [responsibleGroups, setResponsibleGroups] = useState<ResponsibleGroup[]>([]);
-  const [workstreams, setWorkstreams] = useState<Workstream[]>([]);
-  const [vendors, setVendors] = useState<Vendor[]>([]);
-  const [mechanisms, setMechanisms] = useState<Mechanism[]>([]);
-  const [taskState] = useState(() => createTaskState([]));
-  const tasks = useSyncExternalStore(taskState.subscribe, taskState.getSnapshot);
-  const setTasks = taskState.replace;
-  const [taskDependencies, setTaskDependencies] = useState<TaskDependency[]>([]);
-  const [events, setEvents] = useState<Event[]>([]);
-  const [meetings, setMeetings] = useState<Meeting[]>([]);
-  const [milestones, setMilestones] = useState<Milestone[]>([]);
-  const [workLogs, setWorkLogs] = useState<WorkLog[]>([]);
-  const workLogsRef = useRef<WorkLog[]>([]);
+  const [workspace] = useState(createWorkspaceState);
+  const {
+    members, subsystems, projects, workTypes, responsibleGroups, workstreams, vendors, mechanisms,
+    tasks, taskDependencies, events, meetings, milestones, workLogs, materials, materialTransactions,
+    manufacturingProcesses, purchaseItems, partDefinitions, partInstances, risks, reports, qaFindings,
+    artifacts, qaRequests,
+  } = useSyncExternalStore(workspace.subscribe, workspace.getSnapshot);
   const hasRestoredAuthSessionRef = useRef(false);
   const startTaskRef = useRef<(task: Task, options?: StartTaskOptions) => Promise<void>>(
     async () => undefined,
@@ -411,18 +384,7 @@ export default function App() {
     });
     return () => workLogQueue.dispose();
   }, [workLogQueue]);
-  const [materials, setMaterials] = useState<Material[]>([]);
-  const [materialTransactions, setMaterialTransactions] = useState<MaterialTransaction[]>([]);
-  const [manufacturingProcesses, setManufacturingProcesses] = useState<ManufacturingProcess[]>([]);
-  const [purchaseItems, setPurchaseItems] = useState<PurchaseItem[]>([]);
-  const [partDefinitions, setPartDefinitions] = useState<PartDefinition[]>([]);
-  const [partInstances, setPartInstances] = useState<PartInstance[]>([]);
-  const [risks, setRisks] = useState<Risk[]>([]);
-  const [reports, setReports] = useState<Report[]>([]);
   const qaReports = useMemo(() => reports.filter((report): report is Extract<Report, { reportType: "qa" }> => report.reportType === "qa"), [reports]);
-  const [qaFindings, setQaFindings] = useState<QaFinding[]>([]);
-  const [artifacts, setArtifacts] = useState<Artifact[]>([]);
-  const [qaRequests, setQaRequests] = useState<QaRequest[]>([]);
   const helpRequests = useMemo(() => helpRequestsFromRisks(risks), [risks]);
   const systemThemeMode: AppThemeName = systemColorScheme === "dark" ? "dark" : "light";
   const themeMode = themeOverride ?? systemThemeMode;
@@ -474,41 +436,6 @@ export default function App() {
   });
   const [qaReportError, setQaReportError] = useState<string | null>(null);
 
-  const applyBootstrapPayload = useCallback((payload: PlatformBootstrapPayload) => {
-    const events = ensureArray(payload.events);
-    const tasks = ensureArray(payload.tasks);
-    const payloadWorkLogs = ensureArray(payload.workLogs);
-
-    // Keep refs and state in lockstep for async callbacks that need the latest
-    // workspace snapshot without retriggering every callback when data changes.
-    setMembers(ensureArray(payload.members));
-    setSubsystems(ensureArray(payload.subsystems));
-    setProjects(ensureArray(payload.projects));
-    setWorkTypes(ensureArray(payload.workTypes));
-    setResponsibleGroups(ensureArray(payload.responsibleGroups));
-    setWorkstreams(ensureArray(payload.workstreams));
-    setVendors(ensureArray(payload.vendors));
-    setMechanisms(ensureArray(payload.mechanisms));
-    setTasks(tasks);
-    setTaskDependencies(ensureArray(payload.taskDependencies));
-    setEvents(events);
-    setMeetings(ensureArray(payload.meetings));
-    setMilestones(ensureArray(payload.milestones));
-    workLogsRef.current = payloadWorkLogs;
-    setWorkLogs(payloadWorkLogs);
-    setMaterials(ensureArray(payload.materials));
-    setMaterialTransactions(ensureArray(payload.materialTransactions));
-    setManufacturingProcesses(ensureArray(payload.manufacturingProcesses));
-    setPurchaseItems(ensureArray(payload.purchaseItems));
-    setQaRequests(ensureArray(payload.qaRequests));
-    setRisks(ensureArray(payload.risks));
-    setReports(ensureArray(payload.reports));
-    setQaFindings(ensureArray(payload.qaFindings));
-    setArtifacts(ensureArray(payload.artifacts));
-    setPartDefinitions(ensureArray(payload.partDefinitions));
-    setPartInstances(ensureArray(payload.partInstances));
-  }, [setTasks]);
-
   const refreshWorkspaceFromServer = useCallback(
     async (token: string | null, canPublish: () => boolean = () => true, version = activeSessionVersion) => {
       const refreshVersion = ++workspaceRefreshVersionRef.current;
@@ -521,20 +448,19 @@ export default function App() {
           "/api/bootstrap", undefined, undefined, token, version,
         );
         assertPublicationCurrent();
-        applyBootstrapPayload(payload);
-        return payload;
+        return workspace.replaceFromBootstrap(payload);
       } catch (error) {
         assertPublicationCurrent();
         throw error;
       }
     },
-    [activeSessionVersion, applyBootstrapPayload, authenticatedRequestJson],
+    [activeSessionVersion, authenticatedRequestJson, workspace],
   );
 
   const submissionActor = members.find((member) => member.email && sessionUser?.email &&
     member.email.trim().toLowerCase() === sessionUser.email.trim().toLowerCase())?.id;
   const syncPendingWorkLogDrafts = useCallback(async (
-    token: string | null, serverWorkLogs: WorkLog[] = workLogsRef.current,
+    token: string | null, serverWorkLogs: WorkLog[] = workspace.getSnapshot().workLogs,
     ownerKey: string | null = activeWorkLogDraftOwnerKey,
   ) => {
     if (ownerKey !== activeWorkLogDraftOwnerKey) return null;
@@ -550,16 +476,16 @@ export default function App() {
       }
       return receipt;
     }, async (draft) => {
-      const task = taskState.getSnapshot().find((candidate) => candidate.id === draft.payload.taskId);
+      const task = workspace.getSnapshot().tasks.find((candidate) => candidate.id === draft.payload.taskId);
       if (task) await startTaskRef.current(task, { openWorkLog: false });
     }, (failure) => classifyMobileAuthError(failure, "authenticated") === "expired-session", getClientErrorMessage,
     (error) => error instanceof ApiRequestError && error.status >= 400 && error.status < 500 && error.status !== 408 && error.status !== 409);
     if (!result || !workLogQueue.isActive()) return null;
     const payload = await refreshWorkspaceFromServer(token, workLogQueue.isActive);
     if (!workLogQueue.isActive()) return null;
-    await workLogQueue.update((current) => reconcilePendingWorkLogDrafts(current, submittedByMember(ensureArray(payload.workLogs), submissionActor), ownerKey));
+    await workLogQueue.update((current) => reconcilePendingWorkLogDrafts(current, submittedByMember(payload.workLogs, submissionActor), ownerKey));
     return workLogQueue.getSnapshot().find((draft) => draft.status === "failed")?.error ?? null;
-  }, [activeWorkLogDraftOwnerKey, workLogQueue, authenticatedRequestJson, taskState, refreshWorkspaceFromServer, submissionActor]);
+  }, [activeWorkLogDraftOwnerKey, workLogQueue, authenticatedRequestJson, workspace, refreshWorkspaceFromServer, submissionActor]);
 
   const syncRestoredDrafts = useRef(() => Promise.resolve<string | null>(null));
   useEffect(() => {
@@ -926,7 +852,7 @@ export default function App() {
 
     try {
       const payload = await refreshWorkspaceFromServer(apiToken);
-      const draftSyncError = await syncPendingWorkLogDrafts(apiToken, ensureArray(payload.workLogs));
+      const draftSyncError = await syncPendingWorkLogDrafts(apiToken, payload.workLogs);
       if (authSessionVersionRef.current !== version) return;
       setBackendStatus(draftSyncError ? "offline" : "connected");
       setBackendReachability("reachable");
@@ -957,7 +883,7 @@ export default function App() {
     try {
       const payload = await refreshWorkspaceFromServer(apiToken);
       const draftSyncError = await syncPendingWorkLogDrafts(
-        apiToken, ensureArray(payload.workLogs), activeWorkLogDraftOwnerKey,
+        apiToken, payload.workLogs, activeWorkLogDraftOwnerKey,
       );
       if (authSessionVersionRef.current !== version) throw new SessionChangedError();
       setBackendStatus(draftSyncError ? "offline" : "connected");
@@ -1841,7 +1767,7 @@ export default function App() {
 
   const startTask = async (task: Task, options: StartTaskOptions = {}) => {
     const { openWorkLog = true } = options;
-    const currentTaskById = buildTaskById(taskState.getSnapshot());
+    const currentTaskById = buildTaskById(workspace.getSnapshot().tasks);
     const currentTask = currentTaskById[task.id] ?? task;
     const status = getAutoTaskStatus(currentTask);
     const assignmentState = getTaskAssignmentState({
@@ -1888,7 +1814,7 @@ export default function App() {
 
   const requestTaskQa = async (task: Task) => {
     if (authSessionVersionRef.current !== activeSessionVersion) return;
-    const currentTask = taskState.getSnapshot().find((candidate) => candidate.id === task.id);
+    const currentTask = workspace.getSnapshot().tasks.find((candidate) => candidate.id === task.id);
     if (!currentTask || currentTask.status !== "in-progress" || isTaskBlocked(currentTask)) return;
     const seasonId = projects.find((project) => project.id === currentTask.projectId)?.seasonId;
     const eligibleMentors = eligibleTaskMentors(members, seasonId);
@@ -2226,7 +2152,7 @@ export default function App() {
         requestedById: signedInMember?.id ?? null,
       }),
     }, ({ item }) => {
-      setQaRequests((current) => [item, ...current.filter((request) => request.id !== item.id)]);
+      workspace.receiveQaRequest(item);
     });
   };
 
@@ -2311,10 +2237,7 @@ export default function App() {
         }),
       });
       if (authSessionVersionRef.current !== sessionVersion) return;
-      setReports((current) => [item, ...current.filter((report) => report.id !== item.id)]);
-      if (linkedQaRequest && item.status === "reviewed") {
-        setQaRequests((current) => current.filter((request) => request.id !== linkedQaRequest.id));
-      }
+      workspace.receiveQaReport(item, linkedQaRequest?.id);
       closeQaReportEditor();
     } catch (error) {
       if (authSessionVersionRef.current !== sessionVersion) return;
@@ -2333,33 +2256,8 @@ export default function App() {
   };
 
   const clearIdentityScopedState = () => {
-    setMembers([]);
-    setSubsystems([]);
-    setProjects([]);
-    setWorkTypes([]);
-    setResponsibleGroups([]);
-    setWorkstreams([]);
-    setVendors([]);
-    setMechanisms([]);
-    setTasks([]);
-    setTaskDependencies([]);
-    setEvents([]);
-    setMeetings([]);
-    setMilestones([]);
-    workLogsRef.current = [];
-    setWorkLogs([]);
+    workspace.clear();
     workLogQueue.dispose();
-    setMaterials([]);
-    setMaterialTransactions([]);
-    setManufacturingProcesses([]);
-    setPurchaseItems([]);
-    setPartDefinitions([]);
-    setPartInstances([]);
-    setRisks([]);
-    setReports([]);
-    setQaFindings([]);
-    setArtifacts([]);
-    setQaRequests([]);
     setActivePersonFilter("all");
     setSelectedMemberId(null);
     setIsPersonMenuVisible(false);

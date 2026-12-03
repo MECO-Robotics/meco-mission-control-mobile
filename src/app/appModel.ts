@@ -146,10 +146,6 @@ export function resolveActiveQaRequest(requests: QaRequest[], taskId: string, se
   }) ?? null;
 }
 
-export function ensureArray<T>(value: T[] | undefined | null): T[] {
-  return Array.isArray(value) ? value : [];
-}
-
 export function mapTaskPayloadToServer<T>(payload: T) { return payload; }
 
 export type ScheduleEntry = {
