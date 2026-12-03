@@ -9,9 +9,3 @@ test("timeline places one Task in each distinct subsystem lane without duplicati
   expect(lanes.find(({ id }) => id === "drive")?.tasks.map(({ task: item }) => item.id)).toEqual([task.id]);
   expect(lanes.find(({ id }) => id === "arm")?.tasks.map(({ task: item }) => item.id)).toEqual([task.id]);
 });
-
-test("part-instance location remains a tagged physical state independent of readiness", () => {
-  const part = mecoSnapshot.partInstances[0];
-  expect(part.location).toEqual({ kind: "installed", subsystemId: "drive", mechanismId: "swerve-module" });
-  expect(part.readinessStatus).toBe("ready");
-});

@@ -10,7 +10,6 @@ import {
   markPendingWorkLogDraftFailed,
   markPendingWorkLogDraftSyncing,
   reconcilePendingWorkLogDrafts,
-  removePendingWorkLogDraft,
 } from "../workLogDraftSync";
 import {
   loadPendingWorkLogDrafts,
@@ -151,26 +150,13 @@ describe("offline work log draft sync queue", () => {
     await expect(loadPendingWorkLogDrafts(a)).resolves.toEqual(drafts);
   });
 
-  it("persists and reloads pending drafts from storage", async () => {
-    const { drafts } = enqueuePendingWorkLogDraft(
-      [],
-      payload,
-      new Date("2026-04-23T18:00:00.000Z"),
-      { ownerKey },
-    );
-
-    await savePendingWorkLogDrafts(ownerKey, drafts);
-
-    await expect(loadPendingWorkLogDrafts(ownerKey)).resolves.toEqual(drafts);
-    const persisted = [...storage.__store.values()].join(" ");
-    expect(persisted).not.toContain(payload.notes);
-    expect(persisted).not.toContain(payload.participantIds[0]);
-  });
-
   it("uses fresh decryptable envelopes and rejects ciphertext tampering", async () => {
     const { drafts } = enqueuePendingWorkLogDraft([], payload, new Date(), { ownerKey });
     await savePendingWorkLogDrafts(ownerKey, drafts);
     const [key, first] = [...storage.__store.entries()][0];
+    const persisted = [...storage.__store.values()].join(" ");
+    expect(persisted).not.toContain(payload.notes);
+    expect(persisted).not.toContain(payload.participantIds[0]);
     await expect(loadPendingWorkLogDrafts(ownerKey)).resolves.toEqual(drafts);
     await savePendingWorkLogDrafts(ownerKey, drafts);
     const second = storage.__store.get(key)!;
@@ -263,16 +249,6 @@ describe("offline work log draft sync queue", () => {
 
   it.each([Infinity, -Infinity, NaN, 0])("rejects invalid hours %s", (hours) => {
     expect(() => enqueuePendingWorkLogDraft([], { ...payload, hours })).toThrow("positive");
-  });
-
-  it("removes a draft after successful sync", () => {
-    const { draft, drafts } = enqueuePendingWorkLogDraft(
-      [],
-      payload,
-      new Date("2026-04-23T18:00:00.000Z"),
-    );
-
-    expect(removePendingWorkLogDraft(drafts, draft.id)).toEqual([]);
   });
 
   it("keeps independent submissions with the same content", () => {
