@@ -128,7 +128,8 @@ export interface MaterialTransaction {
   id: string;
   operationId: string;
   materialId: string;
-  movementType: "opening-balance" | "receipt" | "consumption" | "adjustment";
+  movementType: "opening-balance" | "receipt" | "consumption" | "adjustment" | "physical-count";
+  countedQuantity?: number;
   quantityDelta: number | null;
   reason: string;
   recordedAt: string;
