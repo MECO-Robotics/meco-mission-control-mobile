@@ -29,7 +29,15 @@ test("third-party actions and reusable workflows are pinned to commit SHAs", asy
 });
 
 function usesSecrets(value) {
-  if (typeof value === "string") return /\$\{\{[\s\S]*?\bsecrets\b/i.test(value);
+  if (typeof value === "string") {
+    // GitHub expressions allow braces inside single-quoted strings.
+    const expressions = value.matchAll(/\$\{\{((?:[^'}]|}(?!})|'(?:''|[^'])*')*)}}/g);
+    for (const [, expression] of expressions) {
+      const code = expression.replace(/'(?:''|[^'])*'/g, " ");
+      if (/(?:^|[^\w.\s])\s*secrets\b/i.test(code)) return true;
+    }
+    return false;
+  }
   return value != null && typeof value === "object" && Object.entries(value).some(
     ([key, child]) => key.toLowerCase() === "secrets" || usesSecrets(child),
   );
