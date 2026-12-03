@@ -41,7 +41,7 @@ beforeEach(() => {
     if (path === "/api/auth/config") return { enabled: false, hostedDomain: "mecorobotics.org", emailEnabled: true };
     if (path === "/api/bootstrap") {
       if (failRefresh) throw new Error("Refresh unavailable");
-      return { ...mecoSnapshot, tasks: [task], reports, qaRequests, taskDependencies: [] };
+      return { ...mecoSnapshot, tasks: [task], reports: [...reports], qaRequests: [...qaRequests], taskDependencies: [] };
     }
     if (path === "/api/qa-reports/submit") {
       if (failSave) throw new Error("Report write failed");
@@ -254,6 +254,33 @@ test("an in-flight QA report accepts one save and cannot be dismissed and reopen
   expect(view.queryByRole("button", { name: "Save QA report" })).toBeNull();
   act(() => screenProps().openCreateQaReportEditor(task.id));
   expect(view.getByLabelText("Notes").props.value).toBe("");
+});
+
+test.each(["accept", "reject"])("a replaced QA editor ignores the prior save's %s result", async (outcome) => {
+  let finish!: () => void;
+  const pending = new Promise<void>((resolve, reject) => {
+    finish = outcome === "accept" ? resolve : () => reject(new Error("Prior draft failed"));
+  });
+  const original = request.getMockImplementation()!;
+  request.mockImplementation(async (base, path, ...rest) => {
+    if (path === "/api/qa-reports/submit") await pending;
+    return original(base, path, ...rest);
+  });
+  const view = render(createElement(App));
+  await signIn();
+  act(() => screenProps().openCreateQaReportEditor(task.id));
+  fireEvent.press(view.getByRole("checkbox", { name: mecoSnapshot.members[1].name }));
+  fireEvent.changeText(view.getByLabelText("Notes"), "First inspection");
+  fireEvent.press(view.getByRole("button", { name: "Save QA report" }));
+  await waitFor(() => expect(request.mock.calls.some(([, path]) => path === "/api/qa-reports/submit")).toBe(true));
+  act(() => screenProps().openCreateQaReportEditor(task.id));
+  fireEvent.changeText(view.getByLabelText("Notes"), "Second inspection");
+  expect(view.getByRole("button", { name: "Cancel" })).toBeEnabled();
+
+  await act(async () => { finish(); });
+  expect(view.getByLabelText("Notes").props.value).toBe("Second inspection");
+  expect(view.queryByText("Prior draft failed")).toBeNull();
+  await waitFor(() => expect(screenProps().qaReports.map((report) => report.notes)).toEqual(outcome === "accept" ? ["First inspection"] : []));
 });
 
 test("a student can retry a subject-only request and its mentor can review it without assigning an unrelated task", async () => {

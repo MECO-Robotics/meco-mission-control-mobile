@@ -4,7 +4,7 @@ import { usePartsBrowse } from "./src/screens/inventory/usePartsBrowse";
 import { usePurchaseEditor } from "./src/app/editorModals/usePurchaseEditor";
 import { useMilestoneEditor, type MilestonePayload } from "./src/app/editorModals/useMilestoneEditor";
 import { formatHoursFromTimer, getWorkLogTimerElapsedMs, type WorkLogTimerState } from "./src/screens/worklogs/workLogTimer";
-import { getAutoTaskStatus, isTaskBlocked, isTaskReadyForQaPass } from "./src/data/taskReadiness";
+import { getAutoTaskStatus, isTaskBlocked } from "./src/data/taskReadiness";
 import { useTaskEditor } from "./src/screens/tasks/useTaskEditor";
 import { eligibleTaskMentors, eligibleTaskOwners } from "./src/data/taskPeople";
 import { createWorkLogQueue } from "./src/services/workLogQueue";
@@ -34,7 +34,6 @@ import { styles } from "./src/ui/styles";
 import type {
   EditorMode,
   MilestoneSortField,
-  QaReportDraft,
   SummaryChipData,
   ResponsibleGroupFilter,
   TaskWorkspaceView,
@@ -75,6 +74,7 @@ import type {
   PlatformBootstrapPayload,
   PublicAuthConfig,
   PurchaseItem,
+  QaReport,
   QaRequest,
   Report,
   RiskMutationPayload,
@@ -102,7 +102,6 @@ import {
   mapPendingWorkLogDraftToWorkLog,
   normalizeRequiredEmailDomain,
   parseClientError,
-  resolveActiveQaRequest,
   type BackendReachability,
   type StartTaskOptions,
   type WorkLogMutationResponse,
@@ -129,6 +128,7 @@ import { MemberEditorModal } from "./src/app/editorModals/MemberEditorModal";
 import { MilestoneEditorModal } from "./src/app/editorModals/MilestoneEditorModal";
 import { PartDefinitionEditorModal } from "./src/app/editorModals/PartDefinitionEditorModal";
 import { PurchaseEditorModal } from "./src/app/editorModals/PurchaseEditorModal";
+import { useQaReportEditor } from "./src/app/editorModals/useQaReportEditor";
 import { QaReportEditorModal } from "./src/app/editorModals/QaReportEditorModal";
 import { SubsystemEditorModal } from "./src/app/editorModals/SubsystemEditorModal";
 import { TaskEditorModal } from "./src/screens/tasks/TaskEditorModal";
@@ -421,20 +421,6 @@ export default function App() {
   const [workLogTimer, setWorkLogTimer] = useState<WorkLogTimerState | null>(null);
   const workLogTimerRef = useRef<WorkLogTimerState | null>(null);
   const timerRestore = useRef<Promise<void> | null>(null);
-
-  const [qaReportEditorMode, setQaReportEditorMode] = useState<EditorMode | null>(null);
-  const [activeQaRequestId, setActiveQaRequestId] = useState<string | null>(null);
-  const [qaReportDraft, setQaReportDraft] = useState<QaReportDraft>({
-    projectId: "",
-    taskId: "",
-    participantIdsText: "",
-    result: "pass",
-    mentorApproved: false,
-    notes: "",
-    evidenceNotes: "",
-    followUpTaskTitle: "",
-  });
-  const [qaReportError, setQaReportError] = useState<string | null>(null);
 
   const refreshWorkspaceFromServer = useCallback(
     async (token: string | null, canPublish: () => boolean = () => true, version = activeSessionVersion) => {
@@ -2119,31 +2105,6 @@ export default function App() {
     await runMutation(`/api/part-instances/${item.id}`, { method: "PATCH", body: JSON.stringify(patch) });
   };
 
-  const openCreateQaReportEditor = (taskId = tasks[0]?.id ?? "", qaRequestId?: string) => {
-    if (!canSubmitQa) return;
-    const request = resolveActiveQaRequest(qaRequests, taskId, qaRequestId);
-
-    setQaReportDraft({
-      projectId: "",
-      taskId,
-      participantIdsText: (request?.requestedById && membersById[request.requestedById]?.id) || signedInMember?.id || "",
-      result: "pass",
-      mentorApproved: false,
-      notes: "",
-      evidenceNotes: "",
-      followUpTaskTitle: "",
-    });
-    setActiveQaRequestId(qaRequestId ?? null);
-    setQaReportError(null);
-    setQaReportEditorMode("create");
-  };
-
-  const closeQaReportEditor = () => {
-    setQaReportEditorMode(null);
-    setActiveQaRequestId(null);
-    setQaReportError(null);
-  };
-
   const createQaRequest: AppScreenProps["createQaRequest"] = (input) => {
     return runMutation<{ item: QaRequest }>("/api/qa-requests", {
       method: "POST",
@@ -2172,88 +2133,33 @@ export default function App() {
     }) });
   };
 
-  const linkedQaRequest = resolveActiveQaRequest(qaRequests, qaReportDraft.taskId, activeQaRequestId);
-
-  const needsQaReportProject = Boolean(activeQaRequestId && linkedQaRequest && !linkedQaRequest.projectId && !qaReportDraft.taskId);
-
-  const saveQaReportDraft = async () => {
-    if (!canSubmitQa) { setQaReportError("Only leads, mentors, and admins can submit QA reports."); return; }
-    const task = taskById[qaReportDraft.taskId];
-    if (activeQaRequestId && !linkedQaRequest) {
-      setQaReportError("This QA request is no longer active for this selection. Reopen the current request before saving.");
-      return;
-    }
-    const projectId = needsQaReportProject
-      ? projects.find((project) => project.id === qaReportDraft.projectId)?.id
-      : task?.projectId ?? linkedQaRequest?.projectId;
-    const participants = splitList(qaReportDraft.participantIdsText);
-    if (participants.some((id) => !membersById[id])) {
-      setQaReportError("Choose participants from the current roster."); return;
-    }
-
-    const missingFields = [
-      !projectId ? (needsQaReportProject ? "a project" : "a task") : null,
-      participants.length === 0 ? "participants" : null,
-      !qaReportDraft.notes.trim() ? "notes" : null,
-    ].filter((field): field is string => Boolean(field));
-
-    if (missingFields.length > 0) {
-      setQaReportError(`Add ${missingFields.join(", ")} before saving this QA report.`);
-      return;
-    }
-
-    const reviewed = qaReportDraft.mentorApproved && canMentorApprove && Boolean(signedInMember);
-    if (task && reviewed && qaReportDraft.result === "pass" && !isTaskReadyForQaPass(task)) {
-      setQaReportError(
-        "A pass report can only complete a task that is waiting for QA with no blockers or unfinished dependencies.",
-      );
-      return;
-    }
-
-    const targetRefs = linkedQaRequest
-      ? [...linkedQaRequest.targetRefs, { kind: "qa-request", id: linkedQaRequest.id }]
-      : [{ kind: "task", id: task.id }];
-    setQaReportError(null);
-    const sessionVersion = authSessionVersionRef.current;
-    try {
-      const { item } = await authenticatedRequestJson<{ item: Extract<Report, { reportType: "qa" }> }>("/api/qa-reports/submit", {
-        method: "POST", body: JSON.stringify({
-          projectId,
-          reportType: "qa",
-          createdAt: new Date().toISOString(),
-          targetRefs,
-          participantIds: participants,
-          result: qaReportDraft.result,
-          summary: linkedQaRequest?.subject ?? qaReportDraft.notes.trim(),
-          notes: qaReportDraft.notes.trim(),
-          evidenceNotes: qaReportDraft.evidenceNotes.trim(),
-          followUpTaskTitle: task && reviewed && qaReportDraft.result !== "pass" ? qaReportDraft.followUpTaskTitle.trim() : undefined,
-          createdByMemberId: signedInMember?.id ?? null,
-          mentorId: linkedQaRequest?.mentorId ?? null,
-          requestedById: linkedQaRequest?.requestedById ?? signedInMember?.id ?? null,
-          status: reviewed ? "reviewed" : "submitted",
-          reviewedById: null,
-          reviewedAt: null,
-        }),
-      });
-      if (authSessionVersionRef.current !== sessionVersion) return;
-      workspace.receiveQaReport(item, linkedQaRequest?.id);
-      closeQaReportEditor();
-    } catch (error) {
-      if (authSessionVersionRef.current !== sessionVersion) return;
-      if (classifyMobileAuthError(error, "authenticated") === "expired-session") {
-        endSessionForAuthFailure(getMobileAuthErrorMessage("expired-session")); return;
+  const qaEditor = useQaReportEditor({
+    tasks, qaRequests, projects, membersById, canSubmitQa, signedInMemberId: signedInMember?.id ?? null,
+    canReview: canMentorApprove && Boolean(signedInMember),
+    submit: async (payload, linkedRequestId, onAcknowledged) => {
+      const version = authSessionVersionRef.current;
+      try {
+        const { item } = await authenticatedRequestJson<{ item: QaReport }>("/api/qa-reports/submit", {
+          method: "POST", body: JSON.stringify(payload),
+        });
+        if (authSessionVersionRef.current !== version) return;
+        workspace.receiveQaReport(item, linkedRequestId);
+        onAcknowledged();
+      } catch (error) {
+        if (authSessionVersionRef.current !== version) return;
+        if (classifyMobileAuthError(error, "authenticated") === "expired-session") {
+          endSessionForAuthFailure(getMobileAuthErrorMessage("expired-session")); return;
+        }
+        throw error;
       }
-      setQaReportError(getClientErrorMessage(error));
-      return;
-    }
-    // The command is acknowledged: refresh errors must not invite a duplicate submission.
-    try {
-      await refreshWorkspaceFromServer(apiToken);
-    } catch (error) {
-      if (authSessionVersionRef.current === sessionVersion && !(error instanceof SupersededWorkspaceRefreshError)) setSyncError(getClientErrorMessage(error));
-    }
-  };
+      // A refresh failure cannot turn an acknowledged report into a retryable write.
+      try {
+        await refreshWorkspaceFromServer(apiToken);
+      } catch (error) {
+        if (authSessionVersionRef.current === version && !(error instanceof SupersededWorkspaceRefreshError)) setSyncError(getClientErrorMessage(error));
+      }
+    },
+  });
 
   const clearIdentityScopedState = () => {
     workspace.clear();
@@ -2269,7 +2175,7 @@ export default function App() {
     memberEditor.close();
     subsystemEditor.close();
     partDefinitionEditor.close();
-    closeQaReportEditor();
+    qaEditor.close();
     clearWorkLogTimer();
   };
   clearIdentityScopedStateRef.current = clearIdentityScopedState;
@@ -2363,7 +2269,7 @@ export default function App() {
     queue: taskQueue,
     canSubmitQa,
     qaRequests,
-    openCreateQaReportEditor,
+    openCreateQaReportEditor: qaEditor.open,
     activeResponsibleGroupId,
     events: scheduleEntries,
     isLandscapeTimelineLayout,
@@ -2467,7 +2373,7 @@ export default function App() {
     openCreateMemberEditor: memberEditor.open,
     openCreatePartDefinitionEditor: partDefinitionEditor.open,
     openCreatePurchaseEditor: () => purchaseEditor.open(),
-    openCreateQaReportEditor,
+    openCreateQaReportEditor: qaEditor.open,
     openCreateSubsystemEditor: () => subsystemEditor.open(),
     openCreateWorkLogEditor,
     openWorkLogFromTimer,
@@ -2626,18 +2532,10 @@ export default function App() {
         />
 
         <QaReportEditorModal
-          canMentorApprove={canMentorApprove && Boolean(signedInMember)}
+          editor={qaEditor}
           memberOptions={memberOptions}
           appResponsiveStyles={appResponsiveStyles}
-          onCancel={closeQaReportEditor}
-          onSave={saveQaReportDraft}
-          projectOptions={needsQaReportProject ? projectOptions : null}
-          qaReportDraft={qaReportDraft}
-          qaReportEditorMode={qaReportEditorMode}
-          qaReportError={qaReportError}
-          requestSubject={activeQaRequestId ? linkedQaRequest?.subject ?? "Selected QA request" : null}
-          setQaReportDraft={setQaReportDraft}
-          setQaReportError={setQaReportError}
+          projectOptions={projectOptions}
           taskOptions={taskOptions}
         />
 

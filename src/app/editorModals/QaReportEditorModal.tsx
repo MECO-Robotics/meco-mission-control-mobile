@@ -1,6 +1,6 @@
 import { Callout } from "../../ui/Callout";
 import { ParticipantField } from "../../ui/editorFieldWidgets";
-import type { Dispatch, SetStateAction } from "react";
+import type { useQaReportEditor } from "./useQaReportEditor";
 
 import { QA_RESULT_OPTIONS } from "../../ui/constants";
 import type { Option, QaReportDraft } from "../../ui/types";
@@ -9,46 +9,32 @@ import type { ResponsiveScreenStyles } from "../../screens/types";
 
 type QaReportEditorModalProps = {
   appResponsiveStyles: Pick<ResponsiveScreenStyles, "calloutBody" | "calloutBox" | "calloutTitle">;
-  canMentorApprove: boolean;
-  onCancel: () => void;
-  onSave: () => void;
-  qaReportDraft: QaReportDraft;
-  qaReportEditorMode: string | null;
-  qaReportError: string | null;
-  requestSubject: string | null;
-  setQaReportDraft: Dispatch<SetStateAction<QaReportDraft>>;
-  setQaReportError: (value: string | null) => void;
+  editor: ReturnType<typeof useQaReportEditor>;
   taskOptions: Option[];
   memberOptions: Option[];
-  projectOptions: Option[] | null;
+  projectOptions: Option[];
 };
 
 export function QaReportEditorModal({
   appResponsiveStyles,
-  canMentorApprove,
-  onCancel,
-  onSave,
-  qaReportDraft,
-  qaReportEditorMode,
-  qaReportError,
-  requestSubject,
-  setQaReportDraft,
-  setQaReportError,
+  editor,
   taskOptions,
   memberOptions,
   projectOptions,
 }: QaReportEditorModalProps) {
+  const { draft, error, requestSubject, updateDraft } = editor;
   return (
     <EditorModal
-      onCancel={onCancel}
-      onSave={onSave}
+      key={editor.draftKey}
+      onCancel={editor.close}
+      onSave={editor.save}
       saveLabel="Save QA report"
       title="QA report"
-      visible={Boolean(qaReportEditorMode)}
+      visible={editor.visible}
     >
-      {qaReportError ? (
+      {error ? (
         <Callout
-          body={qaReportError}
+          body={error}
           title="QA report could not be saved"
           responsiveStyles={appResponsiveStyles}
         />
@@ -56,78 +42,54 @@ export function QaReportEditorModal({
       {requestSubject ? <Callout title="QA request" body={requestSubject} responsiveStyles={appResponsiveStyles} /> : <DropdownField
         clearLabel="No task"
         label="Task"
-        onChange={(value) => {
-          setQaReportDraft((current) => ({ ...current, taskId: value }));
-          setQaReportError(null);
-        }}
+        onChange={(value) => updateDraft({ taskId: value })}
         options={taskOptions}
         placeholder="Select task"
-        value={qaReportDraft.taskId}
+        value={draft.taskId}
       />}
-      {projectOptions && <DropdownField
+      {editor.needsProject && <DropdownField
         label="Project"
-        onChange={(projectId) => {
-          setQaReportDraft((current) => ({ ...current, projectId }));
-          setQaReportError(null);
-        }}
+        onChange={(projectId) => updateDraft({ projectId })}
         options={projectOptions}
         placeholder="Select project"
-        value={qaReportDraft.projectId}
+        value={draft.projectId}
       />}
       <DropdownField
         label="Result"
-        onChange={(value) => {
-          setQaReportError(null);
-          setQaReportDraft((current) => ({ ...current, result: value as QaReportDraft["result"] }));
-        }}
+        onChange={(value) => updateDraft({ result: value as QaReportDraft["result"] })}
         options={QA_RESULT_OPTIONS}
-        value={qaReportDraft.result}
+        value={draft.result}
       />
       <ParticipantField
         options={memberOptions}
-        value={qaReportDraft.participantIdsText}
-        onChange={(value) => {
-          setQaReportDraft((current) => ({ ...current, participantIdsText: value }));
-          setQaReportError(null);
-        }}
+        value={draft.participantIdsText}
+        onChange={(value) => updateDraft({ participantIdsText: value })}
       />
       <ModalField
         label="Notes"
         multiline
-        onChangeText={(value) => {
-          setQaReportDraft((current) => ({ ...current, notes: value }));
-          setQaReportError(null);
-        }}
+        onChangeText={(value) => updateDraft({ notes: value })}
         placeholder="Inspection result, evidence, and follow-up"
-        value={qaReportDraft.notes}
+        value={draft.notes}
       />
       <ModalField
         label="Evidence / references"
         multiline
-        onChangeText={(value) => {
-          setQaReportDraft((current) => ({ ...current, evidenceNotes: value }));
-          setQaReportError(null);
-        }}
+        onChangeText={(value) => updateDraft({ evidenceNotes: value })}
         placeholder="Photo links, notebook page, test run ID, video, or file reference"
-        value={qaReportDraft.evidenceNotes}
+        value={draft.evidenceNotes}
       />
-      {canMentorApprove ? <>
+      {editor.canReview ? <>
         <ToggleField
           label="Mentor approved"
-          onToggle={(value) => {
-            setQaReportError(null);
-            setQaReportDraft((current) => ({ ...current, mentorApproved: value }));
-          }}
-          value={qaReportDraft.mentorApproved}
+          onToggle={(value) => updateDraft({ mentorApproved: value })}
+          value={draft.mentorApproved}
         />
-        {Boolean(qaReportDraft.taskId) && qaReportDraft.mentorApproved && qaReportDraft.result !== "pass" ? <ModalField
+        {Boolean(draft.taskId) && draft.mentorApproved && draft.result !== "pass" ? <ModalField
           label="Follow-up task title"
-          onChangeText={(value) => {
-            setQaReportError(null);
-            setQaReportDraft((current) => ({ ...current, followUpTaskTitle: value }));
-          }}
+          onChangeText={(value) => updateDraft({ followUpTaskTitle: value })}
           placeholder="Leave blank to create one automatically"
-          value={qaReportDraft.followUpTaskTitle}
+          value={draft.followUpTaskTitle}
         /> : null}
       </> : null}
     </EditorModal>
