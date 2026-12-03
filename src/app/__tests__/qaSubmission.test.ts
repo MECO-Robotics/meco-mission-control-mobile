@@ -701,6 +701,27 @@ test.each([false, true])("older bootstrap cannot overwrite a newer accepted muta
   expect(shell().syncError).toBeNull();
 });
 
+test("an acknowledged QA request from the signed-out session cannot enter the current workspace", async () => {
+  render(createElement(App));
+  await signIn();
+  let acknowledge!: (value: unknown) => void;
+  const originalRequest = request.getMockImplementation()!;
+  request.mockImplementation((base, path, ...rest) => path === "/api/qa-requests"
+    ? new Promise((resolve) => { acknowledge = resolve; })
+    : originalRequest(base, path, ...rest));
+  const input = { subject: "Review in previous session", mentorId: null, projectId: task.projectId, targetRefs: [] };
+  let saving!: Promise<boolean>;
+  act(() => { saving = screenProps().createQaRequest(input); });
+  await waitFor(() => expect(acknowledge).toBeDefined());
+  await act(async () => { await shell().onSignOut(); });
+  await signIn();
+  await act(async () => {
+    acknowledge({ item: { ...input, id: "previous-session-request", status: "requested" } });
+    expect(await saving).toBe(false);
+  });
+  expect(screenProps().qaRequests).toEqual([]);
+});
+
 test("a captured old-session mutation callback cannot issue a request after a new sign-in", async () => {
   render(createElement(App));
   await signIn();
