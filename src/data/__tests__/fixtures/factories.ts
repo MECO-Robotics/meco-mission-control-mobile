@@ -1,8 +1,4 @@
-import type { Member, Task } from "../../../types/domain";
-
-export function makeMember(overrides: Partial<Member> & Pick<Member, "id" | "name" | "role">): Member {
-  return { email: `${overrides.id}@example.org`, elevated: overrides.role === "mentor" || overrides.role === "admin" || overrides.role === "lead", seasonId: "season-2026", activeSeasonIds: ["season-2026"], ...overrides };
-}
+import type { Task } from "../../../types/domain";
 
 export function makeTask(overrides: Partial<Task> & Pick<Task, "id" | "title">): Task {
   return {
