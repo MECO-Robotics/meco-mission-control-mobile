@@ -109,7 +109,7 @@ bash scripts/check-skills-current.sh
 
 The check uses the configured `SKILLS_REPO` and `SKILLS_REF`, imports or compares the shared skills depending on the repo script, and exits nonzero when the import fails.
 
-CI runs the same credential-free import check on pull requests and pushes. Configure:
+CI runs the credential-free import check when the workflow or either shell script changes. Use manual dispatch to check a new upstream ref or repository variable. Configure:
 
 - `SKILLS_REPO` as an optional repository variable when the default public repo is not correct.
 - `SKILLS_REF` as a repository variable pinned to the approved release tag.
