@@ -1,3 +1,5 @@
+import type { MaterialCategory } from "../../contracts/platform/bootstrap/v1/materialCategories";
+
 export type MemberRole = "student" | "lead" | "mentor" | "admin" | "external" | "unknown";
 export type PlannedAttendanceDay =
   | "monday" | "tuesday" | "wednesday" | "thursday" | "friday" | "saturday" | "sunday";
@@ -112,7 +114,7 @@ export interface Requirement {
 export interface Material {
   id: string;
   name: string;
-  category: "metal" | "plastic" | "filament" | "electronics" | "hardware" | "consumable" | "tool" | "other";
+  category: MaterialCategory;
   unit: string;
   onHandQuantity: number | null;
   reorderPoint: number | null;

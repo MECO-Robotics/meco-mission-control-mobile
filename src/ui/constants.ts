@@ -1,3 +1,4 @@
+import { MATERIAL_CATEGORIES } from "../../contracts/platform/bootstrap/v1/materialCategories";
 import type { QaResult, TaskStatus } from "../types/domain";
 import { eventTypeColors } from "../theme";
 import type {
@@ -58,16 +59,10 @@ export const PURCHASE_APPROVAL_OPTIONS: Option[] = [
   { id: "rejected", name: "Rejected" },
 ];
 
-export const MATERIAL_CATEGORY_OPTIONS: Option[] = [
-  { id: "metal", name: "Metal" },
-  { id: "plastic", name: "Plastic" },
-  { id: "filament", name: "Filament" },
-  { id: "electronics", name: "Electronics" },
-  { id: "hardware", name: "Hardware" },
-  { id: "consumable", name: "Consumable" },
-  { id: "tool", name: "Tool" },
-  { id: "other", name: "Other" },
-];
+export const MATERIAL_CATEGORY_OPTIONS = MATERIAL_CATEGORIES.map((id) => ({
+  id,
+  name: id.charAt(0).toUpperCase() + id.slice(1),
+}));
 
 export const PART_SOURCE_OPTIONS: Option[] = [
   { id: "Onshape", name: "Onshape" },

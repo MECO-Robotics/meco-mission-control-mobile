@@ -105,32 +105,6 @@ export function timelineProgress(status: TaskStatus): number | null {
   return 0.18;
 }
 
-export function inferMaterialCategory(materialName: string): string {
-  const name = materialName.toLowerCase();
-
-  if (name.includes("poly") || name.includes("abs") || name.includes("pla")) {
-    return "plastic";
-  }
-
-  if (name.includes("onyx") || name.includes("filament")) {
-    return "filament";
-  }
-
-  if (name.includes("wire") || name.includes("sensor") || name.includes("pcb")) {
-    return "electronics";
-  }
-
-  if (name.includes("bolt") || name.includes("screw") || name.includes("nut")) {
-    return "hardware";
-  }
-
-  if (name.includes("alu") || name.includes("steel") || name.includes("metal")) {
-    return "metal";
-  }
-
-  return "other";
-}
-
 function parseDateOnly(value: string) {
   const [year, month, day] = value.slice(0, 10).split("-").map(Number);
 
