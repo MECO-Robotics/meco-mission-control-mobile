@@ -427,7 +427,22 @@ export interface QaReport extends ReportBase {
   followUpTaskId?: string | null;
   followUpRiskId?: string | null;
 }
-export interface TeamReport extends ReportBase { reportType: "practice" | "competition" | "review"; result: string | null }
+export interface TeamReport extends ReportBase {
+  reportType: "practice" | "competition" | "review";
+  result: string | null;
+  practiceComparison?: {
+    drill: string;
+    metric: string;
+    unit: string;
+    setupA: string;
+    setupB: string;
+    trials: Array<{ setup: "A" | "B" } & (
+      { status: "measured"; value: number } | { status: "excluded"; reason: string }
+    )>;
+    decision: "A" | "B" | "retest";
+    rationale: string;
+  };
+}
 export type Report = QaReport | TeamReport;
 
 export interface QaRequest {
