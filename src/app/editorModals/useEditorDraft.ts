@@ -22,7 +22,7 @@ export function useEditorDraft<Draft>(buildDraft: () => Draft) {
   const updateDraft = (patch: Partial<Draft>) => {
     setState((current) => ({ ...current, draft: { ...current.draft, ...patch }, error: null }));
   };
-  const setError = (error: string) => {
+  const setError = (error: string | null) => {
     setState((current) => ({ ...current, error }));
   };
   const complete = (ok: boolean, failureMessage: string) => {
