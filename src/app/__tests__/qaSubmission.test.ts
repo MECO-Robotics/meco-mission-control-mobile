@@ -709,7 +709,7 @@ test("an acknowledged QA request from the signed-out session cannot enter the cu
   request.mockImplementation((base, path, ...rest) => path === "/api/qa-requests"
     ? new Promise((resolve) => { acknowledge = resolve; })
     : originalRequest(base, path, ...rest));
-  const input = { subject: "Review in previous session", mentorId: null, projectId: null, targetRefs: [] };
+  const input = { subject: "Review in previous session", mentorId: null, projectId: task.projectId, targetRefs: [] };
   let saving!: Promise<boolean>;
   act(() => { saving = screenProps().createQaRequest(input); });
   await waitFor(() => expect(acknowledge).toBeDefined());
