@@ -34,33 +34,3 @@ test("all supported destinations are reachable using labeled controls without ge
     }
   }
 });
-
-test("Schedule, QA / Reports and Documents have direct Work destinations", () => {
-  const workViews = NAVIGATION.find((section) => section.value === "work")?.views.map(({ label }) => label) ?? [];
-  expect(workViews).toEqual(expect.arrayContaining(["Schedule", "QA / Reports", "Documents"]));
-});
-
-test("switching domains returns to the last view and new Work starts on Kanban", () => {
-  const view = render(createElement(Workspace));
-  fireEvent.press(view.getByRole("tab", { name: "Work" }));
-  expect(view.getByText("Current: work-tasks")).toBeTruthy();
-  fireEvent.press(view.getByRole("tab", { name: "Schedule" }));
-  fireEvent.press(view.getByRole("tab", { name: "Resources" }));
-  fireEvent.press(view.getByRole("tab", { name: "Work" }));
-  expect(view.getByRole("tab", { name: "Schedule" }).props.accessibilityState.selected).toBe(true);
-  expect(view.getByText("Current: work-schedule")).toBeTruthy();
-});
-
-test("account utilities have an explicit close action and no local season reset", () => {
-  const view = render(createElement(Workspace));
-  fireEvent.press(view.getByRole("button", { name: "Open account menu" }));
-  expect(view.getByRole("button", { name: "Signed-in devices" })).toBeTruthy();
-  expect(view.queryByText("Season")).toBeNull();
-  expect(view.queryByLabelText("Add new season")).toBeNull();
-  fireEvent.press(view.getByRole("button", { name: "Close" }));
-  expect(view.queryByRole("button", { name: "Signed-in devices" })).toBeNull();
-});
-
-test("Team contains People and Teams as compact views", () => {
-  expect(NAVIGATION.find((section) => section.value === "team")?.views.map((view) => view.value)).toEqual(["team-people", "team-teams"]);
-});

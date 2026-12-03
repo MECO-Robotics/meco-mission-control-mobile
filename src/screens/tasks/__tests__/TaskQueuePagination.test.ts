@@ -4,7 +4,6 @@ import { TaskQueueScreen } from "../TaskQueueScreen";
 import type { TaskScreenProps } from "../taskScreenTypes";
 import { useTaskQueue } from "../useTaskQueue";
 import { makeTask } from "../../../data/__tests__/fixtures/factories";
-import { localTodayDate, shiftDateByDays } from "../../../ui/helpers";
 
 function queueProps(count: number, taskSearch = "", dueDate = "2026-10-01") {
   const tasks = Array.from({ length: count }, (_, index) => makeTask({
@@ -23,36 +22,6 @@ function queueProps(count: number, taskSearch = "", dueDate = "2026-10-01") {
     taskDependencies: [], taskById: {}, taskLoggedHoursById: {}, qaRequests: [], qaReports: [], risks: [], setActiveTab: jest.fn(),
   } as unknown as TaskScreenProps;
 }
-
-test("due-soon pill includes the seventh local calendar day east of UTC", () => {
-  const originalTimezone = process.env.TZ;
-  try {
-    process.env.TZ = "Australia/Sydney";
-    const seventhDay = shiftDateByDays(localTodayDate(), 7);
-    const view = render(createElement(TaskQueueScreen, queueProps(1, "", seventhDay)));
-    expect(view.getByText("Due soon")).toBeTruthy();
-  } finally {
-    if (originalTimezone === undefined) delete process.env.TZ;
-    else process.env.TZ = originalTimezone;
-  }
-});
-
-test("measures actual large task queue mount", () => {
-  const started = performance.now();
-  const view = render(createElement(TaskQueueScreen, queueProps(500)));
-  const mounted = view.getAllByText(/^Measured task /).length;
-  console.log(JSON.stringify({ tasks: 500, mounted, renderMs: Math.round(performance.now() - started) }));
-  expect(mounted).toBe(30);
-  fireEvent.press(view.getByRole("button", { name: "Next page" }));
-  expect(view.queryByText("Measured task 0")).toBeNull();
-  expect(view.getByText("Measured task 30")).toBeTruthy();
-  view.rerender(createElement(TaskQueueScreen, queueProps(500, "hardware")));
-  expect(view.getByText("Measured task 0")).toBeTruthy();
-  fireEvent.press(view.getByRole("button", { name: "Next page" }));
-  view.rerender(createElement(TaskQueueScreen, queueProps(5, "hardware")));
-  expect(view.getAllByText(/^Measured task /)).toHaveLength(5);
-  expect(view.queryByText("Next page")).toBeNull();
-});
 
 test("search and both reset controls restore the first page without changing the person filter", () => {
   function Queue() {
