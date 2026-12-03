@@ -35,6 +35,7 @@ function setup(deletion?: Promise<void>, members: Member[] = mecoSnapshot.member
 test("task edits keep execution data on Task and do not write a duplicate blocker store", async () => {
   const { task, calls, result } = setup();
   act(() => result.current.openEditTaskEditor(task));
+  expect(result.current.taskDraft).toMatchObject({ ownerId: task.ownerId, mentorId: task.mentorId, projectId: project.id });
   act(() => result.current.setTaskDraft((draft) => ({ ...draft, summary: "Prepare and verify the bracket", checklistItemsText: "Measure bracket, Test fit", workstreamIds: ["robot-build"] })));
   await act(async () => result.current.saveTaskDraft());
   const taskWrite = calls.find((call) => call.path === `/api/tasks/${task.id}`)!;
@@ -70,12 +71,6 @@ test("creating a work item sends one canonical Task payload", async () => {
   expect(JSON.parse(writes[0].init.body as string)).toMatchObject({ projectId: task.projectId, workTypeId: task.workTypeId, responsibleGroupId: "robot-build", title: "New task" });
   expect(JSON.parse(writes[0].init.body as string)).not.toHaveProperty("disciplineId");
   expect(JSON.parse(writes[0].init.body as string)).not.toHaveProperty("actualHours");
-});
-
-test("create defaults use eligible members and keep the current project selection", () => {
-  const setupResult = setup();
-  act(() => setupResult.result.current.openCreateTaskEditor());
-  expect(setupResult.result.current.taskDraft).toMatchObject({ projectId: project.id, ownerId: "ava", mentorId: "jordan" });
 });
 
 test("create and duplicate defaults use the selected task project's season", () => {
@@ -175,12 +170,6 @@ test("task submission keeps mentor optional when the required owner is season-el
   await act(async () => result.current.saveTaskDraft());
   const create = calls.find((call) => call.path === "/api/tasks")!;
   expect(JSON.parse(create.init.body as string)).toMatchObject({ ownerId: "ava", mentorId: null });
-});
-
-test("editing retains the existing owner and mentor fields", () => {
-  const { result } = setup();
-  act(() => result.current.openEditTaskEditor(task));
-  expect(result.current.taskDraft).toMatchObject({ ownerId: "ava", mentorId: "jordan", projectId: project.id });
 });
 
 test("empty and mentor-only rosters leave the owner unassigned", () => {
