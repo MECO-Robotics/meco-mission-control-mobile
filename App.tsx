@@ -91,7 +91,6 @@ import {
   AUTH_REQUEST_TIMEOUT_MS,
   RISK_PRIORITY_RANK,
   backendReachabilityAfterError,
-  buildSubsystemOptions,
   buildTaskById,
   buildScheduleEntries,
   getClientErrorMessage,
@@ -1016,7 +1015,6 @@ export default function App() {
       subsystems.map((subsystem) => [subsystem.id, subsystem]),
     ) as Record<string, (typeof subsystems)[number]>;
   }, [subsystems]);
-  const taskSubsystemOptions = useMemo(() => buildSubsystemOptions(subsystems), [subsystems]);
 
   const workTypesById = useMemo(() => Object.fromEntries(workTypes.map((workType) => [workType.id, workType])) as Record<string, WorkType>, [workTypes]);
   const workstreamsById = useMemo(() => Object.fromEntries(workstreams.map((workstream) => [workstream.id, workstream])) as Record<string, Workstream>, [workstreams]);
@@ -1054,7 +1052,7 @@ export default function App() {
     return buildTaskById(tasks);
   }, [tasks]);
   const taskEditor = useTaskEditor({ mechanisms, partInstances, projects, tasks, taskById, taskDependencies, members, membersById, workTypes,
-    subsystemsById, taskSubsystemOptions, activeResponsibleGroupId, setActiveResponsibleGroupId,
+    subsystemsById, responsibleGroups, activeResponsibleGroupId, setActiveResponsibleGroupId,
     request: authenticatedRequestJson, refresh: () => refreshWorkspaceFromServer(apiToken),
   });
   const { openCreateTaskEditor, openEditTaskEditor, closeTaskEditor } = taskEditor;
@@ -2380,17 +2378,14 @@ export default function App() {
   const renderEditorModals = () => {
     const taskOptions = tasks.map((task) => ({ id: task.id, name: task.title }));
     const memberOptions = members.map((member) => ({ id: member.id, name: member.name }));
-    const projectsById = Object.fromEntries(projects.map((project) => [project.id, project]));
-    const selectedProjectSeasonId = projectsById[taskEditor.taskDraft.projectId]?.seasonId;
-    const taskOwnerOptions = eligibleTaskOwners(members, selectedProjectSeasonId).map((member) => ({ id: member.id, name: member.name }));
-    const taskMentorOptions = eligibleTaskMentors(members, selectedProjectSeasonId).map((member) => ({ id: member.id, name: member.name }));
-    const selectedProjectType = projects.find((project) => project.id === taskEditor.taskDraft.projectId)?.projectType;
-    const workTypeOptions = workTypes.filter((workType) => workType.projectType === selectedProjectType).map((workType) => ({
+    const selectedProject = projects.find((project) => project.id === taskEditor.taskDraft.projectId);
+    const taskOwnerOptions = eligibleTaskOwners(members, selectedProject?.seasonId).map((member) => ({ id: member.id, name: member.name }));
+    const taskMentorOptions = eligibleTaskMentors(members, selectedProject?.seasonId).map((member) => ({ id: member.id, name: member.name }));
+    const workTypeOptions = workTypes.filter((workType) => workType.isActive && workType.projectType === selectedProject?.projectType).map((workType) => ({
       id: workType.id,
       name: workType.name,
     }));
     const projectOptions = projects.map((project) => ({ id: project.id, name: project.name }));
-    const responsibleGroupOptions = responsibleGroups.filter((group) => !group.projectIds.length || group.projectIds.includes(taskEditor.taskDraft.projectId)).map((group) => ({ id: group.id, name: group.name }));
     const workstreamOptions = workstreams.filter((workstream) => workstream.projectId === taskEditor.taskDraft.projectId && !workstream.isArchived).map((workstream) => ({ id: workstream.id, name: workstream.name }));
     const scheduleOptions = scheduleEntries.map((entry) => ({ id: `${entry.recordType}:${entry.id}`, name: `${entry.title} (${formatDateTime(entry.startDateTime)})` }));
     const scheduleNamesByRef = Object.fromEntries(scheduleEntries.map((entry) => [`${entry.recordType}:${entry.id}`, entry.title]));
@@ -2401,10 +2396,8 @@ export default function App() {
           editor={taskEditor}
           appResponsiveStyles={appResponsiveStyles}
           projectOptions={projectOptions}
-          projectsById={projectsById}
           workTypeOptions={workTypeOptions}
           workTypesById={workTypesById}
-          responsibleGroupOptions={responsibleGroupOptions}
           workstreamOptions={workstreamOptions}
           scheduleOptions={scheduleOptions}
           scheduleNamesByRef={scheduleNamesByRef}
@@ -2419,7 +2412,6 @@ export default function App() {
           partInstancesById={partInstancesById}
           partDefinitionsById={partDefinitionsById}
           subsystemsById={subsystemsById}
-          taskSubsystemOptions={taskSubsystemOptions}
           themeColors={themeColors}
         />
 

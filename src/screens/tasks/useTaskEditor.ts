@@ -1,6 +1,6 @@
 import { useMemo, useRef, useState } from "react";
-import type { Mechanism, PartInstance, Task, TaskDependency, Member, WorkType, Project } from "../../types/domain";
-import type { EditorMode, Option } from "../../ui/types";
+import type { Mechanism, PartInstance, Task, TaskDependency, Member, WorkType, Project, ResponsibleGroup } from "../../types/domain";
+import type { EditorMode } from "../../ui/types";
 import { STATUS_LABELS } from "../../ui/constants";
 import { compareNullableDateStrings, localTodayDate } from "../../ui/helpers";
 import { taskDependsOnTarget } from "../../data/taskReadiness";
@@ -21,7 +21,7 @@ type Inputs = {
   members: Member[];
   membersById: Record<string, Member>;
   subsystemsById: Record<string, import("../../types/domain").Subsystem>;
-  taskSubsystemOptions: Option[];
+  responsibleGroups: ResponsibleGroup[];
   activeResponsibleGroupId: string;
   setActiveResponsibleGroupId: (groupId: string) => void;
   request: <T>(path: string, init: RequestInit) => Promise<T>;
@@ -29,7 +29,7 @@ type Inputs = {
 };
 
 export function useTaskEditor({ mechanisms, partInstances, projects, workTypes, tasks, taskById, taskDependencies, members, membersById,
-  subsystemsById, taskSubsystemOptions, activeResponsibleGroupId, setActiveResponsibleGroupId, request, refresh }: Inputs) {
+  subsystemsById, responsibleGroups, activeResponsibleGroupId, setActiveResponsibleGroupId, request, refresh }: Inputs) {
   const editorVersion = useRef(0);
   const saving = useRef(false);
   const opening = useRef<{ task: Task; draft: TaskDraft } | null>(null);
@@ -60,16 +60,35 @@ export function useTaskEditor({ mechanisms, partInstances, projects, workTypes, 
       .sort((a, b) => compareNullableDateStrings(a.dueDate, b.dueDate) || a.title.localeCompare(b.title)).slice(0, search ? 20 : 10);
   }, [activeTaskId, membersById, selectedTaskDependencyIds, subsystemsById, taskDependencySearch, tasks, taskDependencies]);
 
+  const subsystemsFor = (projectId: string) => Object.values(subsystemsById).filter((item) => item.projectId === projectId);
+  const groupsFor = (project?: Project) => responsibleGroups.filter((group) =>
+    project && !group.isArchived && group.seasonId === project.seasonId &&
+    (!group.projectIds.length || group.projectIds.includes(project.id)));
+  const selectedProject = projects.find((item) => item.id === taskDraft.projectId);
+  const selectProject = (projectId: string) => setTaskDraft((draft) => {
+    if (draft.projectId === projectId) return draft;
+    const project = projects.find((item) => item.id === projectId);
+    const workType = workTypes.find((item) => item.id === draft.workTypeId && item.isActive && item.projectType === project?.projectType);
+    return {
+      ...draft, projectId, workTypeId: workType?.id ?? "",
+      manufacturingDetails: workType?.code === "manufacturing" ? draft.manufacturingDetails : null,
+      responsibleGroupId: groupsFor(project).find((group) => group.id === draft.responsibleGroupId)?.id ?? "",
+      workstreamIds: [], subsystemIds: [], mechanismIds: [], partInstanceIds: [],
+    };
+  });
+
   const openCreateTaskEditor = () => {
     editorVersion.current += 1;
     opening.current = null;
     const today = localTodayDate();
     const project = projects.find((item) => item.projectType === "robot") ?? projects[0];
-    const workType = workTypes.find((item) => item.projectType === project?.projectType && item.code === "planning") ?? workTypes.find((item) => item.projectType === project?.projectType);
+    const subsystem = project && subsystemsFor(project.id)[0];
+    const availableWorkTypes = workTypes.filter((item) => item.isActive && item.projectType === project?.projectType);
+    const workType = availableWorkTypes.find((item) => item.code === "planning") ?? availableWorkTypes[0];
     const defaults = getDefaultTaskPeople(members, project?.seasonId);
     setActiveTaskId(null);
-    setTaskDraft(buildTaskDraft({ projectId: project?.id ?? "", workTypeId: workType?.id ?? "", responsibleGroupId: activeResponsibleGroupId === "all" ? "" : activeResponsibleGroupId,
-      subsystemIds: taskSubsystemOptions[0] ? [taskSubsystemOptions[0].id] : [], ...defaults, startDate: today, dueDate: today }));
+    setTaskDraft(buildTaskDraft({ projectId: project?.id ?? "", workTypeId: workType?.id ?? "", responsibleGroupId: groupsFor(project).find((group) => group.id === activeResponsibleGroupId)?.id ?? "",
+      subsystemIds: subsystem ? [subsystem.id] : [], ...defaults, startDate: today, dueDate: today }));
     setTaskEditorError(null); setTaskDependencySearch(""); setTaskEditorMode("create");
   };
   const openEditTaskEditor = (task: Task) => {
@@ -91,7 +110,7 @@ export function useTaskEditor({ mechanisms, partInstances, projects, workTypes, 
   const removeTaskDependency = (id: string) => setTaskDraft((current) => ({ ...current, dependencies: current.dependencies.filter((edge) => edge.kind !== "task" || edge.refId !== id) }));
   const selectSubsystem = (id: string) => setTaskDraft((draft) => selectTaskSubsystem(draft, id, mechanisms, partInstances));
   const selectMechanism = (id: string) => setTaskDraft((draft) => selectTaskMechanism(draft, id, partInstances));
-  const selectPart = (id: string) => setTaskDraft((draft) => selectTaskPart(draft, id, partInstances));
+  const selectPart = (id: string) => setTaskDraft((draft) => selectTaskPart(draft, id));
 
   const saveTaskDraft = async () => {
     if (saving.current) return;
@@ -167,7 +186,8 @@ export function useTaskEditor({ mechanisms, partInstances, projects, workTypes, 
     catch (error) { if (editorVersion.current === version) setTaskEditorError(getClientErrorMessage(error)); }
   };
 
-  return { selectSubsystem, selectMechanism, selectPart, taskDraft, taskEditorError, taskEditorMode, taskDependencySearch, setTaskDependencySearch, setTaskDraft,
+  return { selectProject, subsystemOptions: subsystemsFor(taskDraft.projectId), responsibleGroupOptions: groupsFor(selectedProject),
+    selectSubsystem, selectMechanism, selectPart, taskDraft, taskEditorError, taskEditorMode, taskDependencySearch, setTaskDependencySearch, setTaskDraft,
     availableTaskDependencyOptions, downstreamTaskDependencies, selectedTaskDependencies, missingTaskDependencyIds, taskDependencyReadinessMessage, openCreateTaskEditor, openEditTaskEditor,
     closeTaskEditor, addTaskDependency, removeTaskDependency, saveTaskDraft, deleteTaskDraft };
 }

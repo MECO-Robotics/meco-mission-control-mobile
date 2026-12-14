@@ -16,7 +16,6 @@ import type {
   Mechanism,
   PartInstance,
   PartDefinition,
-  Project,
   ManufacturingProcess,
   Material,
   Subsystem,
@@ -24,16 +23,14 @@ import type {
   TaskStatus,
 } from "../../types/domain";
 import { TaskDependenciesField } from "./TaskDependenciesField";
-import type { TaskDependencyDraft } from "./taskDraft";
+import { partMechanismId, type TaskDependencyDraft } from "./taskDraft";
 
 type TaskEditorModalProps = {
   editor: ReturnType<typeof useTaskEditor>;
   appResponsiveStyles: { calloutBody: StyleProp<TextStyle>; calloutBox: StyleProp<ViewStyle>; calloutTitle: StyleProp<TextStyle> };
   projectOptions: Option[];
-  projectsById: Record<string, Project | undefined>;
   workTypeOptions: Option[];
   workTypesById: Record<string, import("../../types/domain").WorkType | undefined>;
-  responsibleGroupOptions: Option[];
   workstreamOptions: Option[];
   scheduleOptions: Option[];
   scheduleNamesByRef: Record<string, string | undefined>;
@@ -48,7 +45,6 @@ type TaskEditorModalProps = {
   partDefinitionsById: Record<string, PartDefinition | undefined>;
   partInstancesById: Record<string, PartInstance | undefined>;
   subsystemsById: Record<string, Subsystem | undefined>;
-  taskSubsystemOptions: Option[];
   themeColors: AppThemeColors;
 };
 
@@ -56,10 +52,8 @@ export function TaskEditorModal({
   editor,
   appResponsiveStyles,
   projectOptions,
-  projectsById,
   workTypeOptions,
   workTypesById,
-  responsibleGroupOptions,
   workstreamOptions,
   scheduleOptions,
   scheduleNamesByRef,
@@ -74,7 +68,6 @@ export function TaskEditorModal({
   partInstancesById,
   partDefinitionsById,
   subsystemsById,
-  taskSubsystemOptions,
   themeColors,
 }: TaskEditorModalProps) {
   const [partDependencyId, setPartDependencyId] = useState("");
@@ -85,7 +78,7 @@ export function TaskEditorModal({
     .map(({ id, name }) => ({ id, name }));
   const mechanismAndTaskPartOptions = taskDraft.mechanismIds[0]
     ? partInstances
-        .filter((part) => part.intendedMechanismId === taskDraft.mechanismIds[0] || (part.location.kind === "installed" && part.location.mechanismId === taskDraft.mechanismIds[0]))
+        .filter((part) => partMechanismId(part) === taskDraft.mechanismIds[0])
         .map((part) => ({
           id: part.id,
           name: `${partDefinitionsById[part.partDefinitionId]?.name ?? "Part"} ${partDefinitionsById[part.partDefinitionId]?.revision ?? ""}`,
@@ -146,15 +139,11 @@ export function TaskEditorModal({
             clearLabel="No subsystem"
             label="Subsystem"
             onChange={selectSubsystem}
-            options={taskSubsystemOptions}
+            options={editor.subsystemOptions}
             placeholder="Select subsystem"
             value={taskDraft.subsystemIds[0] ?? ""}
           />
-          <DropdownField label="Project" onChange={(projectId) => {
-            const project = projectsById[projectId];
-            const workTypeId = workTypesById[taskDraft.workTypeId]?.projectType === project?.projectType ? taskDraft.workTypeId : "";
-            setTaskDraft((current) => ({ ...current, projectId, workTypeId, workstreamIds: current.projectId === projectId ? current.workstreamIds : [] }));
-          }} options={projectOptions} value={taskDraft.projectId} />
+          <DropdownField label="Project" onChange={editor.selectProject} options={projectOptions} value={taskDraft.projectId} />
           <DropdownField
             label="Work type"
             onChange={(value) =>
@@ -168,7 +157,7 @@ export function TaskEditorModal({
             clearLabel="Unassigned group"
             label="Responsible group"
             onChange={(value) => setTaskDraft((current) => ({ ...current, responsibleGroupId: value }))}
-            options={responsibleGroupOptions}
+            options={editor.responsibleGroupOptions}
             value={taskDraft.responsibleGroupId}
           />
           <ParticipantField

@@ -13,7 +13,6 @@ import type {
   QaReport,
   RiskSeverity,
   SessionUser,
-  Subsystem,
   Task,
   WorkLog,
 } from "../types/domain";
@@ -63,13 +62,6 @@ export function mapPendingWorkLogDraftToWorkLog(
     syncStatus: draft.status,
     ...draft.payload,
   };
-}
-
-export function buildSubsystemOptions(subsystems: Subsystem[]) {
-  return subsystems.map((subsystem) => ({
-    id: subsystem.id,
-    name: subsystem.name,
-  }));
 }
 
 export function parseClientError(error: unknown) {

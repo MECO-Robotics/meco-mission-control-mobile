@@ -25,7 +25,7 @@ function setup(members: Member[] = mecoSnapshot.members, projects: Project[] = [
     mechanisms: mecoSnapshot.mechanisms, partInstances: mecoSnapshot.partInstances,
     tasks: [task], taskById: { [task.id]: task }, taskDependencies: [relation],
     members, membersById: Object.fromEntries(members.map((row) => [row.id, row])),
-    subsystemsById: Object.fromEntries(mecoSnapshot.subsystems.map((row) => [row.id, row])), taskSubsystemOptions: mecoSnapshot.subsystems.map((row) => ({ id: row.id, name: row.name })),
+    subsystemsById: Object.fromEntries(mecoSnapshot.subsystems.map((row) => [row.id, row])), responsibleGroups: mecoSnapshot.responsibleGroups,
     activeResponsibleGroupId: "robot-build", setActiveResponsibleGroupId: jest.fn(), request, refresh: jest.fn(async () => undefined),
   };
   return { calls, inputs, ...renderHook(() => useTaskEditor(inputs)) };
@@ -41,10 +41,28 @@ test("saving after a project change rejects stale people until eligible current-
     { ...jordan, id: "past-mentor", seasonId: "past-season", activeSeasonIds: ["past-season"] },
     { ...jordan, id: "current-mentor", seasonId: project.seasonId, activeSeasonIds: [project.seasonId] },
   ];
-  const { calls, result } = setup(members, [project, otherSeasonProject]);
-  act(() => result.current.openEditTaskEditor(task));
+  const { calls, result, inputs, rerender } = setup(members, [project, otherSeasonProject]);
+  const subsystem = mecoSnapshot.subsystems[0];
+  inputs.subsystemsById = {
+    past: { ...subsystem, id: "past", projectId: otherSeasonProject.id },
+    current: { ...subsystem, id: "current", projectId: project.id },
+  };
+  rerender(undefined);
+  act(() => result.current.openCreateTaskEditor());
+  expect(result.current.taskDraft.subsystemIds).toEqual(["current"]);
+  act(() => result.current.openEditTaskEditor({
+    ...task, subsystemIds: ["current"], mechanismIds: ["arm"], partInstanceIds: ["p1", "p2"], workstreamIds: ["current-stream"],
+  }));
+  act(() => result.current.selectProject(project.id));
+  expect(result.current.taskDraft.partInstanceIds).toEqual(["p1", "p2"]);
+  act(() => result.current.selectProject(otherSeasonProject.id));
+  expect(result.current.taskDraft).toMatchObject({
+    subsystemIds: [], mechanismIds: [], partInstanceIds: [], workstreamIds: [], responsibleGroupId: "",
+  });
+  expect(result.current.subsystemOptions.map((item) => item.id)).toEqual(["past"]);
+  act(() => result.current.selectSubsystem("past"));
   act(() => result.current.setTaskDraft((draft) => ({
-    ...draft, projectId: otherSeasonProject.id, title: "Robot work", summary: "Existing summary",
+    ...draft, title: "Robot work", summary: "Existing summary",
     ownerId: "current-owner", mentorId: "current-mentor",
   })));
 
@@ -57,12 +75,20 @@ test("saving after a project change rejects stale people until eligible current-
   expect(result.current.taskEditorError).toBeNull();
   const update = calls.find((call) => call.path === `/api/tasks/${task.id}`)!;
   expect(update).toBeTruthy();
-  expect(JSON.parse(update.init.body as string)).toMatchObject({ ownerId: "past-owner", mentorId: "past-mentor" });
+  expect(JSON.parse(update.init.body as string)).toMatchObject({
+    ownerId: "past-owner", mentorId: "past-mentor", projectId: otherSeasonProject.id,
+    subsystemIds: ["past"], mechanismIds: [], partInstanceIds: [], workstreamIds: [],
+  });
 });
 
 test("a refreshed task cannot replace the editor's opening baseline after a lost PATCH reply", async () => {
   const { result, inputs, rerender } = setup();
-  act(() => result.current.openEditTaskEditor(task));
+  const partInstanceIds = inputs.partInstances.filter((part) =>
+    part.location.kind === "installed" && part.location.mechanismId === "swerve-module"
+  ).map((part) => part.id);
+  expect(partInstanceIds).toHaveLength(2);
+  act(() => result.current.openEditTaskEditor({ ...task, subsystemIds: ["drive"], mechanismIds: ["swerve-module"], partInstanceIds }));
+  act(() => result.current.selectPart(partInstanceIds[0]));
   act(() => result.current.setTaskDraft(current => ({ ...current, summary: "Save from mobile" })));
   const write = jest.fn(async () => { throw new Error("Lost response"); });
   inputs.request = write;

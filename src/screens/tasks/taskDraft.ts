@@ -48,7 +48,7 @@ export function buildTaskDraft(seed?: Partial<Task>): TaskDraft {
 function partSubsystemId(part: PartInstance | undefined) {
   return part?.location.kind === "installed" ? part.location.subsystemId : part?.intendedSubsystemId;
 }
-function partMechanismId(part: PartInstance | undefined) {
+export function partMechanismId(part: PartInstance | undefined) {
   return part?.location.kind === "installed" ? part.location.mechanismId : part?.intendedMechanismId;
 }
 function replacePrimary(ids: string[], id: string | null) {
@@ -84,12 +84,9 @@ export function selectTaskMechanism(draft: TaskDraft, id: string, parts: PartIns
   };
 }
 
-export function selectTaskPart(draft: TaskDraft, id: string, parts: PartInstance[]): TaskDraft {
-  const primaryMechanismId = draft.mechanismIds[0];
-  const partInstanceIds = [...(id ? [id] : []), ...draft.partInstanceIds.filter((candidate) => candidate !== id && (!primaryMechanismId || partMechanismId(parts.find((item) => item.id === candidate)) !== primaryMechanismId))];
-  return partInstanceIds.every((candidate, index) => candidate === draft.partInstanceIds[index]) && partInstanceIds.length === draft.partInstanceIds.length
-    ? draft
-    : { ...draft, partInstanceIds };
+export function selectTaskPart(draft: TaskDraft, id: string): TaskDraft {
+  if (id === (draft.partInstanceIds[0] ?? "")) return draft;
+  return { ...draft, partInstanceIds: replacePrimary(draft.partInstanceIds, id) };
 }
 
 export function taskWriteFields(draft: TaskDraft, existing: Task | null | undefined) {
