@@ -87,6 +87,8 @@ refresh `/api/bootstrap`, and update sync status. Task editor commands save the 
 
 `src/services/workLogTimerNotifications.ts` persists active timer state to AsyncStorage and schedules local reminders through `expo-notifications`.
 
+The root mounts `useWorkLogBrowse` so filters survive navigation. It reconciles the active account’s local drafts with server entries before calculating task hours. Search and filters affect displayed rows and their summary, while task hours and queue counts remain independent of those filters. Reconstructed entries do not contribute tracked hours.
+
 Timer elapsed-time formatting and display ticking belong to `src/screens/worklogs/`. Native live activities are unimplemented; notification reminders are handled by `src/services/workLogTimerNotifications.ts`.
 
 ## Styling

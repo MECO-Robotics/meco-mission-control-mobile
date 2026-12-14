@@ -1,3 +1,4 @@
+import { useWorkLogBrowse } from "./src/screens/worklogs/useWorkLogBrowse";
 import { useSubsystemBrowse } from "./src/screens/robot/useSubsystemBrowse";
 import { useMaterialsBrowse } from "./src/screens/inventory/useMaterialsBrowse";
 import { usePartsBrowse } from "./src/screens/inventory/usePartsBrowse";
@@ -40,7 +41,6 @@ import type {
   SchedulePresentation,
   ViewTab,
   WorkLogDraft,
-  WorkLogSortMode,
 } from "./src/ui/types";
 import { AppThemeProvider } from "./src/ui/themeContext";
 import { LocalizationProvider, type LanguageCode } from "./src/i18n";
@@ -97,8 +97,6 @@ import {
   getEmailCodeVerificationErrorMessage,
   getWorkLogDraftOwnerKey,
   hasRequiredEmailDomain,
-  isWorkLogDraftOwnedBy,
-  mapPendingWorkLogDraftToWorkLog,
   normalizeRequiredEmailDomain,
   parseClientError,
   type BackendReachability,
@@ -134,7 +132,7 @@ import { TaskEditorModal } from "./src/screens/tasks/TaskEditorModal";
 import { WorkLogEditorModal } from "./src/app/editorModals/WorkLogEditorModal";
 
 import { appThemes, type AppThemeName } from "./src/theme";
-import type { AppScreenProps, AttendanceStatus, WorkLogListItem } from "./src/screens/types";
+import type { AppScreenProps, AttendanceStatus } from "./src/screens/types";
 import {
   enqueuePendingWorkLogDraft,
   isRecordedWorkLog,
@@ -398,11 +396,6 @@ export default function App() {
   const [milestoneSortField, setMilestoneSortField] =
     useState<MilestoneSortField>("startDateTime");
   const [milestoneSortOrder, setMilestoneSortOrder] = useState<"asc" | "desc">("asc");
-
-  const [workLogSearch, setWorkLogSearch] = useState("");
-  const [workLogSubsystemFilter, setWorkLogSubsystemFilter] = useState("all");
-  const [workLogSortMode, setWorkLogSortMode] =
-    useState<WorkLogSortMode>("recent");
 
   const [selectedMemberId, setSelectedMemberId] = useState<string | null>(null);
 
@@ -1002,14 +995,6 @@ export default function App() {
   );
   const signedInEmailInitial =
     sessionUser?.email.trim().charAt(0).toUpperCase() || "M";
-  const visiblePendingWorkLogDrafts = useMemo(
-    () =>
-      pendingWorkLogDrafts.filter((draft) =>
-        isWorkLogDraftOwnedBy(draft, activeWorkLogDraftOwnerKey),
-      ),
-    [activeWorkLogDraftOwnerKey, pendingWorkLogDrafts],
-  );
-
   const subsystemsById = useMemo(() => {
     return Object.fromEntries(
       subsystems.map((subsystem) => [subsystem.id, subsystem]),
@@ -1056,28 +1041,14 @@ export default function App() {
     request: authenticatedRequestJson, refresh: () => refreshWorkspaceFromServer(apiToken),
   });
   const { openCreateTaskEditor, openEditTaskEditor, closeTaskEditor } = taskEditor;
-  const workLogsForDisplay = useMemo<WorkLogListItem[]>(() => {
-    const localDraftRows = reconcilePendingWorkLogDrafts(visiblePendingWorkLogDrafts, submittedByMember(workLogs, submissionActor), activeWorkLogDraftOwnerKey)
-      .map(mapPendingWorkLogDraftToWorkLog);
-
-    return [...localDraftRows, ...workLogs];
-  }, [visiblePendingWorkLogDrafts, workLogs, activeWorkLogDraftOwnerKey, submissionActor]);
-  const failedWorkLogDraftCount = useMemo(
-    () => visiblePendingWorkLogDrafts.filter((draft) => draft.status === "failed").length,
-    [visiblePendingWorkLogDrafts],
-  );
   const activeResponsibleGroupIdTasks = useMemo(() => activeResponsibleGroupId === "all"
     ? tasks : tasks.filter((task) => task.responsibleGroupId === activeResponsibleGroupId), [activeResponsibleGroupId, tasks]);
   const activeResponsibleGroupLabel =
     responsibleGroups.find((group) => group.id === activeResponsibleGroupId)?.name ?? "All groups";
-  const taskLoggedHoursById = useMemo(() => {
-    return workLogsForDisplay.reduce<Record<string, number>>((hoursByTaskId, workLog) => {
-      if (workLog.recordType !== "reconstructed" && workLog.hours !== null) {
-        hoursByTaskId[workLog.taskId] = (hoursByTaskId[workLog.taskId] ?? 0) + workLog.hours;
-      }
-      return hoursByTaskId;
-    }, {});
-  }, [workLogsForDisplay]);
+  const { browse: workLogBrowse, taskLoggedHoursById } = useWorkLogBrowse({
+    workLogs, drafts: pendingWorkLogDrafts, ownerKey: activeWorkLogDraftOwnerKey, submissionActor,
+    activePersonFilter, membersById, subsystemsById, taskById,
+  });
 
   const purchaseTaskIds = useMemo(() => new Set(purchaseItems.flatMap((item) => item.taskId ? [item.taskId] : [])), [purchaseItems]);
   const taskQueue = useTaskQueue({ tasks, taskLoggedHoursById, activeResponsibleGroupId, responsibleGroups, purchaseTaskIds,
@@ -1175,97 +1146,6 @@ export default function App() {
         (taskArchiveFilter === "archived" ? task.status === "complete" : task.status !== "complete"))
       .sort((left, right) => compareNullableDateStrings(left.dueDate, right.dueDate));
   }, [activeResponsibleGroupIdTasks, activePersonFilter, taskArchiveFilter, timelineMilestoneFilter, timelineSubsystemFilter]);
-
-  const filteredWorkLogs = useMemo(() => {
-    const search = workLogSearch.trim().toLowerCase();
-
-    const filtered = workLogsForDisplay.filter((workLog) => {
-      const task = taskById[workLog.taskId];
-
-      if (
-        activePersonFilter !== "all" &&
-        !workLog.participantIds.includes(activePersonFilter)
-      ) {
-        return false;
-      }
-
-      if (workLogSubsystemFilter !== "all" && !task?.subsystemIds.includes(workLogSubsystemFilter)) {
-        return false;
-      }
-
-      if (!search) {
-        return true;
-      }
-
-      const participantNames = workLog.participantIds
-        .map((participantId) => membersById[participantId]?.name ?? "")
-        .join(" ");
-      const taskText = `${task?.title ?? ""} ${task?.summary ?? ""}`;
-      const subsystemText = task?.subsystemIds.map((id) => subsystemsById[id]?.name ?? "").join(" ") ?? "";
-
-      return `${workLog.notes} ${taskText} ${participantNames} ${subsystemText}`
-        .toLowerCase()
-        .includes(search);
-    });
-
-    return filtered.sort((left, right) => {
-      if (workLogSortMode === "oldest") {
-        return (left.date ?? "").localeCompare(right.date ?? "");
-      }
-
-      if (workLogSortMode === "longest") {
-        return (right.hours ?? -1) - (left.hours ?? -1) || (right.date ?? "").localeCompare(left.date ?? "");
-      }
-
-      if (workLogSortMode === "shortest") {
-        return (left.hours ?? Number.POSITIVE_INFINITY) - (right.hours ?? Number.POSITIVE_INFINITY) || (right.date ?? "").localeCompare(left.date ?? "");
-      }
-
-      return (right.date ?? "").localeCompare(left.date ?? "");
-    });
-  }, [
-    activePersonFilter,
-    membersById,
-    subsystemsById,
-    taskById,
-    workLogsForDisplay,
-    workLogSearch,
-    workLogSortMode,
-    workLogSubsystemFilter,
-  ]);
-
-  const workLogSummary = useMemo(() => {
-    const participantIds = new Set<string>();
-    const taskIds = new Set<string>();
-    const totalHours = filteredWorkLogs.reduce((sum, workLog) => {
-      taskIds.add(workLog.taskId);
-      workLog.participantIds.forEach((participantId) => participantIds.add(participantId));
-      return sum + (workLog.recordType === "reconstructed" ? 0 : workLog.hours ?? 0);
-    }, 0);
-
-    const summary: SummaryChipData[] = [
-      { label: "Entries", value: String(filteredWorkLogs.length) },
-      { label: "Tracked hours", value: `${totalHours.toFixed(1)}h` },
-      { label: "People", value: String(participantIds.size) },
-      { label: "Tasks", value: String(taskIds.size) },
-    ];
-
-    if (visiblePendingWorkLogDrafts.length > 0) {
-      summary.push({
-        label: "Drafts",
-        value: String(visiblePendingWorkLogDrafts.length),
-      });
-    }
-
-    if (failedWorkLogDraftCount > 0) {
-      summary.push({
-        label: "Sync failed",
-        value: String(failedWorkLogDraftCount),
-      });
-    }
-
-    return summary;
-  }, [failedWorkLogDraftCount, filteredWorkLogs, visiblePendingWorkLogDrafts.length]);
 
   const vendorsById = useMemo(() => Object.fromEntries(vendors.map((vendor) => [vendor.id, vendor])), [vendors]);
   const purchaseBrowse = usePurchaseBrowse({ items: purchaseItems, tasksById: taskById, vendorsById });
@@ -2302,7 +2182,7 @@ export default function App() {
     canMentorApprove,
     canSubmitQa,
     editTagStyle,
-    filteredWorkLogs,
+    workLogBrowse,
     helpRequests,
     homeActionItems,
     homeTaskSummary,
@@ -2349,9 +2229,6 @@ export default function App() {
     setActiveTab,
     setAttendanceStatusByMemberId,
     setSelectedMemberId,
-    setWorkLogSearch,
-    setWorkLogSortMode,
-    setWorkLogSubsystemFilter,
     startWorkLogTimer,
     subsystems,
     subsystemsById,
@@ -2361,14 +2238,8 @@ export default function App() {
     transitionPurchaseItem,
     tasks,
     themeColors,
-    workLogSearch,
     workLogs,
-    workLogSortMode,
-    workLogSubsystemFilter,
-    workLogSummary,
     workLogTimer,
-    workTimerIsActive: Boolean(workLogTimer),
-    workTimerIsPaused: Boolean(workLogTimer?.isPaused),
     pauseWorkLogTimer,
     discardPausedWorkLogTimer: (timerId: string) => {
       const timer = workLogTimerRef.current;

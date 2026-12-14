@@ -4,7 +4,6 @@ import {
   classifyMobileAuthError,
   getMobileAuthErrorMessage,
 } from "../data/api";
-import type { PendingWorkLogDraft } from "../services/workLogDraftSync";
 import type {
   Event,
   Meeting,
@@ -16,7 +15,6 @@ import type {
   Task,
   WorkLog,
 } from "../types/domain";
-import type { WorkLogListItem } from "../screens/types";
 
 export const REQUIRED_EMAIL_DOMAIN = "mecorobotics.org";
 export const AUTH_REQUEST_TIMEOUT_MS = 15000;
@@ -50,18 +48,6 @@ export function backendReachabilityAfterError(
   error: unknown,
 ): BackendReachability {
   return error instanceof ApiNetworkError ? "unreachable" : "reachable";
-}
-
-export function mapPendingWorkLogDraftToWorkLog(
-  draft: PendingWorkLogDraft,
-): WorkLogListItem {
-  return {
-    id: draft.id,
-    localDraftId: draft.id,
-    syncError: draft.error,
-    syncStatus: draft.status,
-    ...draft.payload,
-  };
 }
 
 export function parseClientError(error: unknown) {
@@ -189,11 +175,4 @@ export function hasRequiredEmailDomain(email: string, requiredDomain: string) {
 export function getWorkLogDraftOwnerKey(apiBaseUrl: string, user: Pick<SessionUser, "accountId"> | null) {
   if (!user?.accountId.trim()) return null;
   return JSON.stringify([new URL(apiBaseUrl).toString().replace(/\/+$/, ""), user.accountId]);
-}
-
-export function isWorkLogDraftOwnedBy(
-  draft: PendingWorkLogDraft,
-  ownerKey: string | null,
-) {
-  return (draft.ownerKey ?? null) === ownerKey;
 }

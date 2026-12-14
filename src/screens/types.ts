@@ -6,9 +6,9 @@ import type { Dispatch, SetStateAction } from "react";
 import type { StyleProp, TextStyle, ViewStyle } from "react-native";
 
 import type { AppThemeColors } from "../theme";
-import type { WorkLogDraftSyncStatus } from "../services/workLogDraftSync";
+import type { useWorkLogBrowse } from "./worklogs/useWorkLogBrowse";
 import type { Artifact, HelpRequest, Material, MaterialTransaction, Mechanism, Member, PartDefinition, PartInstance, Project, PurchaseItem, QaRequest, QaReport, ResponsibleGroup, Risk, RiskMutationPayload, RiskSeverity, Subsystem, Task, WorkLog } from "../types/domain";
-import type { MaterialRollup, SummaryChipData, ViewTab, WorkLogSortMode } from "../ui/types";
+import type { MaterialRollup, SummaryChipData, ViewTab } from "../ui/types";
 import type { AttendanceStatus } from "../types/status";
 export type { AttendanceStatus } from "../types/status";
 
@@ -36,14 +36,7 @@ export type HomeActionItem = {
   title: string;
 };
 
-export type WorkLogListItem = WorkLog & {
-  localDraftId?: string;
-  syncError?: string;
-  syncStatus?: WorkLogDraftSyncStatus;
-};
-
 type StateSetter<T> = Dispatch<SetStateAction<T>>;
-type TextSetter = StateSetter<string>;
 export type ResponsiveScreenStyles = {
   calloutBody: StyleProp<TextStyle>;
   calloutBox: StyleProp<ViewStyle>;
@@ -83,7 +76,7 @@ export interface AppScreenProps {
   canMentorApprove: boolean;
   canSubmitQa: boolean;
   editTagStyle: StyleProp<TextStyle>;
-  filteredWorkLogs: WorkLogListItem[];
+  workLogBrowse: ReturnType<typeof useWorkLogBrowse>["browse"];
   helpRequests: HelpRequest[];
   homeActionItems: HomeActionItem[];
   homeTaskSummary: SummaryChipData[];
@@ -132,9 +125,6 @@ export interface AppScreenProps {
   setActiveTab: StateSetter<ViewTab>;
   setAttendanceStatusByMemberId: StateSetter<Record<string, AttendanceStatus>>;
   setSelectedMemberId: StateSetter<string | null>;
-  setWorkLogSearch: TextSetter;
-  setWorkLogSortMode: StateSetter<WorkLogSortMode>;
-  setWorkLogSubsystemFilter: TextSetter;
   subsystems: Subsystem[];
   subsystemsById: Record<string, Subsystem>;
   syncFromBackend: () => Promise<void>;
@@ -142,14 +132,8 @@ export interface AppScreenProps {
   taskDependencies: import("../types/domain").TaskDependency[];
   tasks: Task[];
   themeColors: AppThemeColors;
-  workLogSearch: string;
   workLogs: WorkLog[];
-  workLogSortMode: WorkLogSortMode;
-  workLogSubsystemFilter: string;
-  workLogSummary: SummaryChipData[];
   workLogTimer: import("./worklogs/workLogTimer").WorkLogTimerState | null;
-  workTimerIsActive: boolean;
-  workTimerIsPaused: boolean;
   startWorkLogTimer: () => void;
   pauseWorkLogTimer: () => void;
   discardPausedWorkLogTimer: (timerId: string) => void;

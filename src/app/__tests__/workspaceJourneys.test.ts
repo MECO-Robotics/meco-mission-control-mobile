@@ -102,7 +102,12 @@ test("refresh reconciles a timer's lost reply with the corrected server log afte
   try {
     await waitFor(() => expect(committed).toBe(true));
     await waitFor(() => expect(save).toHaveBeenLastCalledWith(ownerKey, []));
-    expect(screenProps().filteredWorkLogs.map((row) => row.notes)).toEqual(["Corrected by mentor"]);
+    expect(screenProps().workLogBrowse.rows.map((row) => row.notes)).toEqual(["Corrected by mentor"]);
+    expect(taskProps().taskLoggedHoursById[task.id]).toBe(1);
+    act(() => screenProps().workLogBrowse.updateFilters({ search: "Timed work" }));
+    expect(screenProps().workLogBrowse.rows).toEqual([]);
+    expect(screenProps().workLogBrowse.summary).toContainEqual({ label: "Tracked hours", value: "0.0h" });
+    expect(taskProps().taskLoggedHoursById[task.id]).toBe(1);
     expect(screenProps().syncError).toBeNull();
   } finally {
     await view.unmountAsync();
