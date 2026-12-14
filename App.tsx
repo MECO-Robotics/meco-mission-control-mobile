@@ -1057,7 +1057,7 @@ export default function App() {
     subsystemsById, taskSubsystemOptions, activeResponsibleGroupId, setActiveResponsibleGroupId,
     request: authenticatedRequestJson, refresh: () => refreshWorkspaceFromServer(apiToken),
   });
-  const { openCreateTaskEditor, openEditTaskEditor, openDuplicateTaskEditor, closeTaskEditor } = taskEditor;
+  const { openCreateTaskEditor, openEditTaskEditor, closeTaskEditor } = taskEditor;
   const workLogsForDisplay = useMemo<WorkLogListItem[]>(() => {
     const localDraftRows = reconcilePendingWorkLogDrafts(visiblePendingWorkLogDrafts, submittedByMember(workLogs, submissionActor), activeWorkLogDraftOwnerKey)
       .map(mapPendingWorkLogDraftToWorkLog);
@@ -1300,7 +1300,6 @@ export default function App() {
   const rosterMentors = members.filter(
     (member) => member.role === "mentor" || member.role === "admin",
   );
-  const rosterAdmins = members.filter((member) => member.role === "admin");
   const rosterExternal = members.filter((member) => member.role === "external");
   const homeActionItems = useMemo(() => {
     const today = localTodayDate();
@@ -1613,56 +1612,6 @@ export default function App() {
     setActiveResponsibleGroupId(task.responsibleGroupId ?? "all");
     taskQueue.resetFilters();
     setActiveTab("work-tasks");
-  };
-
-  const shiftTaskDueDates = async (tasksToShift: Task[], dayDelta: number) => {
-    const openTasksToShift = tasksToShift.filter((task) => task.status !== "complete" && task.dueDate !== null);
-
-    if (openTasksToShift.length === 0 || dayDelta === 0) {
-      return;
-    }
-
-    const version = authSessionVersionRef.current;
-    setIsSyncing(true);
-    setSyncError(null);
-
-    try {
-      const results = await Promise.allSettled(
-        openTasksToShift.map((task) =>
-          authenticatedRequestJson(
-            `/api/tasks/${task.id}`,
-            {
-              method: "PATCH",
-              body: JSON.stringify({
-                dueDate: shiftDateByDays(task.dueDate!, dayDelta),
-                expected: { dueDate: task.dueDate },
-              }),
-            },
-          ),
-        ),
-      );
-      if (authSessionVersionRef.current !== version) throw new SessionChangedError();
-      const failure = results.find((result) => result.status === "rejected");
-      const sessionFailure = results.find((result) => result.status === "rejected" &&
-        (result.reason instanceof SessionChangedError || classifyMobileAuthError(result.reason, "authenticated") === "expired-session"));
-      if (sessionFailure?.status === "rejected") throw sessionFailure.reason;
-      await refreshWorkspaceFromServer(apiToken);
-      if (failure?.status === "rejected") throw failure.reason;
-      setBackendStatus("connected");
-      setBackendReachability("reachable");
-    } catch (error) {
-      if (authSessionVersionRef.current !== version || error instanceof SessionChangedError || error instanceof SupersededWorkspaceRefreshError) return;
-      if (classifyMobileAuthError(error, "authenticated") === "expired-session") {
-        endSessionForAuthFailure(getMobileAuthErrorMessage("expired-session"));
-        return;
-      }
-
-      setBackendStatus("offline");
-      setBackendReachability(backendReachabilityAfterError(error));
-      setSyncError(getClientErrorMessage(error));
-    } finally {
-      if (authSessionVersionRef.current === version) setIsSyncing(false);
-    }
   };
 
   const openCreateDeadlineEditor = () => {
@@ -2338,7 +2287,7 @@ export default function App() {
     setMilestoneTypeFilter,
   };
 
-  const screenProps = {
+  const screenProps: AppScreenProps = {
     stockMovementOwner: JSON.stringify([apiBaseUrl, sessionUser?.accountId ?? null]),
     artifacts,
     projectsById: Object.fromEntries(projects.map((project) => [project.id, project])),
@@ -2354,7 +2303,6 @@ export default function App() {
     approvePurchaseItem,
     canMentorApprove,
     canSubmitQa,
-    workTypesById,
     editTagStyle,
     filteredWorkLogs,
     helpRequests,
@@ -2384,7 +2332,6 @@ export default function App() {
     openEditSubsystemEditor: subsystemEditor.open,
     openEditTaskEditor,
     openEditWorkLogEditor,
-    openDuplicateTaskEditor,
     openMaterialRestockEditor: purchaseEditor.restock,
     openTaskQueueFromTask,
     partDefinitionsById,
@@ -2397,7 +2344,6 @@ export default function App() {
     riskSummary,
     saveRisk: persistRisk,
     deleteRisk,
-    rosterAdmins,
     rosterExternal,
     rosterMentors,
     rosterStudents,
@@ -2408,7 +2354,6 @@ export default function App() {
     setWorkLogSearch,
     setWorkLogSortMode,
     setWorkLogSubsystemFilter,
-    shiftTaskDueDates,
     startWorkLogTimer,
     subsystems,
     subsystemsById,

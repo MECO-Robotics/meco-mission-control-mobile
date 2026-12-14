@@ -7,7 +7,7 @@ import type { StyleProp, TextStyle, ViewStyle } from "react-native";
 
 import type { AppThemeColors } from "../theme";
 import type { WorkLogDraftSyncStatus } from "../services/workLogDraftSync";
-import type { Artifact, HelpRequest, Material, MaterialTransaction, Mechanism, Member, PartDefinition, PartInstance, Project, PurchaseItem, QaRequest, QaReport, ResponsibleGroup, Risk, RiskMutationPayload, RiskSeverity, Subsystem, Task, WorkLog, WorkType } from "../types/domain";
+import type { Artifact, HelpRequest, Material, MaterialTransaction, Mechanism, Member, PartDefinition, PartInstance, Project, PurchaseItem, QaRequest, QaReport, ResponsibleGroup, Risk, RiskMutationPayload, RiskSeverity, Subsystem, Task, WorkLog } from "../types/domain";
 import type { MaterialRollup, SummaryChipData, ViewTab, WorkLogSortMode } from "../ui/types";
 import type { AttendanceStatus } from "../types/status";
 export type { AttendanceStatus } from "../types/status";
@@ -82,7 +82,6 @@ export interface AppScreenProps {
   attendanceSummary: SummaryChipData[];
   canMentorApprove: boolean;
   canSubmitQa: boolean;
-  workTypesById: Record<string, WorkType>;
   editTagStyle: StyleProp<TextStyle>;
   filteredWorkLogs: WorkLogListItem[];
   helpRequests: HelpRequest[];
@@ -113,7 +112,6 @@ export interface AppScreenProps {
   openEditSubsystemEditor: (subsystem: Subsystem) => void;
   openEditTaskEditor: (task: Task) => void;
   openEditWorkLogEditor: (workLog: WorkLog) => void;
-  openDuplicateTaskEditor: (task: Task) => void;
   openMaterialRestockEditor: (row: MaterialRollup) => void;
   openTaskQueueFromTask: (task: Task) => void;
   partDefinitionsById: Record<string, PartDefinition>;
@@ -127,7 +125,6 @@ export interface AppScreenProps {
   riskSummary: SummaryChipData[];
   saveRisk: (id: string | null, payload: RiskMutationPayload) => Promise<boolean>;
   deleteRisk: (id: string) => Promise<boolean>;
-  rosterAdmins: Member[];
   rosterExternal: Member[];
   rosterMentors: Member[];
   rosterStudents: Member[];
@@ -138,7 +135,6 @@ export interface AppScreenProps {
   setWorkLogSearch: TextSetter;
   setWorkLogSortMode: StateSetter<WorkLogSortMode>;
   setWorkLogSubsystemFilter: TextSetter;
-  shiftTaskDueDates: (tasksToShift: Task[], dayDelta: number) => Promise<void>;
   subsystems: Subsystem[];
   subsystemsById: Record<string, Subsystem>;
   syncFromBackend: () => Promise<void>;

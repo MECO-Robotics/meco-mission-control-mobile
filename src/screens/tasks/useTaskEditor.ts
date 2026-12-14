@@ -2,7 +2,7 @@ import { useMemo, useRef, useState } from "react";
 import type { Mechanism, PartInstance, Task, TaskDependency, Member, WorkType, Project } from "../../types/domain";
 import type { EditorMode, Option } from "../../ui/types";
 import { STATUS_LABELS } from "../../ui/constants";
-import { compareNullableDateStrings, isoToday, localTodayDate } from "../../ui/helpers";
+import { compareNullableDateStrings, localTodayDate } from "../../ui/helpers";
 import { taskDependsOnTarget } from "../../data/taskReadiness";
 import { eligibleTaskMentors, eligibleTaskOwners, getDefaultTaskPeople } from "../../data/taskPeople";
 import { ApiRequestError } from "../../data/api";
@@ -82,18 +82,6 @@ export function useTaskEditor({ mechanisms, partInstances, projects, workTypes, 
     opening.current = { task, draft };
     setTaskDraft(draft);
     setTaskEditorError(null); setTaskDependencySearch(""); setTaskEditorMode("edit");
-  };
-  const openDuplicateTaskEditor = (task: Task) => {
-    opening.current = null;
-    editorVersion.current += 1; setActiveTaskId(null);
-    const projectSeasonId = projects.find((project) => project.id === task.projectId)?.seasonId;
-    const taskOwners = eligibleTaskOwners(members, projectSeasonId);
-    const taskMentors = eligibleTaskMentors(members, projectSeasonId);
-    const defaults = getDefaultTaskPeople(members, projectSeasonId);
-    setTaskDraft(buildTaskDraft({ ...task, id: "", title: `Copy of ${task.title}`, dueDate: isoToday(), status: "not-started", actualHours: 0, isBlocked: false,
-      ownerId: taskOwners.some((member) => member.id === task.ownerId) ? task.ownerId ?? defaults.ownerId : defaults.ownerId,
-      mentorId: taskMentors.some((member) => member.id === task.mentorId) ? task.mentorId ?? defaults.mentorId : defaults.mentorId }));
-    setTaskEditorError(null); setTaskDependencySearch(""); setTaskEditorMode("create");
   };
   const closeTaskEditor = () => { editorVersion.current += 1; setTaskEditorMode(null); setActiveTaskId(null); setTaskEditorError(null); setTaskDependencySearch(""); };
   const addTaskDependency = (id: string) => setTaskDraft((current) => {
@@ -181,5 +169,5 @@ export function useTaskEditor({ mechanisms, partInstances, projects, workTypes, 
 
   return { selectSubsystem, selectMechanism, selectPart, taskDraft, taskEditorError, taskEditorMode, taskDependencySearch, setTaskDependencySearch, setTaskDraft,
     availableTaskDependencyOptions, downstreamTaskDependencies, selectedTaskDependencies, missingTaskDependencyIds, taskDependencyReadinessMessage, openCreateTaskEditor, openEditTaskEditor,
-    openDuplicateTaskEditor, closeTaskEditor, addTaskDependency, removeTaskDependency, saveTaskDraft, deleteTaskDraft };
+    closeTaskEditor, addTaskDependency, removeTaskDependency, saveTaskDraft, deleteTaskDraft };
 }
