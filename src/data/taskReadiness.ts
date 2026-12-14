@@ -1,10 +1,13 @@
 import type { Task, TaskDependency } from "../types/domain";
 
 export function isTaskBlocked(task: Pick<Task, "isBlocked" | "isWaitingOnDependency">) {
-  return task.isBlocked === true || task.isWaitingOnDependency === true;
+  return task.isBlocked === true || hasOpenTaskDependency(task);
 }
 export function hasOpenTaskDependency(task: Pick<Task, "isWaitingOnDependency">) {
   return task.isWaitingOnDependency === true;
+}
+export function isTaskOverdue(task: Pick<Task, "status" | "dueDate">, today: string) {
+  return task.status !== "complete" && task.dueDate !== null && task.dueDate < today;
 }
 export function getAutoTaskStatus(task: Pick<Task, "status" | "ownerId" | "isBlocked" | "isWaitingOnDependency">) {
   return task.status === "not-started" && task.ownerId && !isTaskBlocked(task)

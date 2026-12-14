@@ -2141,7 +2141,6 @@ export default function App() {
     taskDependencies,
     risks,
     setActiveTab,
-    taskLoggedHoursById,
     qaReports,
     eventOptions,
     setTimelineMilestoneFilter,

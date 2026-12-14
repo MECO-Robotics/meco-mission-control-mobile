@@ -62,7 +62,6 @@ export interface TaskScreenProps {
   taskDependencies: import("../../types/domain").TaskDependency[];
   risks: Risk[];
   setActiveTab: Dispatch<SetStateAction<ViewTab>>;
-  taskLoggedHoursById: Record<string, number>;
   qaReports: QaReport[];
   eventOptions: Option[];
   setTimelineMilestoneFilter: TextSetter;

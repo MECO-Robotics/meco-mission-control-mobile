@@ -41,7 +41,6 @@ type TaskQueueScreenProps = Pick<TaskScreenProps,
   | "canSubmitQa" | "qaRequests" | "openCreateQaReportEditor" | "signedInMember" | "startTask"
   | "subsystems" | "subsystemsById" | "responsibleGroups"
   | "taskById" | "taskDependencies"
-  | "taskLoggedHoursById"
   | "risks" | "setActiveTab"
   | "themeColors" | "qaReports"
 >;
@@ -86,7 +85,6 @@ export function TaskQueueScreen(props: TaskQueueScreenProps) {
     subsystemsById,
     taskById,
     taskDependencies,
-    taskLoggedHoursById,
     risks,
     setActiveTab,
     themeColors,
@@ -95,14 +93,13 @@ export function TaskQueueScreen(props: TaskQueueScreenProps) {
   const [selectedQaTaskId, setSelectedQaTaskId] = useState<string | null>(null);
   const [helpRequestTask, setHelpRequestTask] = useState<Task | null>(null);
   const [isFiltersOpen, setIsFiltersOpen] = useState(false);
-  const { filteredTaskQueue, taskQueueSections, taskSummary, resetFilters } = queue;
+  const { taskCount, taskQueueSections, taskSummary, resetFilters } = queue;
   const sortedQaReviews = useMemo(() => sortQaReviews(qaReports, taskById, taskDependencies), [qaReports, taskById, taskDependencies]);
   const selectedQaReview = selectedQaTaskId
     ? sortedQaReviews.find((review) => getQaReviewTaskId(review) === selectedQaTaskId) ?? null
     : null;
   const filterKey = JSON.stringify([activeResponsibleGroupId, queue.filters]);
   const [pagination, setPagination] = useState({ filterKey, page: 0 });
-  const taskCount = taskQueueSections.reduce((count, section) => count + section.tasks.length, 0);
   const pageCount = Math.max(1, Math.ceil(taskCount / TASK_QUEUE_PAGE_SIZE));
   const page = pagination.filterKey === filterKey ? Math.min(pagination.page, pageCount - 1) : 0;
   if (pagination.filterKey !== filterKey || pagination.page !== page) setPagination({ filterKey, page });
@@ -172,7 +169,6 @@ export function TaskQueueScreen(props: TaskQueueScreenProps) {
     subsystemsById,
     taskById,
     taskDependencies,
-    taskLoggedHoursById,
     risks,
     setActiveTab,
     themeColors,
@@ -258,6 +254,7 @@ const renderScreen = () => {
             <TaskQueueCard
               key={task.id}
               task={task}
+              indicators={queue.indicatorsFor(task)}
               context={taskCardContext}
               actions={taskCardActions}
             />
@@ -265,7 +262,7 @@ const renderScreen = () => {
         </View>
       ))}
 
-      {filteredTaskQueue.length === 0 ? (
+      {taskCount === 0 ? (
         <View style={[styles.calloutBox, appResponsiveStyles.calloutBox]}>
           <Text style={[styles.calloutTitle, appResponsiveStyles.calloutTitle]}>
             No matching tasks

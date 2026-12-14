@@ -5,30 +5,28 @@ import type { TaskScreenProps } from "../taskScreenTypes";
 import { useTaskQueue } from "../useTaskQueue";
 import { makeTask } from "../../../data/__tests__/fixtures/factories";
 
-function queueProps(count: number, taskSearch = "", dueDate = "2026-10-01") {
+function queueProps(count: number) {
   const tasks = Array.from({ length: count }, (_, index) => makeTask({
-    id: `task-${index}`, title: `Measured task ${index}`, summary: "Prepare robot hardware", subsystemIds: ["drive"], ownerId: null,
-    dueDate, status: "not-started", priority: "medium", estimatedHours: 1, actualHours: 0,
+    id: `task-${index}`, title: `Measured task ${index}`, summary: "Prepare robot hardware", subsystemIds: ["drive"], ownerId: "student",
+    dueDate: "2026-10-01", status: "not-started", priority: "medium", estimatedHours: 1, actualHours: 0,
   }));
   return {
     activeResponsibleGroupLabel: "Robot Build", activeResponsibleGroupId: "robot-build", responsibleGroups: [{ id: "robot-build", seasonId: "season", name: "Robot Build", icon: "wrench", color: "#B45309", projectIds: ["robot-project"], workTypeIds: [], primaryMemberIds: [], memberIds: [], isArchived: false }],
     appResponsiveStyles: {}, themeColors: {}, members: [], membersById: {},
     rosterMentors: [], rosterStudents: [], subsystems: [], subsystemsById: {},
     workTypesById: {}, mechanismsById: {}, milestonesById: {}, partInstancesById: {}, eventsById: {},
-    queue: { filteredTaskQueue: tasks, taskQueueSections: [{ id: "queue", title: "Ready", tasks }],
-    taskSummary: [], setFilter: jest.fn(), resetFilters: jest.fn(),
-    filters: { taskSearch, taskArchiveFilter: "active", taskOwnerFilter: "all", taskPriorityFilter: "all",
-    taskBlockerFilter: "all", taskStatusFilter: "all", taskSubsystemFilter: "all" } },
-    taskDependencies: [], taskById: {}, taskLoggedHoursById: {}, qaRequests: [], qaReports: [], risks: [], setActiveTab: jest.fn(),
+    tasks,
+    taskDependencies: [], taskById: {}, qaRequests: [], qaReports: [], risks: [], setActiveTab: jest.fn(),
   } as unknown as TaskScreenProps;
 }
 
 test("search and both reset controls restore the first page without changing the person filter", () => {
   function Queue() {
     const props = queueProps(40);
-    const tasks = props.queue.filteredTaskQueue.map((task) => ({ ...task, ownerId: "student" }));
+    const tasks = props.tasks;
     tasks.push({ ...tasks[0], id: "other", title: "Another person's task", ownerId: "other" });
-    const queue = useTaskQueue({ tasks, activePersonFilter: "student", activeResponsibleGroupId: "robot-build", responsibleGroups: [{ id: "robot-build", seasonId: "season", name: "Robot Build", icon: "wrench", color: "#B45309", projectIds: ["robot-project"], workTypeIds: [], primaryMemberIds: [], memberIds: [], isArchived: false }], purchaseTaskIds: new Set(),
+    const queue = useTaskQueue({ tasks, activePersonFilter: "student", activeResponsibleGroupId: props.activeResponsibleGroupId,
+      responsibleGroups: props.responsibleGroups, purchaseTaskIds: new Set(),
       canMentorApprove: false, taskLoggedHoursById: {}, membersById: {}, mechanismsById: {}, subsystemsById: {} });
     return createElement(TaskQueueScreen, { ...props, queue });
   }
