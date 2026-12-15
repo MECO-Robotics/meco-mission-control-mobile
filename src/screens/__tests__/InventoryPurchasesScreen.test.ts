@@ -14,9 +14,9 @@ const basePurchase: PurchaseItem = {
   trackingUrl: null, orderedAt: "2026-10-02", deliveredAt: "2026-10-10",
 };
 
-function screen(item: PurchaseItem, canMentorApprove: boolean) {
+function screen(item: PurchaseItem, canMentorApprove: boolean, extra: PurchaseItem[] = []) {
   function Purchasing() {
-    const purchaseBrowse = usePurchaseBrowse({ items: [item], tasksById: {}, vendorsById: { vendor: { id: "vendor", name: "Motor Supply", website: null, isArchived: false } } });
+    const purchaseBrowse = usePurchaseBrowse({ items: [item, ...extra], tasksById: {}, vendorsById: { vendor: { id: "vendor", name: "Motor Supply", website: null, isArchived: false } } });
     return createElement(InventoryPurchasesScreen, {
       purchaseBrowse, appResponsiveStyles: {}, approvePurchaseItem: jest.fn(), canMentorApprove, editTagStyle: {}, taskById: {},
       openCreatePurchaseEditor: jest.fn(), openEditPurchaseEditor: jest.fn(), themeColors: { surface: "white", border: "gray", ink: "black" },
@@ -51,7 +51,16 @@ test("mentors can approve, order and locate a purchase by PO or tracking number"
   const approved = screen({ ...quoted, approvalStatus: "approved" }, true);
   expect(approved.queryByText("Approve")).toBeNull();
   expect(approved.getByText("Mark ordered")).toBeTruthy();
-  const delivered = screen({ ...basePurchase, quotes: quoted.quotes, selectedQuoteId: "q", trackingNumber: "BOX-901" }, true);
+  const spares: PurchaseItem[] = Array.from({ length: 30 }, (_, index) => ({
+    ...basePurchase, id: `spare-${index}`, title: `Spare motor ${index}`, orderStatus: "shipped", purchaseOrderNumber: null,
+  }));
+  const delivered = screen({ ...basePurchase, quotes: quoted.quotes, selectedQuoteId: "q", trackingNumber: "BOX-901" }, true, spares);
+  expect(delivered.getByText("Page 1 of 2 · 31 purchases")).toBeTruthy();
+  expect(delivered.queryByText("Spare motor 9")).toBeNull();
+  fireEvent.press(delivered.getByText("Next page"));
+  expect(delivered.getByText("Spare motor 9")).toBeTruthy();
+  expect(delivered.queryByText("Tracking BOX-901")).toBeNull();
+  fireEvent.press(delivered.getByText("Previous page"));
   expect(delivered.getByText("Vendor Motor Supply | Purchase order PO-42")).toBeTruthy();
   expect(delivered.getByText("Tracking BOX-901")).toBeTruthy();
   fireEvent.press(delivered.getByText("Filters"));
@@ -71,5 +80,5 @@ test("mentors can approve, order and locate a purchase by PO or tracking number"
   fireEvent.changeText(delivered.getByLabelText(/PO or tracking number/), "unknown");
   expect(delivered.getByText("Show results (0)")).toBeTruthy();
   fireEvent.press(delivered.getByRole("button", { name: "Reset filters" }));
-  expect(delivered.getByText("Show results (1)")).toBeTruthy();
+  expect(delivered.getByText("Show results (31)")).toBeTruthy();
 });

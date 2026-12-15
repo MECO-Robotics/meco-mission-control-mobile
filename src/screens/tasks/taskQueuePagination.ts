@@ -1,10 +1,8 @@
 import type { TaskQueueSection } from "../../data/taskQueueOrdering";
 
-export const TASK_QUEUE_PAGE_SIZE = 30;
-
 export function getVisibleTaskQueueSections(
   sections: TaskQueueSection[],
-  page: number,
+  page: { start: number; end: number },
 ): (TaskQueueSection & { totalTasks: number })[] {
   let sectionOffset = 0;
 
@@ -16,8 +14,8 @@ export function getVisibleTaskQueueSections(
       ...section,
       totalTasks: section.tasks.length,
       tasks: section.tasks.slice(
-        Math.max(0, page * TASK_QUEUE_PAGE_SIZE - start),
-        Math.max(0, (page + 1) * TASK_QUEUE_PAGE_SIZE - start),
+        Math.max(0, page.start - start),
+        Math.max(0, page.end - start),
       ),
     };
   });

@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import {
+  FlatList,
   Pressable,
   ScrollView,
   TextInput,
@@ -73,16 +74,14 @@ export function OptionChipRow({
   const metrics = getResponsiveMetrics(width);
   const { colors: themeColors } = useAppTheme();
 
-  return (
-    <ScrollView
-      horizontal
-      showsHorizontalScrollIndicator={false}
-      contentContainerStyle={styles.optionChipRow}
-    >
+  function renderOption(option: Option) {
+    const isActive = value === option.id;
+    return (
       <Pressable
+        key={option.id}
         accessibilityRole="button"
-        accessibilityState={{ selected: value === "all" }}
-        onPress={() => onChange("all")}
+        accessibilityState={{ selected: isActive }}
+        onPress={() => onChange(option.id)}
         style={[
           styles.optionChip,
           {
@@ -91,58 +90,40 @@ export function OptionChipRow({
             paddingHorizontal: metrics.chipPaddingHorizontal,
             paddingVertical: metrics.chipPaddingVertical,
           },
-          value === "all" && [
-            styles.optionChipActive,
-            { backgroundColor: themeColors.navySurface },
-          ],
+          isActive && [styles.optionChipActive, { backgroundColor: themeColors.navySurface }],
         ]}
       >
         <Text
           style={[
             styles.optionChipLabel,
             { color: themeColors.subtleText, fontSize: scaleFont(12, metrics) },
-            value === "all" && [styles.optionChipLabelActive, { color: themeColors.navyInk }],
+            isActive && [styles.optionChipLabelActive, { color: themeColors.navyInk }],
           ]}
         >
-          {allLabel}
+          {option.name}
         </Text>
       </Pressable>
+    );
+  }
 
-      {options.map((option) => {
-        const isActive = value === option.id;
+  const all = renderOption({ id: "all", name: allLabel });
+  if (options.length > 30) {
+    return (
+      <FlatList
+        horizontal
+        showsHorizontalScrollIndicator={false}
+        contentContainerStyle={styles.optionChipRow}
+        ListHeaderComponent={all}
+        data={options}
+        renderItem={({ item }) => renderOption(item)}
+      />
+    );
+  }
 
-        return (
-          <Pressable
-            key={option.id}
-            accessibilityRole="button"
-            accessibilityState={{ selected: isActive }}
-            onPress={() => onChange(option.id)}
-            style={[
-              styles.optionChip,
-              {
-                backgroundColor: themeColors.canvas,
-                borderColor: themeColors.border,
-                paddingHorizontal: metrics.chipPaddingHorizontal,
-                paddingVertical: metrics.chipPaddingVertical,
-              },
-              isActive && [
-                styles.optionChipActive,
-                { backgroundColor: themeColors.navySurface },
-              ],
-            ]}
-          >
-            <Text
-              style={[
-                styles.optionChipLabel,
-                { color: themeColors.subtleText, fontSize: scaleFont(12, metrics) },
-                isActive && [styles.optionChipLabelActive, { color: themeColors.navyInk }],
-              ]}
-            >
-              {option.name}
-            </Text>
-          </Pressable>
-        );
-      })}
+  return (
+    <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.optionChipRow}>
+      {all}
+      {options.map(renderOption)}
     </ScrollView>
   );
 }

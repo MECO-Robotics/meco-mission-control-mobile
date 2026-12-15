@@ -24,6 +24,7 @@ import {
   buildDateTime,
   buildWorkLogDraft,
   compareNullableDateStrings,
+  createDateTimeFormatter,
   formatDateTime,
   localTodayDate,
   splitList,
@@ -1104,10 +1105,13 @@ export default function App() {
     ] satisfies SummaryChipData[];
   }, [filteredMilestones]);
 
-  const scheduleOptions = useMemo(() => scheduleEntries.map(entry => ({
-    id: `${entry.recordType}:${entry.id}`,
-    name: `${entry.title} (${formatDateTime(entry.startDateTime)})`,
-  })), [scheduleEntries]);
+  const scheduleOptions = useMemo(() => {
+    const formatter = createDateTimeFormatter();
+    return scheduleEntries.map(entry => ({
+      id: `${entry.recordType}:${entry.id}`,
+      name: `${entry.title} (${formatDateTime(entry.startDateTime, formatter)})`,
+    }));
+  }, [scheduleEntries]);
 
   const timelineTasks = useMemo(() => tasks.filter(task =>
     (activeResponsibleGroupId === "all" || task.responsibleGroupId === activeResponsibleGroupId) &&
