@@ -167,14 +167,19 @@ export function localTodayDate() {
   return offsetAdjusted.toISOString().slice(0, 10);
 }
 
-export function formatDateTime(value: string | null, locale = getDeviceLocale()) {
-  if (!value) return "Date unknown";
-  return new Date(value).toLocaleString(locale, {
+export function createDateTimeFormatter(locale = getDeviceLocale()) {
+  return new Intl.DateTimeFormat(locale, {
     month: "short",
     day: "numeric",
     hour: "numeric",
     minute: "2-digit",
   });
+}
+
+export function formatDateTime(value: string | null, formatter = createDateTimeFormatter()) {
+  if (!value) return "Date unknown";
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? date.toString() : formatter.format(date);
 }
 
 export function capitalize(value: string) {

@@ -1,3 +1,4 @@
+import { usePagination } from "../../ui/usePagination";
 import { InventoryEmptyState } from "./InventoryEmptyState";
 import { ActionButton } from "../../ui/ActionButton";
 import { useState } from "react";
@@ -16,9 +17,10 @@ export function InventoryPurchasesScreen(props: AppScreenProps) {
   const { purchaseBrowse, appResponsiveStyles, approvePurchaseItem, canMentorApprove, editTagStyle, taskById, openCreatePurchaseEditor, openEditPurchaseEditor, themeColors, transitionPurchaseItem } = props;
   const { filters, updateFilters, rows, vendorOptions, vendorName, hasActiveFilters, resetFilters } = purchaseBrowse;
   const [filtersVisible, setFiltersVisible] = useState(false);
+  const page = usePagination(rows.length, filters, "purchases");
   const closeFilters = () => setFiltersVisible(false);
   return <WorkspacePanel title="Purchasing" subtitle="Commercial records are linked to procurement Tasks; quotes, approvals, orders, cost, and delivery live here." actions={<View style={styles.taskQueueHeaderActions}><ActionButton accessibilityRole="button" onPress={() => setFiltersVisible(true)} variant="primary" responsiveStyles={appResponsiveStyles}>Filters</ActionButton><ActionButton onPress={openCreatePurchaseEditor} variant="primary" responsiveStyles={appResponsiveStyles}>Add</ActionButton></View>}>
-    {rows.map((item) => {
+    {rows.slice(page.start, page.end).map((item) => {
       const task = item.taskId ? taskById[item.taskId] : undefined;
       const quote = item.quotes.find((candidate) => candidate.id === item.selectedQuoteId);
       const action = nextStatus[item.orderStatus];
@@ -36,6 +38,7 @@ export function InventoryPurchasesScreen(props: AppScreenProps) {
         {canMentorApprove && action && (action !== "ordered" || item.approvalStatus === "approved") ? <View style={styles.quickActionRow}><ActionButton onPress={() => transitionPurchaseItem(item, action)} variant="quick" responsiveStyles={appResponsiveStyles}>Mark {action}</ActionButton></View> : null}
       </Pressable>;
     })}
+    {page.controls}
     {!filtersVisible && rows.length === 0 ? <InventoryEmptyState subject="purchase items" browse={purchaseBrowse} responsiveStyles={appResponsiveStyles} /> : null}
     <InteractionNote steps={SUBVIEW_INTERACTION_GUIDANCE.purchases} />
     <Modal animationType="fade" onRequestClose={closeFilters} transparent visible={filtersVisible}>
