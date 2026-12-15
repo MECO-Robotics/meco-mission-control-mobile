@@ -171,7 +171,7 @@ test.each(["accept", "reject"])("a replaced QA editor ignores the prior save's %
   await waitFor(() => expect(screenProps().qaReports.map((report) => report.notes)).toEqual(outcome === "accept" ? ["First inspection"] : []));
 });
 
-test("a student can retry a subject-only request and its mentor can review it without assigning an unrelated task", async () => {
+test("subject-only QA stays separate from task requests through retries and failed refreshes", async () => {
   const originalRequest = request.getMockImplementation()!;
   let rejectRequest = true;
   let acknowledge!: () => void;
@@ -182,9 +182,10 @@ test("a student can retry a subject-only request and its mentor can review it wi
       await waitingForResponse;
       const item = { ...JSON.parse(String(init.body)), id: "server-qa", status: "requested", createdAt: new Date().toISOString() };
       qaRequests = [item];
-      return { item };
+      return { item, task: item.targetRefs.length ? task : null };
     }
     const response = await originalRequest(base, path, init, ...rest);
+    if (path === "/api/bootstrap") return { ...response as object, tasks: [{ ...task, status: "in-progress" }] };
     if (path === "/api/qa-reports/submit") {
       const body = JSON.parse(String(init?.body));
       if (body.status === "reviewed") qaRequests = qaRequests.filter((row) => !body.targetRefs.some((ref: { kind: string; id: string }) => ref.kind === "qa-request" && ref.id === row.id));
@@ -260,6 +261,15 @@ test("a student can retry a subject-only request and its mentor can review it wi
     expect(reviewer.getByText("No QA requests are waiting yet.")).toBeTruthy();
     fireEvent.press(reviewer.getByText("Reports"));
     expect(reviewer.getByText("Inspect harness")).toBeTruthy();
+
+    failRefresh = true;
+    await act(async () => { await taskProps().requestTaskQa(taskProps().taskById[task.id]); });
+    expect(shell().syncError).toContain("Saved. Workspace refresh failed");
+    expect(taskProps().qaRequests).toEqual([expect.objectContaining({
+      projectId: task.projectId, requestedById: "jordan", subject: task.title,
+      targetRefs: [{ kind: "task", id: task.id }],
+    })]);
+    expect(taskProps().taskById[task.id].status).toBe("waiting-for-qa");
   } finally {
     workspace.mockImplementation(({ editorModals }) => createElement(Fragment, null, editorModals));
   }

@@ -1483,21 +1483,26 @@ export default function App() {
   };
   startTaskRef.current = startTask;
 
+  const createQaRequest: AppScreenProps["createQaRequest"] = (input) =>
+    runMutation<{ item: QaRequest; task: Task | null }>("/api/qa-requests", {
+      method: "POST",
+      body: JSON.stringify({ ...input, requestedById: signedInMember?.id ?? null }),
+    }, workspace.receiveQaRequest);
+
   const requestTaskQa = async (task: Task) => {
     if (authSessionVersionRef.current !== activeSessionVersion) return;
     const currentTask = workspace.getSnapshot().tasks.find((candidate) => candidate.id === task.id);
     if (!currentTask || currentTask.status !== "in-progress" || isTaskBlocked(currentTask)) return;
-    const seasonId = projects.find((project) => project.id === currentTask.projectId)?.seasonId;
+    const seasonId = projectsById[currentTask.projectId]?.seasonId;
     const eligibleMentors = eligibleTaskMentors(members, seasonId);
     const mentorId = eligibleMentors.find((member) => member.id === currentTask.mentorId)?.id ?? eligibleMentors[0]?.id;
     if (!mentorId) {
       setSyncError("Assign an active mentor in this task's season before requesting QA.");
       return;
     }
-    await runMutation("/api/qa-requests", {
-      method: "POST", body: JSON.stringify({
-        targetRefs: [{ kind: "task", id: currentTask.id }], subject: currentTask.title, mentorId,
-      }),
+    await createQaRequest({
+      targetRefs: [{ kind: "task", id: currentTask.id }],
+      subject: currentTask.title, projectId: currentTask.projectId, mentorId,
     });
   };
 
@@ -1788,18 +1793,6 @@ export default function App() {
 
   const updatePartInstance = async (item: PartInstance, patch: Partial<Pick<PartInstance, "location">>) => {
     await runMutation(`/api/part-instances/${item.id}`, { method: "PATCH", body: JSON.stringify(patch) });
-  };
-
-  const createQaRequest: AppScreenProps["createQaRequest"] = (input) => {
-    return runMutation<{ item: QaRequest }>("/api/qa-requests", {
-      method: "POST",
-      body: JSON.stringify({
-        ...input,
-        requestedById: signedInMember?.id ?? null,
-      }),
-    }, ({ item }) => {
-      workspace.receiveQaRequest(item);
-    });
   };
 
   const requestHelp = async (input: HelpRequestInput) => {
@@ -2119,7 +2112,7 @@ export default function App() {
   const renderEditorModals = () => {
     const taskOptions = tasks.map((task) => ({ id: task.id, name: task.title }));
     const memberOptions = members.map((member) => ({ id: member.id, name: member.name }));
-    const selectedProject = projects.find((project) => project.id === taskEditor.taskDraft.projectId);
+    const selectedProject = projectsById[taskEditor.taskDraft.projectId];
     const taskOwnerOptions = eligibleTaskOwners(members, selectedProject?.seasonId).map((member) => ({ id: member.id, name: member.name }));
     const taskMentorOptions = eligibleTaskMentors(members, selectedProject?.seasonId).map((member) => ({ id: member.id, name: member.name }));
     const workTypeOptions = workTypes.filter((workType) => workType.isActive && workType.projectType === selectedProject?.projectType).map((workType) => ({
@@ -2128,7 +2121,6 @@ export default function App() {
     }));
     const projectOptions = projects.map((project) => ({ id: project.id, name: project.name }));
     const workstreamOptions = workstreams.filter((workstream) => workstream.projectId === taskEditor.taskDraft.projectId && !workstream.isArchived).map((workstream) => ({ id: workstream.id, name: workstream.name }));
-    const scheduleNamesByRef = Object.fromEntries(scheduleEntries.map((entry) => [`${entry.recordType}:${entry.id}`, entry.title]));
 
     return (
       <>
@@ -2140,7 +2132,7 @@ export default function App() {
           workTypesById={workTypesById}
           workstreamOptions={workstreamOptions}
           scheduleOptions={scheduleOptions}
-          scheduleNamesByRef={scheduleNamesByRef}
+          eventsById={eventsById}
           manufacturingProcesses={manufacturingProcesses}
           materials={materials}
           isLandscapeCardLayout={isLandscapeCardLayout}

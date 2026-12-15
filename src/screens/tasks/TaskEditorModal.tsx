@@ -34,7 +34,7 @@ type TaskEditorModalProps = {
   workTypesById: Record<string, import("../../types/domain").WorkType | undefined>;
   workstreamOptions: Option[];
   scheduleOptions: Option[];
-  scheduleNamesByRef: Record<string, string | undefined>;
+  eventsById: Record<string, { title: string } | undefined>;
   manufacturingProcesses: ManufacturingProcess[];
   materials: Material[];
   isLandscapeCardLayout: boolean;
@@ -54,7 +54,7 @@ export function TaskEditorModal({
   workTypesById,
   workstreamOptions,
   scheduleOptions,
-  scheduleNamesByRef,
+  eventsById,
   manufacturingProcesses,
   materials,
   isLandscapeCardLayout,
@@ -69,6 +69,8 @@ export function TaskEditorModal({
   const { selectSubsystem, selectMechanism, selectPart, addTaskDependency, availableTaskDependencyOptions, deleteTaskDraft, downstreamTaskDependencies, selectedTaskDependencies, setTaskDependencySearch, setTaskDraft, taskDependencyReadinessMessage, taskDependencySearch, taskDraft, taskEditorError, taskEditorMode, closeTaskEditor: onCancel, saveTaskDraft: onSave } = editor;
 
   const { mechanismOptions, mechanism, partOptions, part } = editor.targets;
+  const [scheduleRef] = taskDraft.scheduleRefs;
+  const scheduleKey = scheduleRef ? `${scheduleRef.kind}:${scheduleRef.id}` : "";
   const statusOptions = taskEditorMode === "create"
     ? TASK_STATUS_OPTIONS.filter(option => option.id !== "complete")
     : taskDraft.status === "unrecorded" ? TASK_STATUS_FILTER_OPTIONS : TASK_STATUS_OPTIONS;
@@ -186,7 +188,7 @@ export function TaskEditorModal({
             onChange={value => setTaskDraft(current => selectScheduleLink(current, value))}
             options={scheduleOptions}
             placeholder="Select schedule record"
-            value={taskDraft.scheduleRefs[0] ? `${taskDraft.scheduleRefs[0].kind}:${taskDraft.scheduleRefs[0].id}` : ""}
+            value={scheduleKey}
           />
           <DropdownField
             clearLabel="No owner"
@@ -239,7 +241,7 @@ export function TaskEditorModal({
                 {`${workTypesById[taskDraft.workTypeId]?.name ?? "No work type"} / `}
                 {`${mechanism?.name ?? "No mechanism"} / `}
                 {`${part ? partDefinitionsById[part.partDefinitionId]?.name ?? "Part" : "No part instance"} / `}
-                {`${taskDraft.scheduleRefs[0] ? scheduleNamesByRef[`${taskDraft.scheduleRefs[0].kind}:${taskDraft.scheduleRefs[0].id}`] : "No schedule link"}`}
+                {scheduleKey ? eventsById[scheduleKey]?.title ?? `Missing schedule item (${scheduleKey})` : "No schedule link"}
               </Text>
             </View>
             <ModalField
