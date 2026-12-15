@@ -27,9 +27,10 @@ Work logs capture hours, participants, task linkage, and notes. The screen suppo
 When the backend is unreachable, newly created work logs are saved as
 XChaCha20-Poly1305 encrypted, account-bound local drafts. Same-account drafts are
 retained for seven days across logout and retry during normal workspace sync.
+Choose **Review failed drafts** to inspect failures across the account even when search or subsystem filters hide them. **Retry sync** refreshes the workspace and retries queued work logs. **Back to logs** restores the previous list, including its search, subsystem, and sort settings.
 Only mentors/admins may edit or delete a work log after it reaches the server.
 
-The work timer can be started from the work-log flow. Timer state is persisted locally with AsyncStorage and reminders are scheduled at 30, 60, and 90 minutes when notification permission is available.
+Start the work timer from **Work logs → Add**. Pause for a break, then choose **Resume** to continue the same timer or **Log Time** to record the accumulated hours. The timer survives an app restart. Pauses do not count toward logged time or the 30, 60, and 90 minute reminders, which require notification permission.
 
 Work-log note templates cover CAD, machining, wiring, programming, testing, and meeting notes.
 

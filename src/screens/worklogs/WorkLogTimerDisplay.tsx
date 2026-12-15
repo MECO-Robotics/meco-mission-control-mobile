@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Text } from "../../i18n";
-import { formatTimerElapsed, getWorkLogTimerElapsedMs, type WorkLogTimerState } from "./workLogTimer";
+import { formatTimerElapsed, getWorkLogTimerElapsedMs, type WorkLogTimerState } from "../../data/workLogTimer";
 
 export function WorkLogTimerDisplay({ timer }: { timer: WorkLogTimerState | null }) {
   const [now, setNow] = useState(Date.now());

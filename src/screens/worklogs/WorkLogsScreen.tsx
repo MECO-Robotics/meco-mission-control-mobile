@@ -31,12 +31,15 @@ export function WorkLogsScreen(props: AppScreenProps) {
     appResponsiveStyles,
     canMentorApprove,
     editTagStyle,
-    workLogBrowse: { rows, summary, filters, updateFilters },
+    workLogBrowse: { rows, failedRows, summary, filters, updateFilters },
+    isSyncing,
+    syncFromBackend,
     membersById,
     openCreateWorkLogEditor,
     openWorkLogFromTimer,
     openEditWorkLogEditor,
     pauseWorkLogTimer,
+    resumeWorkLogTimer,
     discardPausedWorkLogTimer,
     startWorkLogTimer,
     subsystems,
@@ -45,6 +48,8 @@ export function WorkLogsScreen(props: AppScreenProps) {
     themeColors,
     workLogTimer,
   } = props;
+  const [showFailures, setShowFailures] = useState(false);
+  const visibleRows = showFailures ? failedRows : rows;
   const [discardTimerId, setDiscardTimerId] = useState<string | null>(null);
   const [isAddMenuVisible, setIsAddMenuVisible] = useState(false);
   const [isFiltersVisible, setIsFiltersVisible] = useState(false);
@@ -62,8 +67,17 @@ export function WorkLogsScreen(props: AppScreenProps) {
   return (
     <WorkspacePanel
       title="Work logs"
-      subtitle="Search by task or notes, then verify hours, participants, and linked subsystem impact."
-      actions={
+      subtitle={showFailures ? "Failed drafts from all work logs. Your filters are saved." : "Search by task or notes, then verify hours, participants, and linked subsystem impact."}
+      actions={showFailures ? (
+        <View style={styles.taskQueueHeaderActions}>
+          <ActionButton accessibilityRole="button" onPress={() => setShowFailures(false)} variant="quick" responsiveStyles={appResponsiveStyles}>
+            Back to logs
+          </ActionButton>
+          <ActionButton accessibilityRole="button" disabled={isSyncing} onPress={syncFromBackend} variant="primary" responsiveStyles={appResponsiveStyles}>
+            {isSyncing ? "Syncing…" : "Retry sync"}
+          </ActionButton>
+        </View>
+      ) : (
         <View style={styles.taskQueueHeaderActions}>
           <ActionButton
             onPress={() => setIsFiltersVisible(true)}
@@ -80,9 +94,9 @@ export function WorkLogsScreen(props: AppScreenProps) {
             Add
           </ActionButton>
         </View>
-      }
+      )}
     >
-      {workLogTimer ? (
+      {!showFailures && workLogTimer ? (
         <View style={[styles.workTimerCard, appResponsiveStyles.rowCard]}>
           <View style={styles.queueRowHeader}>
             <View style={styles.queueRowPrimaryText}>
@@ -107,13 +121,14 @@ export function WorkLogsScreen(props: AppScreenProps) {
                   }} variant="quick" responsiveStyles={appResponsiveStyles}>Confirm discard</ActionButton>
                 </View>
               </View> : <>
+                <ActionButton accessibilityRole="button" onPress={() => resumeWorkLogTimer(workLogTimer.id)} variant="quick" responsiveStyles={appResponsiveStyles}>Resume</ActionButton>
                 <Pressable accessibilityRole="button" onPress={openWorkLogFromTimer} style={[styles.quickActionButton, styles.quickActionButtonPrimary]}>
                   <Text style={styles.quickActionButtonPrimaryLabel}>Log Time</Text>
                 </Pressable>
                 <ActionButton accessibilityRole="button" onPress={() => setDiscardTimerId(workLogTimer.id)} variant="quick" responsiveStyles={appResponsiveStyles}>Discard timer</ActionButton>
               </>
             ) : (
-              <Pressable onPress={pauseWorkLogTimer} style={styles.quickActionButton}>
+              <Pressable accessibilityRole="button" onPress={pauseWorkLogTimer} style={styles.quickActionButton}>
                 <Text style={[styles.quickActionButtonLabel, appResponsiveStyles.quickActionButtonLabel]}>
                   Pause
                 </Text>
@@ -123,9 +138,14 @@ export function WorkLogsScreen(props: AppScreenProps) {
         </View>
       ) : null}
 
-      <SummaryRow chips={summary} />
+      {!showFailures && failedRows.length > 0 ? (
+        <ActionButton accessibilityRole="button" onPress={() => setShowFailures(true)} variant="quick" responsiveStyles={appResponsiveStyles}>
+          {`Review failed drafts (${failedRows.length})`}
+        </ActionButton>
+      ) : null}
+      {!showFailures && <SummaryRow chips={summary} />}
 
-      {rows.map((workLog) => {
+      {visibleRows.map((workLog) => {
         const task = taskById[workLog.taskId];
         const subsystemName = task ? (subsystemsById[(task.subsystemIds[0] ?? "")]?.name ?? "Unknown") : "Unknown";
         const editLabel = workLog.syncStatus ? syncLabels[workLog.syncStatus] : "OPEN";
@@ -164,7 +184,7 @@ export function WorkLogsScreen(props: AppScreenProps) {
             {workLog.sourceReference ? <Text style={[styles.queueMetaLine, appResponsiveStyles.metaLine]}>Source: {workLog.sourceReference}</Text> : null}
             {workLog.syncStatus === "failed" ? (
               <Text style={[styles.queueMetaLine, appResponsiveStyles.metaLine]}>
-                Sync issue: {workLog.syncError ?? "Retry from Sync."}
+                Sync issue: {workLog.syncError ?? "Retry sync to confirm this log."}
               </Text>
             ) : null}
             <Text style={[styles.queueRowBody, appResponsiveStyles.rowBody]}>{workLog.notes || "No notes recorded."}</Text>
@@ -172,9 +192,13 @@ export function WorkLogsScreen(props: AppScreenProps) {
         );
       })}
 
-      {rows.length === 0 ? <EmptyState text="No work logs match the current filters." /> : null}
+      {visibleRows.length === 0 ? (
+        <EmptyState text={showFailures
+          ? isSyncing ? "Syncing drafts…" : "No failed drafts. Edited drafts sync on refresh."
+          : "No work logs match the current filters."} />
+      ) : null}
 
-      <InteractionNote steps={SUBVIEW_INTERACTION_GUIDANCE.worklogs} />
+      {!showFailures && <InteractionNote steps={SUBVIEW_INTERACTION_GUIDANCE.worklogs} />}
 
       <Modal
         animationType="fade"

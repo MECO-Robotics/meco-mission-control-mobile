@@ -38,7 +38,7 @@ export function getWorkLogTimerElapsedMs(
 
   return (
     timer.elapsedMs +
-    (timer.startedAt && !timer.isPaused
+    (timer.startedAt !== null && !timer.isPaused
       ? Math.max(0, now - timer.startedAt)
       : 0)
   );
