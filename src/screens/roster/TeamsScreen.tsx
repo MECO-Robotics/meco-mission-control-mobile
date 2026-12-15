@@ -1,3 +1,4 @@
+import { isMemberInProjectSeason } from "../../data/taskPeople";
 import { useMemo, useState } from "react";
 import { Pressable, View } from "react-native";
 import { Text } from "../../i18n";
@@ -7,11 +8,11 @@ import type { Member, Project, ResponsibleGroup } from "../../types/domain";
 import type { AppScreenProps } from "../types";
 import { getGroupTasks, getRemainingHours, getTaskMetrics, getVisibleGroups } from "./teamMetrics";
 
-type Draft = { id?: string; name: string; projectIds: string[]; memberIds: string[] };
+type Draft = Pick<ResponsibleGroup, "name" | "seasonId" | "projectIds" | "memberIds"> & { id?: string };
 const buttonStyle = (color: string) => ({ paddingHorizontal: 10, paddingVertical: 8, borderRadius: 8, borderWidth: 1, borderColor: color, margin: 3 });
 
 export function TeamsScreen(props: AppScreenProps) {
-  const { responsibleGroups, members, projects, tasks, themeColors, mutate, canMentorApprove, openTaskQueueFromTask, setSelectedMemberId, setActiveTab } = props;
+  const { responsibleGroups, members, projects, seasons, tasks, themeColors, mutate, canMentorApprove, openTaskQueueFromTask, setSelectedMemberId, setActiveTab } = props;
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [archiveFilter, setArchiveFilter] = useState<"active" | "archived" | "all">("active");
   const [draft, setDraft] = useState<Draft | null>(null);
@@ -24,16 +25,19 @@ export function TeamsScreen(props: AppScreenProps) {
   const capacity = selected?.isArchived ? 0 : groupMembers.reduce((sum, member) => sum + (member.plannedWeeklyAttendanceHours ?? 0), 0);
 
   const openEditor = (group?: ResponsibleGroup) => {
-    setDraft(group ? { id: group.id, name: group.name, projectIds: [...group.projectIds], memberIds: [...group.memberIds] } : { name: "", projectIds: [], memberIds: [] });
+    setDraft(group
+      ? { id: group.id, seasonId: group.seasonId, name: group.name, projectIds: group.projectIds, memberIds: group.memberIds }
+      : { name: "", seasonId: selected?.seasonId ?? seasons[0]?.id ?? "", projectIds: [], memberIds: [] });
     setError("");
   };
   const toggle = (field: "projectIds" | "memberIds", id: string) => setDraft((current) => current ? { ...current, [field]: current[field].includes(id) ? current[field].filter((value) => value !== id) : [...current[field], id] } : current);
   const save = async () => {
     if (!draft?.name.trim()) { setError("Enter a team name."); return; }
     if (!canMentorApprove) { setError("Only mentors can manage teams."); return; }
-    const group = responsibleGroups.find((item) => item.id === draft.id);
-    const payload = { ...(draft.id ? {} : { icon: "users", color: "#4F86C6" }), seasonId: group?.seasonId ?? members[0]?.seasonId ?? projects[0]?.seasonId, name: draft.name.trim(), projectIds: draft.projectIds, memberIds: draft.memberIds };
-    const ok = await mutate(draft.id ? `/api/responsible-groups/${draft.id}` : "/api/responsible-groups", { method: draft.id ? "PATCH" : "POST", body: JSON.stringify(payload) });
+    if (!draft.seasonId) { setError("Choose a season."); return; }
+    const { id, name, ...selection } = draft;
+    const payload = { ...selection, name: name.trim(), ...(id ? {} : { icon: "users", color: "#4F86C6" }) };
+    const ok = await mutate(id ? `/api/responsible-groups/${id}` : "/api/responsible-groups", { method: id ? "PATCH" : "POST", body: JSON.stringify(payload) });
     if (ok) setDraft(null); else setError("Could not confirm this team was saved.");
   };
   const archive = async () => {
@@ -64,10 +68,15 @@ export function TeamsScreen(props: AppScreenProps) {
     <EditorModal title={draft?.id ? "Edit team" : "Add team"} visible={Boolean(draft)} onCancel={() => setDraft(null)} onSave={save} saveLabel={draft?.id ? "Update team" : "Add team"}>
       {error ? <Text style={{ color: themeColors.orangeInk }}>{error}</Text> : null}
       <ModalField label="Team name" value={draft?.name ?? ""} onChangeText={(name) => setDraft((current) => current ? { ...current, name } : current)} placeholder="Team name" />
+      {draft && !draft.id ? <DropdownField label="Season" value={draft.seasonId} options={seasons}
+        onChange={seasonId => {
+          if (seasonId === draft.seasonId) return;
+          setDraft({ ...draft, seasonId, projectIds: [], memberIds: draft.memberIds.filter(id => isMemberInProjectSeason(props.membersById[id], seasonId)) });
+        }} /> : null}
       <Text style={{ color: themeColors.ink, marginTop: 8 }}>Projects</Text>
-      <ChoiceList values={projects} selected={draft?.projectIds ?? []} onToggle={(id) => toggle("projectIds", id)} label={(project: Project) => project.name} colors={themeColors} />
+      <ChoiceList values={projects.filter(project => project.seasonId === draft?.seasonId)} selected={draft?.projectIds ?? []} onToggle={(id) => toggle("projectIds", id)} label={(project: Project) => project.name} colors={themeColors} />
       <Text style={{ color: themeColors.ink, marginTop: 8 }}>Members</Text>
-      <ChoiceList values={members.filter((member) => member.role !== "external")} selected={draft?.memberIds ?? []} onToggle={(id) => toggle("memberIds", id)} label={(member: Member) => `${member.name}${member.role === "mentor" ? " · Mentor" : member.role === "lead" || member.role === "admin" ? " · Lead" : ""}`} colors={themeColors} />
+      <ChoiceList values={members.filter(member => member.role !== "external" && isMemberInProjectSeason(member, draft?.seasonId))} selected={draft?.memberIds ?? []} onToggle={(id) => toggle("memberIds", id)} label={(member: Member) => `${member.name}${member.role === "mentor" ? " · Mentor" : member.role === "lead" || member.role === "admin" ? " · Lead" : ""}`} colors={themeColors} />
     </EditorModal>
   </WorkspacePanel>;
 }

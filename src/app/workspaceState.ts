@@ -8,6 +8,7 @@ function readCollections(payload: Partial<PlatformBootstrapPayload> = {}) {
   return {
     members: ensureArray(payload.members),
     subsystems: ensureArray(payload.subsystems),
+    seasons: ensureArray(payload.seasons),
     projects: ensureArray(payload.projects),
     workTypes: ensureArray(payload.workTypes),
     responsibleGroups: ensureArray(payload.responsibleGroups),

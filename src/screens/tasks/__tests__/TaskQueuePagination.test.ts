@@ -13,7 +13,7 @@ function queueProps(count: number) {
   return {
     activeResponsibleGroupLabel: "Robot Build", activeResponsibleGroupId: "robot-build", responsibleGroups: [{ id: "robot-build", seasonId: "season", name: "Robot Build", icon: "wrench", color: "#B45309", projectIds: ["robot-project"], workTypeIds: [], primaryMemberIds: [], memberIds: [], isArchived: false }],
     appResponsiveStyles: {}, themeColors: {}, members: [{ id: "student", name: "Student" }], membersById: {},
-    rosterMentors: [], rosterStudents: [], subsystems: [], subsystemsById: {},
+    assignmentFor: () => ({}), projectsById: {}, subsystems: [], subsystemsById: {},
     workTypesById: {}, mechanismsById: {}, milestonesById: {}, partInstancesById: {}, eventsById: {},
     tasks,
     taskDependencies: [], taskById: {}, qaRequests: [], qaReports: [], risks: [], setActiveTab: jest.fn(),

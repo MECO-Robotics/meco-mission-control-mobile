@@ -7,7 +7,7 @@ import { useMilestoneEditor, type MilestonePayload } from "./src/app/editorModal
 import { formatHoursFromTimer, getWorkLogTimerElapsedMs, type WorkLogTimerState } from "./src/screens/worklogs/workLogTimer";
 import { getAutoTaskStatus, isTaskBlocked } from "./src/data/taskReadiness";
 import { useTaskEditor } from "./src/screens/tasks/useTaskEditor";
-import { eligibleTaskMentors, eligibleTaskOwners } from "./src/data/taskPeople";
+import { canOwnTask, eligibleTaskMentors, eligibleTaskOwners } from "./src/data/taskPeople";
 import { createWorkLogQueue } from "./src/services/workLogQueue";
 import { createWorkspaceState } from "./src/app/workspaceState";
 import { getSessionPermissions } from "./src/data/sessionPermissions";
@@ -348,7 +348,7 @@ export default function App() {
 
   const [workspace] = useState(createWorkspaceState);
   const {
-    members, subsystems, projects, workTypes, responsibleGroups, workstreams, vendors, mechanisms,
+    members, subsystems, seasons, projects, workTypes, responsibleGroups, workstreams, vendors, mechanisms,
     tasks, taskDependencies, events, meetings, milestones, workLogs, materials, materialTransactions,
     manufacturingProcesses, purchaseItems, partDefinitions, partInstances, risks, reports, qaFindings,
     artifacts, qaRequests,
@@ -1403,8 +1403,12 @@ export default function App() {
     remove: (id) => runMutation(`/api/milestones/${id}`, { method: "DELETE" }),
   });
 
+  const projectsById = useMemo(() => Object.fromEntries(projects.map(project => [project.id, project])), [projects]);
+  const assignmentFor = (task: Task) => getTaskAssignmentState({
+    canReassignTasks, membersById, signedInMember, task, projectSeasonId: projectsById[task.projectId]?.seasonId,
+  });
   const claimTask = async (task: Task) => {
-    if (!signedInMember || task.status === "complete") {
+    if (!assignmentFor(task).canClaim) {
       return;
     }
 
@@ -1414,7 +1418,7 @@ export default function App() {
   };
 
   const releaseTask = async (task: Task) => {
-    if (!task.ownerId || task.status === "complete") {
+    if (!assignmentFor(task).canRelease) {
       return;
     }
 
@@ -1424,7 +1428,7 @@ export default function App() {
   };
 
   const reassignTask = async (task: Task, ownerId: string | null) => {
-    if (!canReassignTasks || task.status === "complete") {
+    if (!assignmentFor(task).canReassign || (ownerId && !canOwnTask(membersById[ownerId], projectsById[task.projectId]?.seasonId))) {
       return;
     }
 
@@ -1444,14 +1448,7 @@ export default function App() {
     const currentTaskById = buildTaskById(workspace.getSnapshot().tasks);
     const currentTask = currentTaskById[task.id] ?? task;
     const status = getAutoTaskStatus(currentTask);
-    const assignmentState = getTaskAssignmentState({
-      canReassignTasks,
-      membersById,
-      signedInMember,
-      task: currentTask,
-    });
-
-    if (!assignmentState.canStartWork || currentTask.status === "complete") {
+    if (!assignmentFor(currentTask).canStartWork) {
       return;
     }
 
@@ -1991,7 +1988,7 @@ export default function App() {
     workstreamsById,
     projects,
     appResponsiveStyles,
-    canReassignTasks,
+    assignmentFor,
     claimTask,
     workTypesById,
     editTagStyle,
@@ -2009,9 +2006,7 @@ export default function App() {
     requestTaskQa,
     reassignTask,
     releaseTask,
-    rosterMentors,
-    rosterStudents,
-    signedInMember,
+    projectsById,
     startTask,
     subsystemsById,
     taskById,
@@ -2044,7 +2039,8 @@ export default function App() {
   const screenProps: AppScreenProps = {
     stockMovementOwner: JSON.stringify([apiBaseUrl, sessionUser?.accountId ?? null]),
     artifacts,
-    projectsById: Object.fromEntries(projects.map((project) => [project.id, project])),
+    projectsById,
+    seasons,
     purchaseBrowse,
     materialsBrowse,
     materialTransactions,

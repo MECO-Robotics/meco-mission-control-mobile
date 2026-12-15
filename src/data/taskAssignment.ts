@@ -1,3 +1,4 @@
+import { canOwnTask } from "./taskPeople";
 import { isTaskBlocked } from "./taskReadiness";
 import type { ApiRequestError } from "./api";
 import { requestJson } from "./api";
@@ -35,12 +36,9 @@ type AssignmentStateInput = {
   canReassignTasks: boolean;
   membersById: Record<string, Member>;
   signedInMember: Member | null;
+  projectSeasonId: string | undefined;
   task: Task;
 };
-
-function canOwnTask(member: Member | null) {
-  return member?.role === "student" || member?.role === "lead";
-}
 
 function isConflictPayload(value: unknown): value is {
   code?: unknown;
@@ -94,10 +92,11 @@ export function getTaskAssignmentState({
   canReassignTasks,
   membersById,
   signedInMember,
+  projectSeasonId,
   task,
 }: AssignmentStateInput): TaskAssignmentState {
   const isClaimed = Boolean(task.ownerId);
-  const canSignedInMemberOwnTasks = canOwnTask(signedInMember);
+  const canSignedInMemberOwnTasks = canOwnTask(signedInMember, projectSeasonId);
   const isClaimedByCurrentMember = Boolean(
     canSignedInMemberOwnTasks && task.ownerId === signedInMember?.id,
   );

@@ -4,10 +4,7 @@ import { ActionButton } from "../../ui/ActionButton";
 import { Text } from "../../i18n";
 import { STATUS_LABELS } from "../../ui/constants";
 import { formatDate } from "../../ui/helpers";
-import {
-  getTaskAssignmentState,
-  getTaskStartActionLabel,
-} from "../../data/taskAssignment";
+import { getTaskStartActionLabel } from "../../data/taskAssignment";
 import { styles } from "../../ui/styles";
 import { getQaReviewTaskId, isActiveQaRequest } from "../../app/appModel";
 import { StatusPill } from "../../ui/ui";
@@ -15,12 +12,12 @@ import type { DomainReference, ReadinessStatus, RiskSource, Task } from "../../t
 import type { TaskScreenProps } from "./taskScreenTypes";
 
 type TaskQueueCardContext = Pick<TaskScreenProps,
-  | "appResponsiveStyles" | "canReassignTasks" | "canSubmitQa"
+  | "appResponsiveStyles" | "assignmentFor" | "canSubmitQa"
   | "claimTask" | "workTypesById" | "editTagStyle" | "eventsById" | "workstreamsById"
   | "isLandscapeCardLayout" | "mechanismsById" | "milestonesById" | "membersById"
   | "openCreateQaReportEditor" | "openCreateWorkLogEditor" | "openEditTaskEditor"
   | "partInstancesById" | "partDefinitionsById" | "qaRequests" | "qaReports" | "releaseTask"
-  | "requestTaskQa" | "signedInMember" | "startTask" | "subsystemsById"
+  | "requestTaskQa" | "startTask" | "subsystemsById"
   | "taskById" | "taskDependencies" | "themeColors"
   | "risks" | "setActiveTab"
 >;
@@ -55,7 +52,7 @@ export function TaskQueueCard({
 }) {
   const {
     appResponsiveStyles,
-    canReassignTasks,
+    assignmentFor,
     canSubmitQa,
     claimTask,
     workTypesById,
@@ -74,7 +71,6 @@ export function TaskQueueCard({
     qaReports,
     releaseTask,
     requestTaskQa,
-    signedInMember,
     startTask,
     subsystemsById,
     taskById,
@@ -114,7 +110,7 @@ export function TaskQueueCard({
   const blockingRisks = risks.filter((risk) => risk.status !== "resolved" && risk.blocksWork && (
     matchesTaskOrDependency(risk.source) || risk.relatedTargets.some(matchesTaskOrDependency)
   ));
-  const assignmentState = getTaskAssignmentState({ canReassignTasks, membersById, signedInMember, task });
+  const assignmentState = assignmentFor(task);
   const pendingQaRequest = qaRequests.find((request) =>
     isActiveQaRequest(request) &&
     request.targetRefs.some((target) => target.kind === "task" && target.id === task.id));

@@ -7,7 +7,7 @@ import type { StyleProp, TextStyle, ViewStyle } from "react-native";
 
 import type { AppThemeColors } from "../theme";
 import type { useWorkLogBrowse } from "./worklogs/useWorkLogBrowse";
-import type { Artifact, HelpRequest, Material, MaterialTransaction, Mechanism, Member, PartDefinition, PartInstance, Project, PurchaseItem, QaRequest, QaReport, ResponsibleGroup, Risk, RiskMutationPayload, RiskSeverity, Subsystem, Task, WorkLog } from "../types/domain";
+import type { Artifact, HelpRequest, Material, MaterialTransaction, Mechanism, Member, PartDefinition, PartInstance, Project, PurchaseItem, QaRequest, QaReport, ResponsibleGroup, Risk, RiskMutationPayload, RiskSeverity, Season, Subsystem, Task, WorkLog } from "../types/domain";
 import type { MaterialRollup, SummaryChipData, ViewTab } from "../ui/types";
 import type { AttendanceStatus } from "../types/status";
 export type { AttendanceStatus } from "../types/status";
@@ -77,6 +77,7 @@ export interface AppScreenProps {
   openCreateMemberEditor: (role?: Member["role"]) => void;
   mutate: <T = unknown>(path: string, init: RequestInit, onAcknowledged?: (response: T) => void) => Promise<boolean>;
   projects: Project[];
+  seasons: Season[];
   openCreatePartDefinitionEditor: () => void;
   openCreatePurchaseEditor: () => void;
   openCreateQaReportEditor: (taskId?: string, qaRequestId?: string) => void;

@@ -1,3 +1,4 @@
+import { eligibleTaskMentors, eligibleTaskOwners } from "../../data/taskPeople";
 import { Callout } from "../../ui/Callout";
 import { ActionButton } from "../../ui/ActionButton";
 import { useMemo, useState } from "react";
@@ -30,15 +31,15 @@ import {
 
 type TaskQueueScreenProps = Pick<TaskScreenProps,
   | "queue" | "activeResponsibleGroupId" | "activeResponsibleGroupLabel" | "appResponsiveStyles"
-  | "canReassignTasks" | "claimTask"
+  | "assignmentFor" | "claimTask"
   | "workTypesById" | "editTagStyle" | "eventsById" | "workstreamsById"
   | "isCompactLayout" | "isLandscapeCardLayout"
   | "mechanismsById" | "milestonesById" | "members" | "membersById"
   | "openCreateTaskEditor" | "openCreateWorkLogEditor" | "openEditTaskEditor"
   | "partInstancesById" | "partDefinitionsById" | "requestHelp" | "requestTaskQa"
-  | "reassignTask" | "releaseTask" | "rosterMentors"
-  | "rosterStudents" | "setActiveResponsibleGroupId"
-  | "canSubmitQa" | "qaRequests" | "openCreateQaReportEditor" | "signedInMember" | "startTask"
+  | "reassignTask" | "releaseTask" | "projectsById"
+  | "setActiveResponsibleGroupId"
+  | "canSubmitQa" | "qaRequests" | "openCreateQaReportEditor" | "startTask"
   | "subsystems" | "subsystemsById" | "responsibleGroups"
   | "taskById" | "taskDependencies"
   | "risks" | "setActiveTab"
@@ -52,7 +53,7 @@ export function TaskQueueScreen(props: TaskQueueScreenProps) {
     responsibleGroups,
     activeResponsibleGroupLabel,
     appResponsiveStyles,
-    canReassignTasks,
+    assignmentFor,
     claimTask,
     workTypesById,
     workstreamsById,
@@ -73,13 +74,11 @@ export function TaskQueueScreen(props: TaskQueueScreenProps) {
     requestTaskQa,
     reassignTask,
     releaseTask,
-    rosterMentors,
-    rosterStudents,
+    projectsById,
     setActiveResponsibleGroupId,
     canSubmitQa,
     qaRequests,
     openCreateQaReportEditor,
-    signedInMember,
     startTask,
     subsystems,
     subsystemsById,
@@ -106,9 +105,11 @@ export function TaskQueueScreen(props: TaskQueueScreenProps) {
   const visibleSections = getVisibleTaskQueueSections(taskQueueSections, page);
 
   const taskReassignModal = useTaskReassignModal({ reassignTask });
+  const rosterMentors = helpRequestTask ? eligibleTaskMentors(members, projectsById[helpRequestTask.projectId]?.seasonId) : [];
+  const reassignTaskSeason = taskReassignModal.task ? projectsById[taskReassignModal.task.projectId]?.seasonId : undefined;
   const mentorOptions = rosterMentors.map((mentor) => ({ id: mentor.id, name: mentor.name }));
   const defaultHelpMentorId = getDefaultHelpMentorId(helpRequestTask, rosterMentors);
-  const reassignOwnerOptions = rosterStudents.map((member) => ({
+  const reassignOwnerOptions = eligibleTaskOwners(members, reassignTaskSeason).map((member) => ({
     id: member.id,
     name: member.name,
   }));
@@ -144,7 +145,7 @@ export function TaskQueueScreen(props: TaskQueueScreenProps) {
 
   const taskCardContext = {
     appResponsiveStyles,
-    canReassignTasks,
+    assignmentFor,
     canSubmitQa,
     claimTask,
     workTypesById,
@@ -164,7 +165,6 @@ export function TaskQueueScreen(props: TaskQueueScreenProps) {
     qaReports,
     releaseTask,
     requestTaskQa,
-    signedInMember,
     startTask,
     subsystemsById,
     taskById,

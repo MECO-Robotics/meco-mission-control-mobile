@@ -330,7 +330,10 @@ test("successful mobile email sign-in durably saves its session and loads theme 
   expect(savePersistedAuthSession).toHaveBeenCalledWith(expect.objectContaining({ token: "new-mobile-token", deviceNumber: "test" }));
   expect(request.mock.calls.find(([, path]) => path === "/api/users/me/preferences")?.[3]).toBe("new-mobile-token");
   expect(request.mock.calls.find(([, path]) => path === "/api/bootstrap")?.[3]).toBe("new-mobile-token");
-  expect(taskProps().signedInMember?.id).toBe("ava");
+  const available = { ...mecoSnapshot.tasks[0], ownerId: null, status: "not-started" as const };
+  expect(taskProps().assignmentFor({ ...available, ownerId: "ava" }).isClaimedByCurrentMember).toBe(true);
+  expect(taskProps().assignmentFor(available).canClaim).toBe(true);
+  expect(taskProps().assignmentFor({ ...available, projectId: "outside-roster" })).toMatchObject({ canClaim: false, canStartWork: false });
 });
 
 test("help requests persist mentor-owned task risk and survive workspace refresh", async () => {
