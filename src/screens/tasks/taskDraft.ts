@@ -60,9 +60,12 @@ function firstSelected<T extends { id: string }>(ids: string[], options: T[]) {
 
 // Target arrays have independent orders. Each picker edits the first selected child of its visible parent.
 export function taskTargetSelection(draft: TaskDraft, mechanisms: Mechanism[], parts: PartInstance[]) {
-  const mechanismOptions = mechanisms.filter(item => item.subsystemId === draft.subsystemIds[0]);
+  const subsystemId = draft.subsystemIds[0];
+  const mechanismOptions = mechanisms.filter(item => item.subsystemId === subsystemId);
   const mechanism = firstSelected(draft.mechanismIds, mechanismOptions);
-  const partOptions = mechanism ? parts.filter(part => partMechanismId(part) === mechanism.id) : [];
+  const partOptions = parts.filter(part => mechanism
+    ? partMechanismId(part) === mechanism.id
+    : subsystemId && partSubsystemId(part) === subsystemId && !partMechanismId(part));
   const part = firstSelected(draft.partInstanceIds, partOptions);
   return { mechanismOptions, mechanism, partOptions, part };
 }

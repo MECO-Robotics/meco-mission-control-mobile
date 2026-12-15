@@ -92,13 +92,18 @@ test("a refreshed task cannot replace the editor's opening baseline after a lost
   expect(partInstanceIds).toHaveLength(2);
   const intake = inputs.partInstances.find(part => part.intendedMechanismId === "intake-roller")!;
   const spare = { ...inputs.partInstances.find(part => part.id === partInstanceIds[0])!, id: "spare" };
-  inputs.partInstances = [...inputs.partInstances, spare];
+  const direct = { ...spare, id: "direct", location: { kind: "installed" as const, subsystemId: "drive", mechanismId: null } };
+  inputs.partInstances = [...inputs.partInstances, spare, direct];
   rerender(undefined);
   const original = {
     ...task, subsystemIds: ["drive", "manipulator"], mechanismIds: ["intake-roller", "swerve-module"],
     partInstanceIds: [intake.id, ...partInstanceIds],
     scheduleRefs: [{ kind: "event" as const, id: "same" }, { kind: "meeting" as const, id: "same" }],
   };
+  act(() => result.current.openEditTaskEditor(original));
+  act(() => result.current.selectMechanism(""));
+  act(() => result.current.selectPart(direct.id));
+  expect(result.current.taskDraft.partInstanceIds).toEqual([intake.id, direct.id]);
   act(() => result.current.openEditTaskEditor(original));
   expect(result.current.targets.mechanism?.id).toBe("swerve-module");
   expect(result.current.targets.part?.id).toBe(partInstanceIds[0]);

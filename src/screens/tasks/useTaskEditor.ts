@@ -127,11 +127,15 @@ export function useTaskEditor({ mechanisms, partInstances, projects, workTypes, 
     const taskMentors = eligibleTaskMentors(members, projectSeasonId);
     const title = taskDraft.title.trim(); const summary = taskDraft.summary.trim(); const estimatedHours = Number(taskDraft.estimatedHours);
     const missing = [!title ? "title" : null, !summary ? "summary" : null, !selectedProject ? "project" : null, !taskDraft.workTypeId ? "work type" : null,
-      !taskDraft.ownerId ? "owner" : null, !Number.isFinite(estimatedHours) || estimatedHours < 0 ? "estimated hours" : null].filter((field): field is string => Boolean(field));
+      !Number.isFinite(estimatedHours) || estimatedHours < 0 ? "estimated hours" : null].filter((field): field is string => Boolean(field));
     if (missing.length) { setTaskEditorError(`Add ${missing.join(", ")} before saving this work item.`); return; }
-    if (!taskOwners.some((member) => member.id === taskDraft.ownerId) ||
+    if (title.length < 3 || summary.length < 3) {
+      setTaskEditorError("Enter at least 3 characters each for the title and summary.");
+      return;
+    }
+    if ((taskDraft.ownerId !== "" && !taskOwners.some((member) => member.id === taskDraft.ownerId)) ||
       (taskDraft.mentorId !== "" && !taskMentors.some((member) => member.id === taskDraft.mentorId))) {
-      setTaskEditorError("Choose an owner and any mentor from the selected project's season before saving this work item.");
+      setTaskEditorError("Choose any assigned owner and mentor from the selected project's season before saving this work item.");
       return;
     }
     const details = taskDraft.manufacturingDetails;
@@ -154,6 +158,10 @@ export function useTaskEditor({ mechanisms, partInstances, projects, workTypes, 
     try {
       if ("operationId" in opening.current) {
         const pending = opening.current;
+        if (!pending.submitted && taskDraft.status === "complete") {
+          setTaskEditorError("Save this task before marking it complete.");
+          return;
+        }
         const submitted = pending.submitted ??= taskDraft;
         const { item } = await request<{ item: Task }>("/api/tasks", {
           method: "POST", body: JSON.stringify({ ...taskWriteFields(submitted, null), operationId: pending.operationId }),

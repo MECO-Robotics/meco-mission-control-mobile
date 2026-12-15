@@ -5,7 +5,7 @@ import { View, type StyleProp, type TextStyle, type ViewStyle } from "react-nati
 
 import { Text } from "../../i18n";
 import type { AppThemeColors } from "../../theme";
-import { TASK_PRIORITY_OPTIONS, TASK_STATUS_OPTIONS } from "../../ui/constants";
+import { TASK_PRIORITY_OPTIONS, TASK_STATUS_FILTER_OPTIONS, TASK_STATUS_OPTIONS } from "../../ui/constants";
 import { localTodayDate, splitList } from "../../ui/helpers";
 import { styles } from "../../ui/styles";
 import type { Option } from "../../ui/types";
@@ -69,6 +69,9 @@ export function TaskEditorModal({
   const { selectSubsystem, selectMechanism, selectPart, addTaskDependency, availableTaskDependencyOptions, deleteTaskDraft, downstreamTaskDependencies, missingTaskDependencyIds, removeTaskDependency, selectedTaskDependencies, setTaskDependencySearch, setTaskDraft, taskDependencyReadinessMessage, taskDependencySearch, taskDraft, taskEditorError, taskEditorMode, closeTaskEditor: onCancel, saveTaskDraft: onSave } = editor;
 
   const { mechanismOptions, mechanism, partOptions, part } = editor.targets;
+  const statusOptions = taskEditorMode === "create"
+    ? TASK_STATUS_OPTIONS.filter(option => option.id !== "complete")
+    : taskDraft.status === "unrecorded" ? TASK_STATUS_FILTER_OPTIONS : TASK_STATUS_OPTIONS;
   const partChoices = partOptions.map(({ id, partDefinitionId }) => {
     const definition = partDefinitionsById[partDefinitionId];
     return { id, name: `${definition?.name ?? "Part"} ${definition?.revision ?? ""}` };
@@ -206,9 +209,7 @@ export function TaskEditorModal({
             onChange={(value) =>
               setTaskDraft((current) => ({ ...current, status: value as TaskStatus }))
             }
-            options={taskDraft.status === "unrecorded"
-              ? [...TASK_STATUS_OPTIONS, { id: "unrecorded", name: "Unrecorded" }]
-              : TASK_STATUS_OPTIONS}
+            options={statusOptions}
             value={taskDraft.status}
           />
           <DropdownField
