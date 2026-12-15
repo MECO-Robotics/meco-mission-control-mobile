@@ -1852,6 +1852,26 @@ export default function App() {
   const clearIdentityScopedState = () => {
     workspace.clear();
     workLogQueue.dispose();
+    setActiveTab("home");
+    setActiveResponsibleGroupId("all");
+    taskQueue.resetFilters();
+    workLogBrowse.resetFilters();
+    purchaseBrowse.resetFilters();
+    materialsBrowse.resetFilters();
+    partsBrowse.resetFilters();
+    subsystemBrowse.resetFilters();
+    setTimelineSubsystemFilter("all");
+    setTimelineMilestoneFilter("all");
+    setMilestoneSearch("");
+    setMilestoneTypeFilter("all");
+    setMilestoneSortField("startDateTime");
+    setMilestoneSortOrder("asc");
+    setSchedulePresentation("agenda");
+    setAttendanceStatusByMemberId({});
+    setIsLoadingDeviceSessions(false);
+    setIsDeviceSessionsVisible(false);
+    setDeviceSessions([]);
+    setDeviceSessionsError(null);
     setSelectedMemberId(null);
     setIsPersonMenuVisible(false);
     closeTaskEditor();
@@ -1884,9 +1904,6 @@ export default function App() {
     setIsAuthenticating(false);
     setHasRequestedEmailCode(false);
     setSyncError(null);
-    setIsDeviceSessionsVisible(false);
-    setDeviceSessions([]);
-    setDeviceSessionsError(null);
     clearIdentityScopedState();
     void purgeExpiredWorkLogDrafts().catch(() => undefined);
     try {
@@ -1918,9 +1935,9 @@ export default function App() {
       }>("/api/auth/mobile/sessions");
       setDeviceSessions(response.sessions);
     } catch (error) {
-      setDeviceSessionsError(getClientErrorMessage(error));
+      if (authSessionVersionRef.current === activeSessionVersion) setDeviceSessionsError(getClientErrorMessage(error));
     } finally {
-      setIsLoadingDeviceSessions(false);
+      if (authSessionVersionRef.current === activeSessionVersion) setIsLoadingDeviceSessions(false);
     }
   };
 
@@ -1938,7 +1955,7 @@ export default function App() {
         current.filter((session) => session.id !== sessionId),
       );
     } catch (error) {
-      setDeviceSessionsError(getClientErrorMessage(error));
+      if (authSessionVersionRef.current === activeSessionVersion) setDeviceSessionsError(getClientErrorMessage(error));
     }
   };
 
@@ -1948,7 +1965,7 @@ export default function App() {
       await authenticatedRequestJson("/api/auth/mobile/logout-all", { method: "POST" });
       await signOut(true);
     } catch (error) {
-      setDeviceSessionsError(getClientErrorMessage(error));
+      if (authSessionVersionRef.current === activeSessionVersion) setDeviceSessionsError(getClientErrorMessage(error));
     }
   };
 

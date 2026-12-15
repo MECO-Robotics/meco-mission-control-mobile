@@ -282,6 +282,13 @@ test("a successful old-session bootstrap cannot overwrite the newly signed-in wo
   await signIn();
   let respond!: (payload: unknown) => void;
   const originalRequest = request.getMockImplementation()!;
+  act(() => {
+    taskProps().queue.setFilter("taskSearch", "old task");
+    screenProps().workLogBrowse.updateFilters({ search: "old work log" });
+    screenProps().materialsBrowse.updateFilters({ search: "old inventory" });
+    taskProps().setMilestoneSearch("old milestone");
+  });
+  expect(screenProps().workLogBrowse.filters.search).toBe("old work log");
   let delayNextBootstrap = true;
   request.mockImplementation((base, path, ...rest) => {
     if (path === "/api/bootstrap" && delayNextBootstrap) {
@@ -297,6 +304,10 @@ test("a successful old-session bootstrap cannot overwrite the newly signed-in wo
   await signIn();
   await act(async () => { respond({ ...mecoSnapshot, tasks: [{ ...task, id: "stale-task" }] }); await refreshing; });
   expect(screenProps().tasks).not.toEqual(expect.arrayContaining([expect.objectContaining({ id: "stale-task" })]));
+  expect(taskProps().queue.filters.taskSearch).toBe("");
+  expect(screenProps().workLogBrowse.filters.search).toBe("");
+  expect(screenProps().materialsBrowse.filters.search).toBe("");
+  expect(taskProps().milestoneSearch).toBe("");
 });
 
 test("successful mobile email sign-in durably saves its session and loads theme and bootstrap with its new token", async () => {

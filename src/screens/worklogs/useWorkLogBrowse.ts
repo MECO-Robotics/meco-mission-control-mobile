@@ -1,4 +1,5 @@
-import { useMemo, useState } from "react";
+import { useBrowseFilters } from "../../ui/useBrowseFilters";
+import { useMemo } from "react";
 import {
   isWorkLogDraftOwnedBy, reconcilePendingWorkLogDrafts, submittedByMember,
   type PendingWorkLogDraft, type WorkLogDraftSyncStatus,
@@ -25,8 +26,7 @@ function trackedHours(log: WorkLog) {
 export function useWorkLogBrowse({
   workLogs, drafts, ownerKey, submissionActor, membersById, subsystemsById, taskById,
 }: Inputs) {
-  const [filters, setFilters] = useState<Readonly<Filters>>({ search: "", subsystemId: "all", sort: "recent" });
-  const updateFilters = (patch: Partial<Filters>) => setFilters((current) => ({ ...current, ...patch }));
+  const { filters, updateFilters, resetFilters } = useBrowseFilters<Filters>({ search: "", subsystemId: "all", sort: "recent" });
 
   const { entries, draftCount, failedCount, taskLoggedHoursById } = useMemo(() => {
     const owned = drafts.filter((draft) => isWorkLogDraftOwnedBy(draft, ownerKey));
@@ -41,8 +41,8 @@ export function useWorkLogBrowse({
       if (hours !== null) taskLoggedHoursById[entry.taskId] = (taskLoggedHoursById[entry.taskId] ?? 0) + hours;
     }
     return {
-      entries, taskLoggedHoursById, draftCount: owned.length,
-      failedCount: owned.filter((draft) => draft.status === "failed").length,
+      entries, taskLoggedHoursById, draftCount: pending.length,
+      failedCount: pending.filter((draft) => draft.status === "failed").length,
     };
   }, [drafts, ownerKey, submissionActor, workLogs]);
 
@@ -84,5 +84,5 @@ export function useWorkLogBrowse({
     return chips;
   }, [draftCount, failedCount, rows]);
 
-  return { browse: { filters, updateFilters, rows, summary }, taskLoggedHoursById };
+  return { browse: { filters, updateFilters, resetFilters, rows, summary }, taskLoggedHoursById };
 }
