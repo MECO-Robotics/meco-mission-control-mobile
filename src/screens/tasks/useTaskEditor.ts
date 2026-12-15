@@ -32,7 +32,7 @@ export function useTaskEditor({ mechanisms, partInstances, projects, workTypes, 
   subsystemsById, responsibleGroups, activeResponsibleGroupId, setActiveResponsibleGroupId, request, refresh }: Inputs) {
   const editorVersion = useRef(0);
   const saving = useRef<number | null>(null);
-  const opening = useRef<{ operationId: string; submitted?: TaskDraft } | TaskEditBaseline | null>(null);
+  const opening = useRef<(({ operationId: string } | TaskEditBaseline) & { submitted?: TaskDraft }) | null>(null);
   const [taskEditorMode, setTaskEditorMode] = useState<EditorMode | null>(null);
   const [activeTaskId, setActiveTaskId] = useState<string | null>(null);
   const [taskDraft, setTaskDraft] = useState<TaskDraft>(buildTaskDraft());
@@ -173,17 +173,25 @@ export function useTaskEditor({ mechanisms, partInstances, projects, workTypes, 
         setActiveTaskId(item.id);
         setTaskEditorMode("edit");
       }
-      const patch = taskEditPatch(opening.current, taskDraft);
-      if (patch.dependencyEdit || Object.keys(patch.expected).length) {
-        await request(`/api/tasks/${opening.current.taskId}`, { method: "PATCH", body: JSON.stringify(patch) });
+      // Confirm an uncertain PATCH before diffing later edits, including undoing that PATCH.
+      const edit = opening.current;
+      const submit = async (draft: TaskDraft) => {
+        const patch = taskEditPatch(edit, draft);
+        if (!patch) return;
+        edit.submitted = draft;
+        await request(`/api/tasks/${edit.taskId}`, { method: "PATCH", body: patch.body });
         assertCurrent();
-      }
+        Object.assign(edit, patch.acknowledged);
+        delete edit.submitted;
+      };
+      if (edit.submitted) await submit(edit.submitted);
+      await submit(taskDraft);
       await refresh(); assertCurrent();
       if (taskDraft.responsibleGroupId) setActiveResponsibleGroupId(taskDraft.responsibleGroupId);
       closeTaskEditor();
     } catch (error) {
       if (editorVersion.current === version) {
-        if (error instanceof ApiRequestError && error.status === 400 && "operationId" in opening.current) {
+        if (error instanceof ApiRequestError && (error.status === 400 || error.status === 409)) {
           delete opening.current.submitted;
         }
         const conflict = error instanceof ApiRequestError && error.status === 409;

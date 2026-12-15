@@ -144,6 +144,7 @@ export function taskWriteFields(draft: TaskDraft, existing: Task | null | undefi
 export type TaskEditBaseline = { taskId: string; task: Task | null; draft: TaskDraft };
 
 export function taskEditPatch({ taskId, task, draft: original }: TaskEditBaseline, draft: TaskDraft) {
+  if (draft === original) return null;
   const before = taskWriteFields(original, task);
   const changed = Object.entries(taskWriteFields(draft, task)).filter(([key, value]) =>
     JSON.stringify(value) !== JSON.stringify(before[key as keyof typeof before]),
@@ -155,5 +156,11 @@ export function taskEditPatch({ taskId, task, draft: original }: TaskEditBaselin
   const dependencyEdit = JSON.stringify(original.dependencies) === JSON.stringify(draft.dependencies)
     ? undefined
     : { before: edges(original), after: edges(draft) };
-  return { ...Object.fromEntries(changed), expected, dependencyEdit };
+  if (!changed.length && !dependencyEdit) return null;
+  const fields = Object.fromEntries(changed);
+  return {
+    body: JSON.stringify({ ...fields, expected, dependencyEdit }),
+    // Preserve the opening values for untouched fields, even when a replay returns a newer task.
+    acknowledged: { taskId, task: task && { ...task, ...fields }, draft },
+  };
 }

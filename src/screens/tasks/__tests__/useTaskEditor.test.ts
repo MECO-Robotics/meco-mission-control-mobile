@@ -84,7 +84,7 @@ test("saving after a project change rejects stale people until eligible current-
   });
 });
 
-test("a refreshed task cannot replace the editor's opening baseline after a lost PATCH reply", async () => {
+test("a lost PATCH keeps its opening baseline and replays before undoing fields and dependencies", async () => {
   const { result, inputs, rerender } = setup();
   const partInstanceIds = inputs.partInstances.filter((part) =>
     part.location.kind === "installed" && part.location.mechanismId === "swerve-module"
@@ -96,7 +96,7 @@ test("a refreshed task cannot replace the editor's opening baseline after a lost
   inputs.partInstances = [...inputs.partInstances, spare, direct];
   rerender(undefined);
   const original = {
-    ...task, subsystemIds: ["drive", "manipulator"], mechanismIds: ["intake-roller", "swerve-module"],
+    ...task, summary: "Original summary", subsystemIds: ["drive", "manipulator"], mechanismIds: ["intake-roller", "swerve-module"],
     partInstanceIds: [intake.id, ...partInstanceIds],
     scheduleRefs: [{ kind: "event" as const, id: "same" }, { kind: "meeting" as const, id: "same" }],
   };
@@ -117,6 +117,9 @@ test("a refreshed task cannot replace the editor's opening baseline after a lost
   act(() => result.current.setTaskDraft(current => ({
     ...selectScheduleLink(current, "milestone:same"), summary: "Save from mobile",
   })));
+  const dependency = { taskId: task.id, kind: "task", refId: "prerequisite", requiredState: "complete", dependencyType: "hard" };
+  const existing = result.current.taskDraft.dependencies.map(edge => ({ ...edge, taskId: task.id }));
+  act(() => result.current.addTaskDependency(dependency.refId));
   const write = jest.fn(async () => { throw new Error("Lost response"); });
   inputs.request = write;
   inputs.taskById = { [task.id]: { ...task, summary: "Later web edit" } };
@@ -129,9 +132,28 @@ test("a refreshed task cannot replace the editor's opening baseline after a lost
     expect(JSON.parse(call[1].body as string)).toEqual({
       summary: "Save from mobile", partInstanceIds: corrected,
       scheduleRefs: [{ kind: "milestone", id: "same" }, { kind: "meeting", id: "same" }],
-      expected: { summary: task.summary, partInstanceIds: original.partInstanceIds, scheduleRefs: original.scheduleRefs },
+      dependencyEdit: { before: existing, after: [...existing, dependency] },
+      expected: { summary: original.summary, partInstanceIds: original.partInstanceIds, scheduleRefs: original.scheduleRefs },
     });
   }
   expect(result.current.taskDraft.summary).toBe("Save from mobile");
   expect(result.current.taskEditorError).toContain("Lost response");
+  act(() => {
+    result.current.removeTaskDependency(dependency.refId);
+    result.current.setTaskDraft(current => ({ ...current, summary: original.summary }));
+  });
+  const confirmed: RequestInit[] = [];
+  inputs.request = async <T,>(_path: string, init: RequestInit) => {
+    confirmed.push(init);
+    return { item: task } as T;
+  };
+  rerender(undefined);
+  await act(async () => result.current.saveTaskDraft());
+  expect(confirmed).toHaveLength(2);
+  expect(confirmed[0]).toEqual((write.mock.calls as unknown as [string, RequestInit][])[0][1]);
+  expect(JSON.parse(confirmed[1].body as string)).toEqual({
+    summary: original.summary, expected: { summary: "Save from mobile" },
+    dependencyEdit: { before: [...existing, dependency], after: existing },
+  });
+  expect(result.current.taskEditorMode).toBeNull();
 });
