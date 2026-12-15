@@ -40,6 +40,10 @@ Robot Kanban Tasks are the human execution identity. A Manufacturing Task may ha
 
 ## Inventory
 
+Use **Reset filters** after an empty search in Purchasing, Materials, Tools, or Parts to clear search and selections in that view. Materials and Tools keep separate filters.
+
+In **Purchasing → Filters**, search by item, procurement task, vendor, PO number, or tracking number. The result count updates as you type. Purchase cards show the selected vendor and any tracking number.
+
 Inventory covers physical stock, not documents or procurement workflows:
 
 - Materials manager: material demand, ledger balance, reorder points, open demand, vendor, and suggested order quantity. After an interrupted movement, reopen it on the same device and account and choose **Confirm previous movement** to recover the original receipt. **Clear retry and keep ledger unchanged** leaves any recorded debit or credit in place.
