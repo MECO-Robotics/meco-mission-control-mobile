@@ -192,7 +192,7 @@ export function LandscapeTimelineBoard({
               ))}
 
               {markerEvents.map(({ dayIndex, event }) => (
-                <View key={event.id} pointerEvents="none" style={[chartStyles.milestoneMarker, { left: dayIndex * DAY_WIDTH }]}>
+                <View key={`${event.recordType}:${event.id}`} pointerEvents="none" style={[chartStyles.milestoneMarker, { left: dayIndex * DAY_WIDTH }]}>
                   <View
                     style={[
                       chartStyles.milestoneBlock,

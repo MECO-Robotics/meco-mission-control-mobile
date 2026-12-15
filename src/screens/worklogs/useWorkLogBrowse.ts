@@ -13,7 +13,6 @@ type Inputs = {
   drafts: PendingWorkLogDraft[];
   ownerKey: string | null;
   submissionActor: string | undefined;
-  activePersonFilter: string;
   membersById: Record<string, Member>;
   subsystemsById: Record<string, Subsystem>;
   taskById: Record<string, Task>;
@@ -24,7 +23,7 @@ function trackedHours(log: WorkLog) {
 }
 
 export function useWorkLogBrowse({
-  workLogs, drafts, ownerKey, submissionActor, activePersonFilter, membersById, subsystemsById, taskById,
+  workLogs, drafts, ownerKey, submissionActor, membersById, subsystemsById, taskById,
 }: Inputs) {
   const [filters, setFilters] = useState<Readonly<Filters>>({ search: "", subsystemId: "all", sort: "recent" });
   const updateFilters = (patch: Partial<Filters>) => setFilters((current) => ({ ...current, ...patch }));
@@ -50,7 +49,6 @@ export function useWorkLogBrowse({
   const rows = useMemo(() => {
     const search = filters.search.trim().toLowerCase();
     return entries.filter((entry) => {
-      if (activePersonFilter !== "all" && !entry.participantIds.includes(activePersonFilter)) return false;
       const task = taskById[entry.taskId];
       if (filters.subsystemId !== "all" && !task?.subsystemIds.includes(filters.subsystemId)) return false;
       if (!search) return true;
@@ -64,7 +62,7 @@ export function useWorkLogBrowse({
       if (filters.sort === "shortest") return (left.hours ?? Infinity) - (right.hours ?? Infinity) || newest;
       return newest;
     });
-  }, [activePersonFilter, entries, filters, membersById, subsystemsById, taskById]);
+  }, [entries, filters, membersById, subsystemsById, taskById]);
 
   const summary = useMemo(() => {
     const people = new Set<string>();

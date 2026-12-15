@@ -12,7 +12,7 @@ function queueProps(count: number) {
   }));
   return {
     activeResponsibleGroupLabel: "Robot Build", activeResponsibleGroupId: "robot-build", responsibleGroups: [{ id: "robot-build", seasonId: "season", name: "Robot Build", icon: "wrench", color: "#B45309", projectIds: ["robot-project"], workTypeIds: [], primaryMemberIds: [], memberIds: [], isArchived: false }],
-    appResponsiveStyles: {}, themeColors: {}, members: [], membersById: {},
+    appResponsiveStyles: {}, themeColors: {}, members: [{ id: "student", name: "Student" }], membersById: {},
     rosterMentors: [], rosterStudents: [], subsystems: [], subsystemsById: {},
     workTypesById: {}, mechanismsById: {}, milestonesById: {}, partInstancesById: {}, eventsById: {},
     tasks,
@@ -20,12 +20,12 @@ function queueProps(count: number) {
   } as unknown as TaskScreenProps;
 }
 
-test("search and both reset controls restore the first page without changing the person filter", () => {
+test("search and owner filters reset pagination and both reset controls restore all owners", () => {
   function Queue() {
     const props = queueProps(40);
     const tasks = props.tasks;
     tasks.push({ ...tasks[0], id: "other", title: "Another person's task", ownerId: "other" });
-    const queue = useTaskQueue({ tasks, activePersonFilter: "student", activeResponsibleGroupId: props.activeResponsibleGroupId,
+    const queue = useTaskQueue({ tasks, activeResponsibleGroupId: props.activeResponsibleGroupId,
       responsibleGroups: props.responsibleGroups, purchaseTaskIds: new Set(),
       canMentorApprove: false, taskLoggedHoursById: {}, membersById: {}, mechanismsById: {}, subsystemsById: {} });
     return createElement(TaskQueueScreen, { ...props, queue });
@@ -34,17 +34,22 @@ test("search and both reset controls restore the first page without changing the
   fireEvent.press(view.getByRole("button", { name: "Next page" }));
   expect(view.queryByText("Measured task 0")).toBeNull();
   fireEvent.press(view.getByText("Filters"));
+  fireEvent.press(view.getByText("Student"));
+  fireEvent.press(view.getByText("Done"));
+  expect(view.queryByText("Another person's task")).toBeNull();
+  expect(view.getByText("Measured task 0")).toBeTruthy();
+  fireEvent.press(view.getByText("Filters"));
   fireEvent.changeText(view.getByPlaceholderText("Search tasks"), "no match");
   fireEvent.press(view.getByText("Done"));
   expect(view.getByText("No matching tasks")).toBeTruthy();
   fireEvent.press(view.getByText("Reset filters"));
   expect(view.getByText("Measured task 0")).toBeTruthy();
-  expect(view.queryByText("Another person's task")).toBeNull();
+  expect(view.getByText("Another person's task")).toBeTruthy();
   fireEvent.press(view.getByRole("button", { name: "Next page" }));
   fireEvent.press(view.getByText("Filters"));
   fireEvent.changeText(view.getByPlaceholderText("Search tasks"), "Measured task 1");
   fireEvent.press(view.getByText("Reset filters"));
   fireEvent.press(view.getByText("Done"));
   expect(view.getByText("Measured task 0")).toBeTruthy();
-  expect(view.queryByText("Another person's task")).toBeNull();
+  expect(view.getByText("Another person's task")).toBeTruthy();
 });

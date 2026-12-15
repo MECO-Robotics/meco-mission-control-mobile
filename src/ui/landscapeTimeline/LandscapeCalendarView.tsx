@@ -104,7 +104,7 @@ export function LandscapeCalendarView({
                     ))}
                     {visibleEvents.map((event) => (
                       <View
-                        key={event.id}
+                        key={`${event.recordType}:${event.id}`}
                         style={[
                           calendarStyles.itemPill,
                           calendarStyles.eventPill,

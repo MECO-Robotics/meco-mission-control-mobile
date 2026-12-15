@@ -17,7 +17,7 @@ import type {
 export function buildWorkLogDraft(seed?: Partial<WorkLog>): WorkLogDraft {
   return {
     taskId: seed?.taskId ?? "",
-    date: seed?.date ?? isoToday(),
+    date: seed?.date ?? localTodayDate(),
     hours: typeof seed?.hours === "number" ? String(seed.hours) : "",
     participantIdsText: seed?.participantIds?.join(",") ?? "",
     notes: seed?.notes ?? "",
@@ -68,10 +68,6 @@ export function splitList(value: string): string[] {
     .filter(Boolean);
 }
 
-export function isoToday() {
-  return localTodayDate();
-}
-
 export function getStatusGroup(value: string): StatusGroup {
   for (const [group, candidates] of Object.entries(STATUS_GROUPS) as [
     Exclude<StatusGroup, "neutral">,
@@ -115,12 +111,6 @@ function parseDateOnly(value: string) {
   return new Date(year, month - 1, day);
 }
 
-let appLocaleOverride: string | null = null;
-
-export function setAppLocaleOverride(locale: string | null) {
-  appLocaleOverride = locale;
-}
-
 export function getDeviceLocale() {
   const nativeLocale = Localization.getLocales()[0]?.languageTag;
 
@@ -131,17 +121,13 @@ export function getDeviceLocale() {
   return Intl.DateTimeFormat().resolvedOptions().locale;
 }
 
-export function getAppLocale() {
-  return appLocaleOverride ?? getDeviceLocale();
-}
-
 export function compareNullableDateStrings(left: string | null, right: string | null) {
   if (left === null) return right === null ? 0 : 1;
   if (right === null) return -1;
   return left.localeCompare(right);
 }
 
-export function formatDate(value: string | null, locale = getAppLocale()) {
+export function formatDate(value: string | null, locale = getDeviceLocale()) {
   if (!value) return "Date unknown";
   const date = parseDateOnly(value);
 
@@ -181,7 +167,7 @@ export function localTodayDate() {
   return offsetAdjusted.toISOString().slice(0, 10);
 }
 
-export function formatDateTime(value: string | null, locale = getAppLocale()) {
+export function formatDateTime(value: string | null, locale = getDeviceLocale()) {
   if (!value) return "Date unknown";
   return new Date(value).toLocaleString(locale, {
     month: "short",

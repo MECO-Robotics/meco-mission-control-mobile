@@ -24,7 +24,6 @@ import {
   buildWorkLogDraft,
   compareNullableDateStrings,
   formatDateTime,
-  isoToday,
   localTodayDate,
   splitList,
 } from "./src/ui/helpers";
@@ -41,7 +40,7 @@ import type {
   WorkLogDraft,
 } from "./src/ui/types";
 import { AppThemeProvider } from "./src/ui/themeContext";
-import { LocalizationProvider, type LanguageCode } from "./src/i18n";
+import { LocalizationProvider } from "./src/i18n";
 import {
   ApiNetworkError,
   ApiRequestError,
@@ -107,7 +106,7 @@ import {
   type EmailCodeStartResponse,
   type ThemePreferenceResponse,
 } from "./src/app/authConfigModel";
-import { useTaskQueue } from "./src/screens/tasks/useTaskQueue";
+import { matchesTaskArchive, useTaskQueue } from "./src/screens/tasks/useTaskQueue";
 import { TasksScreen } from "./src/screens/tasks/TasksScreen";
 import type { TaskScreenProps } from "./src/screens/tasks/taskScreenTypes";
 import { ActiveTabContent } from "./src/app/components/ActiveTabContent";
@@ -346,8 +345,6 @@ export default function App() {
   const [attendanceStatusByMemberId, setAttendanceStatusByMemberId] =
     useState<Record<string, AttendanceStatus>>({});
   const [themeOverride, setThemeOverride] = useState<AppThemeName | null>(null);
-  const [languageOverride] = useState<LanguageCode | null>(null);
-  const [activePersonFilter, setActivePersonFilter] = useState("all");
 
   const [workspace] = useState(createWorkspaceState);
   const {
@@ -1038,18 +1035,16 @@ export default function App() {
     request: authenticatedRequestJson, refresh: () => refreshWorkspaceFromServer(apiToken),
   });
   const { openCreateTaskEditor, openEditTaskEditor, closeTaskEditor } = taskEditor;
-  const activeResponsibleGroupIdTasks = useMemo(() => activeResponsibleGroupId === "all"
-    ? tasks : tasks.filter((task) => task.responsibleGroupId === activeResponsibleGroupId), [activeResponsibleGroupId, tasks]);
   const activeResponsibleGroupLabel =
     responsibleGroups.find((group) => group.id === activeResponsibleGroupId)?.name ?? "All groups";
   const { browse: workLogBrowse, taskLoggedHoursById } = useWorkLogBrowse({
     workLogs, drafts: pendingWorkLogDrafts, ownerKey: activeWorkLogDraftOwnerKey, submissionActor,
-    activePersonFilter, membersById, subsystemsById, taskById,
+    membersById, subsystemsById, taskById,
   });
 
   const purchaseTaskIds = useMemo(() => new Set(purchaseItems.flatMap((item) => item.taskId ? [item.taskId] : [])), [purchaseItems]);
   const taskQueue = useTaskQueue({ tasks, taskLoggedHoursById, activeResponsibleGroupId, responsibleGroups, purchaseTaskIds,
-    canMentorApprove, activePersonFilter, membersById, mechanismsById, subsystemsById });
+    canMentorApprove, membersById, mechanismsById, subsystemsById });
   const { taskArchiveFilter } = taskQueue.filters;
 
   const filteredMilestones = useMemo(() => {
@@ -1117,32 +1112,18 @@ export default function App() {
     ] satisfies SummaryChipData[];
   }, [filteredMilestones]);
 
-  const eventOptions = useMemo(() => {
-    return scheduleEntries.map((event) => ({
-      id: event.id,
-      name: `${event.title} (${formatDateTime(event.startDateTime)})`,
-    }));
-  }, [scheduleEntries]);
+  const scheduleOptions = useMemo(() => scheduleEntries.map(entry => ({
+    id: `${entry.recordType}:${entry.id}`,
+    name: `${entry.title} (${formatDateTime(entry.startDateTime)})`,
+  })), [scheduleEntries]);
 
-  const timelineTasks = useMemo(() => {
-    return [...activeResponsibleGroupIdTasks]
-      .filter((task) => {
-        if (activePersonFilter === "all") {
-          return true;
-        }
-
-        return task.ownerId === activePersonFilter || task.mentorId === activePersonFilter;
-      })
-      .filter((task) =>
-        timelineSubsystemFilter === "all" ? true : task.subsystemIds.includes(timelineSubsystemFilter),
-      )
-      .filter((task) =>
-        timelineMilestoneFilter === "all" ? true : task.scheduleRefs.some((ref) => ref.id === timelineMilestoneFilter),
-      )
-      .filter((task) => taskArchiveFilter === "all" ||
-        (taskArchiveFilter === "archived" ? task.status === "complete" : task.status !== "complete"))
-      .sort((left, right) => compareNullableDateStrings(left.dueDate, right.dueDate));
-  }, [activeResponsibleGroupIdTasks, activePersonFilter, taskArchiveFilter, timelineMilestoneFilter, timelineSubsystemFilter]);
+  const timelineTasks = useMemo(() => tasks.filter(task =>
+    (activeResponsibleGroupId === "all" || task.responsibleGroupId === activeResponsibleGroupId) &&
+    (timelineSubsystemFilter === "all" || task.subsystemIds.includes(timelineSubsystemFilter)) &&
+    (timelineMilestoneFilter === "all" || task.scheduleRefs.some(ref => `${ref.kind}:${ref.id}` === timelineMilestoneFilter)) &&
+    matchesTaskArchive(task, taskArchiveFilter),
+  ).sort((left, right) => compareNullableDateStrings(left.dueDate, right.dueDate)),
+  [activeResponsibleGroupId, tasks, taskArchiveFilter, timelineMilestoneFilter, timelineSubsystemFilter]);
 
   const vendorsById = useMemo(() => Object.fromEntries(vendors.map((vendor) => [vendor.id, vendor])), [vendors]);
   const purchaseBrowse = usePurchaseBrowse({ items: purchaseItems, tasksById: taskById, vendorsById });
@@ -1353,16 +1334,6 @@ export default function App() {
   }, [activeWorkLogDraftOwnerKey, hasAuthenticated]);
 
   useEffect(() => {
-    if (activePersonFilter === "all") {
-      return;
-    }
-
-    if (!members.some((member) => member.id === activePersonFilter)) {
-      setActivePersonFilter("all");
-    }
-  }, [activePersonFilter, members]);
-
-  useEffect(() => {
     setAttendanceStatusByMemberId((current) =>
       Object.fromEntries(
         members.map((member) => [member.id, current[member.id] ?? "maybe"]),
@@ -1541,7 +1512,7 @@ export default function App() {
     setWorkLogDraft(
       buildWorkLogDraft({
         taskId: selectedTaskId,
-        date: isoToday(),
+        date: localTodayDate(),
         participantIds: getDefaultWorkLogParticipantIds(signedInMember),
       }),
     );
@@ -1637,7 +1608,7 @@ export default function App() {
     setWorkLogDraft(
       buildWorkLogDraft({
         taskId: "",
-        date: isoToday(),
+        date: localTodayDate(),
         hours: Number(formatHoursFromTimer(elapsedMs)),
         participantIds: getDefaultWorkLogParticipantIds(signedInMember),
       }),
@@ -1695,7 +1666,7 @@ export default function App() {
 
     const payload = {
       taskId: workLogDraft.taskId,
-      date: workLogDraft.date || isoToday(),
+      date: workLogDraft.date || localTodayDate(),
       hours: parsedHours,
       participantIds: participants,
       notes,
@@ -1881,7 +1852,6 @@ export default function App() {
   const clearIdentityScopedState = () => {
     workspace.clear();
     workLogQueue.dispose();
-    setActivePersonFilter("all");
     setSelectedMemberId(null);
     setIsPersonMenuVisible(false);
     closeTaskEditor();
@@ -2032,7 +2002,7 @@ export default function App() {
     risks,
     setActiveTab,
     qaReports,
-    eventOptions,
+    eventOptions: scheduleOptions,
     setTimelineMilestoneFilter,
     setTimelineSubsystemFilter,
     timelineMilestoneFilter,
@@ -2145,7 +2115,6 @@ export default function App() {
     }));
     const projectOptions = projects.map((project) => ({ id: project.id, name: project.name }));
     const workstreamOptions = workstreams.filter((workstream) => workstream.projectId === taskEditor.taskDraft.projectId && !workstream.isArchived).map((workstream) => ({ id: workstream.id, name: workstream.name }));
-    const scheduleOptions = scheduleEntries.map((entry) => ({ id: `${entry.recordType}:${entry.id}`, name: `${entry.title} (${formatDateTime(entry.startDateTime)})` }));
     const scheduleNamesByRef = Object.fromEntries(scheduleEntries.map((entry) => [`${entry.recordType}:${entry.id}`, entry.title]));
 
     return (
@@ -2236,7 +2205,7 @@ export default function App() {
   };
 
   return (
-    <LocalizationProvider languageOverride={languageOverride}>
+    <LocalizationProvider>
       {isRestoringAuthSession ? null : !hasAuthenticated ? (
         <LoginScreen
           authCode={authCode}

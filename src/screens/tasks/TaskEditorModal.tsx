@@ -6,7 +6,7 @@ import { View, type StyleProp, type TextStyle, type ViewStyle } from "react-nati
 import { Text } from "../../i18n";
 import type { AppThemeColors } from "../../theme";
 import { TASK_PRIORITY_OPTIONS, TASK_STATUS_OPTIONS } from "../../ui/constants";
-import { isoToday } from "../../ui/helpers";
+import { localTodayDate } from "../../ui/helpers";
 import { styles } from "../../ui/styles";
 import type { Option } from "../../ui/types";
 import { AdvancedOptions, EditorModal } from "../../ui/editorWidgets";
@@ -113,7 +113,7 @@ export function TaskEditorModal({
           <ModalField
             label="Start date (YYYY-MM-DD)"
             onChangeText={(value) => setTaskDraft((current) => ({ ...current, startDate: value }))}
-            placeholder={isoToday()}
+            placeholder={localTodayDate()}
             value={taskDraft.startDate}
           />
           <ModalField

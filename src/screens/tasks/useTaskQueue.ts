@@ -1,4 +1,4 @@
-import { useMemo, useState, type SetStateAction } from "react";
+import { useCallback, useMemo, useState, type SetStateAction } from "react";
 import type { Member, Mechanism, Subsystem, Task, ResponsibleGroup } from "../../types/domain";
 import type { ArchiveFilterMode, BlockerFilterMode, SummaryChipData, ResponsibleGroupFilter } from "../../ui/types";
 import { localTodayDate, shiftDateByDays } from "../../ui/helpers";
@@ -12,7 +12,6 @@ type QueueInputs = {
   responsibleGroups: ResponsibleGroup[];
   purchaseTaskIds: Set<string>;
   canMentorApprove: boolean;
-  activePersonFilter: string;
   membersById: Record<string, Member>;
   mechanismsById: Record<string, Mechanism>;
   subsystemsById: Record<string, Subsystem>;
@@ -25,8 +24,12 @@ const initialFilters = {
   taskBlockerFilter: "all" as BlockerFilterMode,
 };
 
+export function matchesTaskArchive(task: Task, mode: ArchiveFilterMode) {
+  return mode === "all" || (mode === "archived") === (task.status === "complete");
+}
+
 export function useTaskQueue({ tasks, taskLoggedHoursById, activeResponsibleGroupId, responsibleGroups, purchaseTaskIds,
-  canMentorApprove, activePersonFilter, membersById, mechanismsById, subsystemsById }: QueueInputs) {
+  canMentorApprove, membersById, mechanismsById, subsystemsById }: QueueInputs) {
   const [filters, setFilters] = useState(initialFilters);
   const { taskSearch, taskStatusFilter, taskSubsystemFilter, taskOwnerFilter,
     taskPriorityFilter, taskArchiveFilter, taskBlockerFilter } = filters;
@@ -62,10 +65,8 @@ export function useTaskQueue({ tasks, taskLoggedHoursById, activeResponsibleGrou
     const search = taskSearch.trim().toLowerCase();
 
     const candidates = tasks.filter((task) => {
-      if (activePersonFilter !== "all" && task.ownerId !== activePersonFilter && task.mentorId !== activePersonFilter) return false;
       if (taskStatusFilter !== "all" && task.status !== taskStatusFilter) return false;
-      if (taskArchiveFilter === "active" && task.status === "complete") return false;
-      if (taskArchiveFilter === "archived" && task.status !== "complete") return false;
+      if (!matchesTaskArchive(task, taskArchiveFilter)) return false;
       if (taskBlockerFilter !== "all" && !indicatorsFor(task).flags[taskBlockerFilter]) return false;
       if (taskSubsystemFilter !== "all" && !task.subsystemIds.includes(taskSubsystemFilter)) return false;
       if (taskOwnerFilter !== "all" && task.ownerId !== taskOwnerFilter) return false;
@@ -81,13 +82,12 @@ export function useTaskQueue({ tasks, taskLoggedHoursById, activeResponsibleGrou
       activeResponsibleGroupId, responsibleGroups, canViewAllQueues: canMentorApprove, tasks: candidates,
     });
   }, [
-    activePersonFilter, activeResponsibleGroupId, canMentorApprove, indicatorsFor, membersById,
+    activeResponsibleGroupId, canMentorApprove, indicatorsFor, membersById,
     mechanismsById, responsibleGroups, subsystemsById, taskOwnerFilter, taskPriorityFilter,
     taskArchiveFilter, taskBlockerFilter, taskSearch, taskStatusFilter, taskSubsystemFilter, tasks,
   ]);
 
-  const { taskCount, taskSummary } = useMemo(() => {
-    let taskCount = 0;
+  const summarize = useCallback((visibleTasks: Task[]) => {
     let loggedHours = 0;
     let ready = 0;
     let readyQa = 0;
@@ -95,21 +95,18 @@ export function useTaskQueue({ tasks, taskLoggedHoursById, activeResponsibleGrou
     let waiting = 0;
     let overEstimate = 0;
     let complete = 0;
-    for (const section of taskQueueSections) {
-      taskCount += section.tasks.length;
-      for (const task of section.tasks) {
-        const indicators = indicatorsFor(task);
-        loggedHours += indicators.loggedHours;
-        if (indicators.flags["ready-now"]) ready++;
-        if (indicators.flags["ready-to-qa"]) readyQa++;
-        if (indicators.flags.blocked) blocked++;
-        if (indicators.flags["over-estimate"]) overEstimate++;
-        if (task.status === "waiting-for-qa") waiting++;
-        if (task.status === "complete") complete++;
-      }
+    for (const task of visibleTasks) {
+      const indicators = indicatorsFor(task);
+      loggedHours += indicators.loggedHours;
+      if (indicators.flags["ready-now"]) ready++;
+      if (indicators.flags["ready-to-qa"]) readyQa++;
+      if (indicators.flags.blocked) blocked++;
+      if (indicators.flags["over-estimate"]) overEstimate++;
+      if (task.status === "waiting-for-qa") waiting++;
+      if (task.status === "complete") complete++;
     }
-    const taskSummary = [
-      { label: "Visible tasks", value: String(taskCount) },
+    return [
+      { label: "Visible tasks", value: String(visibleTasks.length) },
       { label: "Ready now", value: String(ready) },
       { label: "Ready QA", value: String(readyQa) },
       { label: "Blocked", value: String(blocked) },
@@ -118,11 +115,15 @@ export function useTaskQueue({ tasks, taskLoggedHoursById, activeResponsibleGrou
       { label: "Over est.", value: String(overEstimate) },
       { label: "Complete", value: String(complete) },
     ] satisfies SummaryChipData[];
-    return { taskCount, taskSummary };
-  }, [indicatorsFor, taskQueueSections]);
+  }, [indicatorsFor]);
+
+  const { taskCount, taskSummary } = useMemo(() => {
+    const visibleTasks = taskQueueSections.flatMap(section => section.tasks);
+    return { taskCount: visibleTasks.length, taskSummary: summarize(visibleTasks) };
+  }, [summarize, taskQueueSections]);
 
   return {
-    filters, setFilter, indicatorsFor, taskCount, taskQueueSections, taskSummary,
+    filters, setFilter, indicatorsFor, summarize, taskCount, taskQueueSections, taskSummary,
     resetFilters: () => setFilters(initialFilters),
   };
 }

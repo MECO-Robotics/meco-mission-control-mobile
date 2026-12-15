@@ -1,5 +1,5 @@
 import type { Mechanism, PartInstance, Task, TaskDependency, TaskPriority, TaskStatus } from "../../types/domain";
-import { isoToday } from "../../ui/helpers";
+import { localTodayDate } from "../../ui/helpers";
 
 export type TaskDependencyDraft<T extends TaskDependency = TaskDependency> = T extends TaskDependency ? Omit<T, "id" | "taskId" | "createdAt"> : never;
 
@@ -34,8 +34,8 @@ export function buildTaskDraft(seed?: Partial<Task>): TaskDraft {
     scheduleRefs: [...(seed?.scheduleRefs ?? [])],
     ownerId: seed?.ownerId ?? "",
     mentorId: seed?.mentorId ?? "",
-    startDate: seed?.startDate ?? (seed ? "" : isoToday()),
-    dueDate: seed?.dueDate ?? (seed ? "" : isoToday()),
+    startDate: seed?.startDate ?? (seed ? "" : localTodayDate()),
+    dueDate: seed?.dueDate ?? (seed ? "" : localTodayDate()),
     priority: seed?.priority ?? "medium",
     status: seed?.status ?? "not-started",
     manufacturingDetails: seed?.manufacturingDetails ?? null,
