@@ -1,3 +1,5 @@
+import { useBrowseFilters } from "../../ui/useBrowseFilters";
+import { isTaskBlocked, isTaskOverdue } from "../../data/taskReadiness";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { Mechanism, Member, PurchaseItem, QaFinding, Risk, Subsystem, Task } from "../../types/domain";
 import { localTodayDate } from "../../ui/helpers";
@@ -27,10 +29,9 @@ type SubsystemCounts = {
 };
 
 export function useSubsystemBrowse({ subsystems, mechanisms, tasks, purchaseItems, qaFindings, risks, membersById, taskById }: Inputs) {
-  const [filters, setFilters] = useState<Readonly<Filters>>({ search: "" });
+  const { filters, updateFilters, resetFilters } = useBrowseFilters<Filters>({ search: "" });
   const [expandedId, setExpandedId] = useState(subsystems[0]?.id ?? "");
   const hasInitializedExpansion = useRef(subsystems.length > 0);
-  const updateFilters = (patch: Partial<Filters>) => setFilters((current) => ({ ...current, ...patch }));
   const toggleExpanded = (id: string) => setExpandedId((current) => current === id ? "" : id);
 
   useEffect(() => {
@@ -50,6 +51,7 @@ export function useSubsystemBrowse({ subsystems, mechanisms, tasks, purchaseItem
     return grouped;
   }, [mechanisms]);
 
+  const today = localTodayDate();
   const subsystemCountsById = useMemo(() => {
     const counts = Object.fromEntries(
       subsystems.map((subsystem) => [
@@ -67,7 +69,6 @@ export function useSubsystemBrowse({ subsystems, mechanisms, tasks, purchaseItem
         },
       ]),
     ) as Record<string, SubsystemCounts>;
-    const today = localTodayDate();
 
     for (const task of tasks) {
       for (const subsystemId of new Set(task.subsystemIds)) {
@@ -79,13 +80,9 @@ export function useSubsystemBrowse({ subsystems, mechanisms, tasks, purchaseItem
         bucket.tasks += 1;
         if (task.status !== "complete") {
           bucket.openTasks += 1;
+          if (isTaskBlocked(task)) bucket.blockedTasks += 1;
         }
-        if (task.status !== "complete" && (task.isBlocked || task.isWaitingOnDependency)) {
-          bucket.blockedTasks += 1;
-        }
-        if (task.status !== "complete" && task.dueDate !== null && task.dueDate < today) {
-          bucket.overdueTasks += 1;
-        }
+        if (isTaskOverdue(task, today)) bucket.overdueTasks += 1;
         if (task.status === "waiting-for-qa") {
           bucket.waitingQa += 1;
         }
@@ -140,7 +137,7 @@ export function useSubsystemBrowse({ subsystems, mechanisms, tasks, purchaseItem
     }
 
     return counts;
-  }, [purchaseItems, qaFindings, risks, subsystems, taskById, tasks]);
+  }, [purchaseItems, qaFindings, risks, subsystems, taskById, tasks, today]);
 
   const filteredSubsystems = useMemo(() => {
     const search = filters.search.trim().toLowerCase();
@@ -174,5 +171,5 @@ export function useSubsystemBrowse({ subsystems, mechanisms, tasks, purchaseItem
   })), [expandedId, filteredSubsystems, mechanismsBySubsystemId, subsystemCountsById]);
   const visibleMechanismCount = useMemo(() => rows.reduce((total, row) => total + row.mechanisms.length, 0), [rows]);
 
-  return { filters, updateFilters, toggleExpanded, rows, visibleMechanismCount };
+  return { filters, updateFilters, resetFilters, toggleExpanded, rows, visibleMechanismCount };
 }

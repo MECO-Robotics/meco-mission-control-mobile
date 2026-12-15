@@ -1,4 +1,4 @@
-import { isTaskBlocked } from "../../data/taskReadiness";
+import { isTaskBlocked, isTaskOverdue } from "../../data/taskReadiness";
 import { localTodayDate } from "../../ui/helpers";
 import type { ResponsibleGroup, Task } from "../../types/domain";
 
@@ -15,7 +15,7 @@ export function getTaskMetrics(tasks: Task[], today = localTodayDate()): TeamTas
   return {
     open: open.length,
     blocked: open.filter(isTaskBlocked).length,
-    overdue: open.filter((task) => task.dueDate !== null && task.dueDate < today).length,
+    overdue: open.filter((task) => isTaskOverdue(task, today)).length,
     remainingHours: open.reduce((sum, task) => sum + getRemainingHours(task), 0),
   };
 }

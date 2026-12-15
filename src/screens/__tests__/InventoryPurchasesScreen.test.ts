@@ -1,7 +1,9 @@
-import { render } from "@testing-library/react-native";
+import { fireEvent, render } from "@testing-library/react-native";
 import { createElement } from "react";
 import type { PurchaseItem } from "../../types/domain";
 import type { AppScreenProps } from "../types";
+import { usePurchaseBrowse } from "../inventory/usePurchaseBrowse";
+import { HomeScreen } from "../dashboard/HomeScreen";
 import { InventoryPurchasesScreen } from "../inventory/InventoryPurchasesScreen";
 
 const basePurchase: PurchaseItem = {
@@ -13,12 +15,15 @@ const basePurchase: PurchaseItem = {
 };
 
 function screen(item: PurchaseItem, canMentorApprove: boolean) {
-  return render(createElement(InventoryPurchasesScreen, ({
-    purchaseBrowse: { filters: { search: "", orderStatus: "all", vendorId: "all", approval: "all" }, updateFilters: jest.fn(), rows: [item], vendorOptions: [] },
-    appResponsiveStyles: {}, approvePurchaseItem: jest.fn(), canMentorApprove, editTagStyle: {}, taskById: {},
-    openCreatePurchaseEditor: jest.fn(), openEditPurchaseEditor: jest.fn(), themeColors: { surface: "white", border: "gray", ink: "black" },
-    transitionPurchaseItem: jest.fn(),
-  } as unknown) as AppScreenProps));
+  function Purchasing() {
+    const purchaseBrowse = usePurchaseBrowse({ items: [item], tasksById: {}, vendorsById: {} });
+    return createElement(InventoryPurchasesScreen, {
+      purchaseBrowse, appResponsiveStyles: {}, approvePurchaseItem: jest.fn(), canMentorApprove, editTagStyle: {}, taskById: {},
+      openCreatePurchaseEditor: jest.fn(), openEditPurchaseEditor: jest.fn(), themeColors: { surface: "white", border: "gray", ink: "black" },
+      transitionPurchaseItem: jest.fn(),
+    } as unknown as AppScreenProps);
+  }
+  return render(createElement(Purchasing));
 }
 
 test("mentors can approve a quoted purchase and can order it after approval", () => {
@@ -31,10 +36,23 @@ test("mentors can approve a quoted purchase and can order it after approval", ()
   expect(historical.getByText("Approve")).toBeTruthy();
   const historicalOrder = screen({ ...quoted, approvalStatus: "approved", sourceReference: "Season history" }, true);
   expect(historicalOrder.getByText("Mark ordered")).toBeTruthy();
+  const openEditPurchaseEditor = jest.fn();
+  const home = render(createElement(HomeScreen, {
+    appResponsiveStyles: {}, attendancePreview: [], tasks: [], taskById: {},
+    purchaseItems: [quoted, { ...basePurchase, id: "older", title: "Old motors" }], openEditPurchaseEditor,
+  } as unknown as AppScreenProps));
+  expect(home.queryByText("Old motors")).toBeNull();
+  fireEvent.press(home.getByText(quoted.title));
+  expect(openEditPurchaseEditor).toHaveBeenCalledWith(quoted);
+
   const pending = screen(quoted, true);
   expect(pending.getByText("Approve")).toBeTruthy();
   expect(pending.queryByText("Mark ordered")).toBeNull();
   const approved = screen({ ...quoted, approvalStatus: "approved" }, true);
   expect(approved.queryByText("Approve")).toBeNull();
   expect(approved.getByText("Mark ordered")).toBeTruthy();
+  const delivered = screen(basePurchase, true);
+  fireEvent.press(delivered.getByText("Filters"));
+  fireEvent.press(delivered.getByText("Delivered"));
+  expect(delivered.getByText(basePurchase.title)).toBeTruthy();
 });

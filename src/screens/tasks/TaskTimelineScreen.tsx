@@ -75,7 +75,7 @@ export function TaskTimelineScreen(props: TaskTimelineScreenProps) {
           value={timelineSubsystemFilter}
         />
         <OptionChipRow
-          allLabel="All milestones"
+          allLabel="All schedule items"
           onChange={setTimelineMilestoneFilter}
           options={eventOptions}
           value={timelineMilestoneFilter}
@@ -87,7 +87,7 @@ export function TaskTimelineScreen(props: TaskTimelineScreenProps) {
           value={queue.filters.taskArchiveFilter}
         />
       </FilterToolbar>
-      <SummaryRow chips={queue.taskSummary} />
+      <SummaryRow chips={queue.summarize(timelineTasks)} />
 
       {timelineTasks.map((task) => {
         const progress = timelineProgress(task.status);

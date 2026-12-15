@@ -22,35 +22,28 @@ import {
 } from "../../ui/ui";
 import type { WorkLogSortMode } from "../../ui/types";
 
-import type { AppScreenProps, WorkLogListItem } from "../types";
+import type { AppScreenProps } from "../types";
+
+const syncLabels = { failed: "SYNC FAILED", syncing: "SYNCING", pending: "PENDING" };
 
 export function WorkLogsScreen(props: AppScreenProps) {
   const {
     appResponsiveStyles,
     canMentorApprove,
     editTagStyle,
-    filteredWorkLogs,
+    workLogBrowse: { rows, summary, filters, updateFilters },
     membersById,
     openCreateWorkLogEditor,
     openWorkLogFromTimer,
     openEditWorkLogEditor,
     pauseWorkLogTimer,
     discardPausedWorkLogTimer,
-    setWorkLogSearch,
-    setWorkLogSortMode,
-    setWorkLogSubsystemFilter,
     startWorkLogTimer,
     subsystems,
     subsystemsById,
     taskById,
     themeColors,
-    workLogSearch,
-    workLogSortMode,
-    workLogSubsystemFilter,
-    workLogSummary,
     workLogTimer,
-    workTimerIsActive,
-    workTimerIsPaused,
   } = props;
   const [discardTimerId, setDiscardTimerId] = useState<string | null>(null);
   const [isAddMenuVisible, setIsAddMenuVisible] = useState(false);
@@ -66,23 +59,6 @@ export function WorkLogsScreen(props: AppScreenProps) {
     startWorkLogTimer();
   };
 
-  const getWorkLogSyncLabel = (workLog: WorkLogListItem) => {
-    if (workLog.syncStatus === "failed") {
-      return "SYNC FAILED";
-    }
-
-    if (workLog.syncStatus === "syncing") {
-      return "SYNCING";
-    }
-
-    if (workLog.syncStatus === "pending") {
-      return "PENDING";
-    }
-
-    return "OPEN";
-  };
-
-const renderScreen = () => {
   return (
     <WorkspacePanel
       title="Work logs"
@@ -106,7 +82,7 @@ const renderScreen = () => {
         </View>
       }
     >
-      {workTimerIsActive ? (
+      {workLogTimer ? (
         <View style={[styles.workTimerCard, appResponsiveStyles.rowCard]}>
           <View style={styles.queueRowHeader}>
             <View style={styles.queueRowPrimaryText}>
@@ -115,10 +91,10 @@ const renderScreen = () => {
                 <WorkLogTimerDisplay timer={workLogTimer} />
               </Text>
             </View>
-            <Text style={editTagStyle}>{workTimerIsPaused ? "PAUSED" : "RUNNING"}</Text>
+            <Text style={editTagStyle}>{workLogTimer.isPaused ? "PAUSED" : "RUNNING"}</Text>
           </View>
           <View style={styles.quickActionRow}>
-            {workTimerIsPaused && workLogTimer ? (
+            {workLogTimer.isPaused ? (
               discardTimerId === workLogTimer.id ? <View>
                 <Text accessibilityLiveRegion="polite" style={[styles.queueRowSubtitle, appResponsiveStyles.rowSubtitle]}>
                   Discard this elapsed time without creating a work log?
@@ -147,13 +123,13 @@ const renderScreen = () => {
         </View>
       ) : null}
 
-      <SummaryRow chips={workLogSummary} />
+      <SummaryRow chips={summary} />
 
-      {filteredWorkLogs.map((workLog) => {
+      {rows.map((workLog) => {
         const task = taskById[workLog.taskId];
         const subsystemName = task ? (subsystemsById[(task.subsystemIds[0] ?? "")]?.name ?? "Unknown") : "Unknown";
-        const isLocalDraft = Boolean(workLog.syncStatus);
-        const canEditWorkLog = isRecordedWorkLog(workLog) && (isLocalDraft
+        const editLabel = workLog.syncStatus ? syncLabels[workLog.syncStatus] : "OPEN";
+        const canEditWorkLog = isRecordedWorkLog(workLog) && (workLog.syncStatus
           ? workLog.syncStatus !== "syncing"
           : canMentorApprove);
         const people = workLog.participantIds
@@ -176,7 +152,7 @@ const renderScreen = () => {
                 <Text style={[styles.queueRowSubtitle, appResponsiveStyles.rowSubtitle]}>{workLog.recordType === "reconstructed" ? "Reconstructed coverage, no time recorded" : workLog.hours === null ? "Time not recorded" : `${workLog.hours.toFixed(1)}h logged`}</Text>
               </View>
               <Text style={editTagStyle}>
-                {canEditWorkLog ? getWorkLogSyncLabel(workLog) : "VIEW"}
+                {canEditWorkLog ? editLabel : "VIEW"}
               </Text>
             </View>
 
@@ -196,7 +172,7 @@ const renderScreen = () => {
         );
       })}
 
-      {filteredWorkLogs.length === 0 ? <EmptyState text="No work logs match the current filters." /> : null}
+      {rows.length === 0 ? <EmptyState text="No work logs match the current filters." /> : null}
 
       <InteractionNote steps={SUBVIEW_INTERACTION_GUIDANCE.worklogs} />
 
@@ -216,29 +192,23 @@ const renderScreen = () => {
             <Text style={[styles.modalTitle, { color: themeColors.ink }]}>Filters</Text>
             <FilterToolbar>
               <SearchField
-                onChangeText={setWorkLogSearch}
+                onChangeText={(search) => updateFilters({ search })}
                 placeholder="Search work logs"
-                value={workLogSearch}
+                value={filters.search}
               />
 
               <OptionChipRow
                 allLabel="All subsystems"
-                onChange={setWorkLogSubsystemFilter}
-                options={subsystems.map((subsystem) => ({
-                  id: subsystem.id,
-                  name: subsystem.name,
-                }))}
-                value={workLogSubsystemFilter}
+                onChange={(subsystemId) => updateFilters({ subsystemId })}
+                options={subsystems}
+                value={filters.subsystemId}
               />
 
               <OptionChipRow
                 allLabel="Sort"
-                onChange={(value) => setWorkLogSortMode(value as WorkLogSortMode)}
-                options={WORKLOG_SORT_OPTIONS.map((option) => ({
-                  id: option.id,
-                  name: option.name,
-                }))}
-                value={workLogSortMode}
+                onChange={(value) => updateFilters({ sort: value as WorkLogSortMode | "all" })}
+                options={WORKLOG_SORT_OPTIONS}
+                value={filters.sort}
               />
             </FilterToolbar>
           </Pressable>
@@ -266,7 +236,7 @@ const renderScreen = () => {
               >
                 <Text style={styles.quickActionButtonPrimaryLabel}>Add Work Log</Text>
               </Pressable>
-              {!workTimerIsActive && <Pressable onPress={startTimer} style={styles.quickActionButton}>
+              {!workLogTimer && <Pressable onPress={startTimer} style={styles.quickActionButton}>
                 <Text style={[styles.quickActionButtonLabel, appResponsiveStyles.quickActionButtonLabel]}>
                   Start Timer
                 </Text>
@@ -277,7 +247,4 @@ const renderScreen = () => {
       </Modal>
     </WorkspacePanel>
   );
-};
-
-  return renderScreen();
 }

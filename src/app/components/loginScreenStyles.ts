@@ -17,8 +17,8 @@ export const loginScreenStyles = StyleSheet.create({
   screenDark: {
     backgroundColor: loginColors.darkShell,
   },
-  safeArea: {
-    flex: 1,
+  content: {
+    flexGrow: 1,
     alignItems: "center",
     justifyContent: "center",
   },

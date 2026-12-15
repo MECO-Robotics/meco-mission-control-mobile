@@ -1,4 +1,5 @@
-import { useMemo, useState } from "react";
+import { useBrowseFilters } from "../../ui/useBrowseFilters";
+import { useMemo } from "react";
 import type { Material, PurchaseItem } from "../../types/domain";
 import type { MaterialRollup } from "../../ui/types";
 
@@ -10,11 +11,13 @@ type Inputs = { materials: Material[]; purchaseItems: PurchaseItem[]; kind?: Inv
 const defaultFilters: Filters = { search: "", category: "all", stock: "all" };
 
 export function useMaterialsBrowse({ materials, purchaseItems, kind = "materials" }: Inputs) {
-  const [filtersByKind, setFilters] = useState({ materials: defaultFilters, tools: defaultFilters });
-  const filters = filtersByKind[kind];
-  const updateFilters = (patch: Partial<Filters>) => setFilters((current) => ({
-    ...current, [kind]: { ...current[kind], ...patch },
-  }));
+  const materialFilters = useBrowseFilters(defaultFilters);
+  const toolFilters = useBrowseFilters(defaultFilters);
+  const { filters, updateFilters } = kind === "materials" ? materialFilters : toolFilters;
+  const resetFilters = () => {
+    materialFilters.resetFilters();
+    toolFilters.resetFilters();
+  };
   const materialRollups = useMemo(() => {
     const rows: MaterialRollup[] = [];
     const incoming = new Map<string, { count: number; quantity: number }>();
@@ -81,5 +84,5 @@ export function useMaterialsBrowse({ materials, purchaseItems, kind = "materials
     { lowStockCount: 0, suggestedRestockCount: 0 },
   ), [rows]);
 
-  return { kind, filters, updateFilters, rows, summary };
+  return { kind, filters, updateFilters, resetFilters, rows, summary };
 }

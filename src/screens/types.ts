@@ -6,9 +6,9 @@ import type { Dispatch, SetStateAction } from "react";
 import type { StyleProp, TextStyle, ViewStyle } from "react-native";
 
 import type { AppThemeColors } from "../theme";
-import type { WorkLogDraftSyncStatus } from "../services/workLogDraftSync";
-import type { Artifact, HelpRequest, Material, MaterialTransaction, Mechanism, Member, PartDefinition, PartInstance, Project, PurchaseItem, QaRequest, QaReport, ResponsibleGroup, Risk, RiskMutationPayload, RiskSeverity, Subsystem, Task, WorkLog, WorkType } from "../types/domain";
-import type { MaterialRollup, SummaryChipData, ViewTab, WorkLogSortMode } from "../ui/types";
+import type { useWorkLogBrowse } from "./worklogs/useWorkLogBrowse";
+import type { Artifact, HelpRequest, Material, MaterialTransaction, Mechanism, Member, PartDefinition, PartInstance, Project, PurchaseItem, QaRequest, QaReport, ResponsibleGroup, Risk, RiskMutationPayload, RiskSeverity, Season, Subsystem, Task, WorkLog } from "../types/domain";
+import type { MaterialRollup, SummaryChipData, ViewTab } from "../ui/types";
 import type { AttendanceStatus } from "../types/status";
 export type { AttendanceStatus } from "../types/status";
 
@@ -26,24 +26,7 @@ export type RiskRow = {
   title: string;
 };
 
-export type HomeActionItem = {
-  detail: string;
-  id: string;
-  label: string;
-  onPressTargetId: string;
-  priority: "critical" | "high" | "medium";
-  source: "purchase" | "task";
-  title: string;
-};
-
-export type WorkLogListItem = WorkLog & {
-  localDraftId?: string;
-  syncError?: string;
-  syncStatus?: WorkLogDraftSyncStatus;
-};
-
 type StateSetter<T> = Dispatch<SetStateAction<T>>;
-type TextSetter = StateSetter<string>;
 export type ResponsiveScreenStyles = {
   calloutBody: StyleProp<TextStyle>;
   calloutBox: StyleProp<ViewStyle>;
@@ -82,12 +65,9 @@ export interface AppScreenProps {
   attendanceSummary: SummaryChipData[];
   canMentorApprove: boolean;
   canSubmitQa: boolean;
-  workTypesById: Record<string, WorkType>;
   editTagStyle: StyleProp<TextStyle>;
-  filteredWorkLogs: WorkLogListItem[];
+  workLogBrowse: ReturnType<typeof useWorkLogBrowse>["browse"];
   helpRequests: HelpRequest[];
-  homeActionItems: HomeActionItem[];
-  homeTaskSummary: SummaryChipData[];
   isLandscapeCardLayout: boolean;
   isSyncing: boolean;
   mechanismsById: Record<string, Mechanism>;
@@ -97,6 +77,7 @@ export interface AppScreenProps {
   openCreateMemberEditor: (role?: Member["role"]) => void;
   mutate: <T = unknown>(path: string, init: RequestInit, onAcknowledged?: (response: T) => void) => Promise<boolean>;
   projects: Project[];
+  seasons: Season[];
   openCreatePartDefinitionEditor: () => void;
   openCreatePurchaseEditor: () => void;
   openCreateQaReportEditor: (taskId?: string, qaRequestId?: string) => void;
@@ -113,7 +94,6 @@ export interface AppScreenProps {
   openEditSubsystemEditor: (subsystem: Subsystem) => void;
   openEditTaskEditor: (task: Task) => void;
   openEditWorkLogEditor: (workLog: WorkLog) => void;
-  openDuplicateTaskEditor: (task: Task) => void;
   openMaterialRestockEditor: (row: MaterialRollup) => void;
   openTaskQueueFromTask: (task: Task) => void;
   partDefinitionsById: Record<string, PartDefinition>;
@@ -127,7 +107,6 @@ export interface AppScreenProps {
   riskSummary: SummaryChipData[];
   saveRisk: (id: string | null, payload: RiskMutationPayload) => Promise<boolean>;
   deleteRisk: (id: string) => Promise<boolean>;
-  rosterAdmins: Member[];
   rosterExternal: Member[];
   rosterMentors: Member[];
   rosterStudents: Member[];
@@ -135,10 +114,6 @@ export interface AppScreenProps {
   setActiveTab: StateSetter<ViewTab>;
   setAttendanceStatusByMemberId: StateSetter<Record<string, AttendanceStatus>>;
   setSelectedMemberId: StateSetter<string | null>;
-  setWorkLogSearch: TextSetter;
-  setWorkLogSortMode: StateSetter<WorkLogSortMode>;
-  setWorkLogSubsystemFilter: TextSetter;
-  shiftTaskDueDates: (tasksToShift: Task[], dayDelta: number) => Promise<void>;
   subsystems: Subsystem[];
   subsystemsById: Record<string, Subsystem>;
   syncFromBackend: () => Promise<void>;
@@ -146,14 +121,8 @@ export interface AppScreenProps {
   taskDependencies: import("../types/domain").TaskDependency[];
   tasks: Task[];
   themeColors: AppThemeColors;
-  workLogSearch: string;
   workLogs: WorkLog[];
-  workLogSortMode: WorkLogSortMode;
-  workLogSubsystemFilter: string;
-  workLogSummary: SummaryChipData[];
   workLogTimer: import("./worklogs/workLogTimer").WorkLogTimerState | null;
-  workTimerIsActive: boolean;
-  workTimerIsPaused: boolean;
   startWorkLogTimer: () => void;
   pauseWorkLogTimer: () => void;
   discardPausedWorkLogTimer: (timerId: string) => void;

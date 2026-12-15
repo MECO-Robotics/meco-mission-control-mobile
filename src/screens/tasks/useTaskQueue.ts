@@ -1,8 +1,8 @@
-import { useMemo, useState, type SetStateAction } from "react";
+import { useCallback, useMemo, useState, type SetStateAction } from "react";
 import type { Member, Mechanism, Subsystem, Task, ResponsibleGroup } from "../../types/domain";
 import type { ArchiveFilterMode, BlockerFilterMode, SummaryChipData, ResponsibleGroupFilter } from "../../ui/types";
-import { compareNullableDateStrings, localTodayDate, shiftDateByDays } from "../../ui/helpers";
-import { hasOpenTaskDependency, isTaskBlocked } from "../../data/taskReadiness";
+import { localTodayDate, shiftDateByDays } from "../../ui/helpers";
+import { hasOpenTaskDependency, isTaskBlocked, isTaskOverdue, isTaskReadyForQaPass } from "../../data/taskReadiness";
 import { buildTaskQueueSections } from "../../data/taskQueueOrdering";
 
 type QueueInputs = {
@@ -12,7 +12,6 @@ type QueueInputs = {
   responsibleGroups: ResponsibleGroup[];
   purchaseTaskIds: Set<string>;
   canMentorApprove: boolean;
-  activePersonFilter: string;
   membersById: Record<string, Member>;
   mechanismsById: Record<string, Mechanism>;
   subsystemsById: Record<string, Subsystem>;
@@ -25,32 +24,12 @@ const initialFilters = {
   taskBlockerFilter: "all" as BlockerFilterMode,
 };
 
-// Keep queue selection and its summary chips on the same readiness rules.
-function matchesBlockerFilter(task: Task, filter: BlockerFilterMode, loggedHours: number, purchaseTaskIds: Set<string>): boolean {
-  switch (filter) {
-    case "blocked": return task.isBlocked === true || task.isWaitingOnDependency === true;
-    case "clear": return task.isBlocked !== true && task.isWaitingOnDependency !== true;
-    case "over-estimate": return task.estimatedHours > 0 && loggedHours > task.estimatedHours;
-    case "overdue": return task.status !== "complete" && task.dueDate !== null && task.dueDate < localTodayDate();
-    case "due-soon": {
-      const today = localTodayDate();
-      return task.status !== "complete" && task.dueDate !== null && task.dueDate >= today && task.dueDate <= shiftDateByDays(today, 7);
-    }
-    case "dependency-wait": return hasOpenTaskDependency(task);
-    case "ready-now":
-      return task.status !== "complete" && task.status !== "waiting-for-qa" &&
-        !isTaskBlocked(task) && !hasOpenTaskDependency(task) && Boolean(task.ownerId);
-    case "ready-to-qa":
-      return task.status === "waiting-for-qa" && !isTaskBlocked(task) && !hasOpenTaskDependency(task);
-    case "needs-fabrication": return task.manufacturingDetails !== null;
-    case "needs-purchase": return purchaseTaskIds.has(task.id);
-    case "unassigned": return !task.ownerId;
-    case "all": return true;
-  }
+export function matchesTaskArchive(task: Task, mode: ArchiveFilterMode) {
+  return mode === "all" || (mode === "archived") === (task.status === "complete");
 }
 
 export function useTaskQueue({ tasks, taskLoggedHoursById, activeResponsibleGroupId, responsibleGroups, purchaseTaskIds,
-  canMentorApprove, activePersonFilter, membersById, mechanismsById, subsystemsById }: QueueInputs) {
+  canMentorApprove, membersById, mechanismsById, subsystemsById }: QueueInputs) {
   const [filters, setFilters] = useState(initialFilters);
   const { taskSearch, taskStatusFilter, taskSubsystemFilter, taskOwnerFilter,
     taskPriorityFilter, taskArchiveFilter, taskBlockerFilter } = filters;
@@ -59,117 +38,92 @@ export function useTaskQueue({ tasks, taskLoggedHoursById, activeResponsibleGrou
       [key]: typeof value === "function" ? value(current[key]) : value,
     }));
   };
-  const filteredTaskQueueCandidates = useMemo(() => {
-    const search = taskSearch.trim().toLowerCase();
-
-    return tasks
-      .filter((task) => {
-        if (
-          activePersonFilter !== "all" &&
-          task.ownerId !== activePersonFilter &&
-          task.mentorId !== activePersonFilter
-        ) {
-          return false;
-        }
-
-        if (taskStatusFilter !== "all" && task.status !== taskStatusFilter) {
-          return false;
-        }
-
-        if (taskArchiveFilter === "active" && task.status === "complete") {
-          return false;
-        }
-
-        if (taskArchiveFilter === "archived" && task.status !== "complete") {
-          return false;
-        }
-
-        if (!matchesBlockerFilter(task, taskBlockerFilter, taskLoggedHoursById[task.id] ?? task.actualHours, purchaseTaskIds)) {
-          return false;
-        }
-
-        if (taskSubsystemFilter !== "all" && !task.subsystemIds.includes(taskSubsystemFilter)) {
-          return false;
-        }
-
-        if (taskOwnerFilter !== "all" && task.ownerId !== taskOwnerFilter) {
-          return false;
-        }
-
-        if (taskPriorityFilter !== "all" && task.priority !== taskPriorityFilter) {
-          return false;
-        }
-
-        if (!search) {
-          return true;
-        }
-
-        const subsystemName = task.subsystemIds.map((id) => subsystemsById[id]?.name ?? "").join(" ");
-        const ownerName = task.ownerId ? (membersById[task.ownerId]?.name ?? "") : "";
-        const mechanismName = task.mechanismIds.map((id) => mechanismsById[id]?.name ?? "").join(" ");
-
-        return `${task.title} ${task.summary} ${subsystemName} ${ownerName} ${mechanismName}`
-          .toLowerCase()
-          .includes(search);
-      })
-      .sort((left, right) => compareNullableDateStrings(left.dueDate, right.dueDate));
-  }, [
-    activePersonFilter,
-    membersById,
-    mechanismsById,
-    subsystemsById,
-    taskOwnerFilter,
-    taskPriorityFilter,
-    taskArchiveFilter,
-    taskBlockerFilter,
-    taskLoggedHoursById,
-    taskSearch,
-    purchaseTaskIds,
-    taskStatusFilter,
-    taskSubsystemFilter,
-    tasks,
-  ]);
+  const today = localTodayDate();
+  const indicatorsFor = useMemo(() => {
+    const dueSoonThrough = shiftDateByDays(today, 7);
+    return (task: Task) => {
+      const loggedHours = taskLoggedHoursById[task.id] ?? task.actualHours;
+      const blocked = isTaskBlocked(task);
+      const flags = {
+        blocked,
+        clear: !blocked,
+        "over-estimate": task.estimatedHours > 0 && loggedHours > task.estimatedHours,
+        overdue: isTaskOverdue(task, today),
+        "due-soon": task.status !== "complete" && task.dueDate !== null && task.dueDate >= today && task.dueDate <= dueSoonThrough,
+        "dependency-wait": hasOpenTaskDependency(task),
+        "ready-now": task.status !== "complete" && task.status !== "waiting-for-qa" && !blocked && Boolean(task.ownerId),
+        "ready-to-qa": isTaskReadyForQaPass(task),
+        "needs-fabrication": task.manufacturingDetails !== null,
+        "needs-purchase": purchaseTaskIds.has(task.id),
+        unassigned: !task.ownerId,
+      } satisfies Record<Exclude<BlockerFilterMode, "all">, boolean>;
+      return { loggedHours, flags };
+    };
+  }, [purchaseTaskIds, taskLoggedHoursById, today]);
 
   const taskQueueSections = useMemo(() => {
-    return buildTaskQueueSections({
-      activeResponsibleGroupId,
-      responsibleGroups,
-      canViewAllQueues: canMentorApprove,
-      tasks: filteredTaskQueueCandidates,
+    const search = taskSearch.trim().toLowerCase();
+
+    const candidates = tasks.filter((task) => {
+      if (taskStatusFilter !== "all" && task.status !== taskStatusFilter) return false;
+      if (!matchesTaskArchive(task, taskArchiveFilter)) return false;
+      if (taskBlockerFilter !== "all" && !indicatorsFor(task).flags[taskBlockerFilter]) return false;
+      if (taskSubsystemFilter !== "all" && !task.subsystemIds.includes(taskSubsystemFilter)) return false;
+      if (taskOwnerFilter !== "all" && task.ownerId !== taskOwnerFilter) return false;
+      if (taskPriorityFilter !== "all" && task.priority !== taskPriorityFilter) return false;
+      if (!search) return true;
+
+      const subsystemName = task.subsystemIds.map((id) => subsystemsById[id]?.name ?? "").join(" ");
+      const ownerName = task.ownerId ? (membersById[task.ownerId]?.name ?? "") : "";
+      const mechanismName = task.mechanismIds.map((id) => mechanismsById[id]?.name ?? "").join(" ");
+      return `${task.title} ${task.summary} ${subsystemName} ${ownerName} ${mechanismName}`.toLowerCase().includes(search);
     });
-  }, [activeResponsibleGroupId, responsibleGroups, canMentorApprove, filteredTaskQueueCandidates]);
+    return buildTaskQueueSections({
+      activeResponsibleGroupId, responsibleGroups, canViewAllQueues: canMentorApprove, tasks: candidates,
+    });
+  }, [
+    activeResponsibleGroupId, canMentorApprove, indicatorsFor, membersById,
+    mechanismsById, responsibleGroups, subsystemsById, taskOwnerFilter, taskPriorityFilter,
+    taskArchiveFilter, taskBlockerFilter, taskSearch, taskStatusFilter, taskSubsystemFilter, tasks,
+  ]);
 
-  const filteredTaskQueue = useMemo(() => {
-    return taskQueueSections.flatMap((section) => section.tasks);
-  }, [taskQueueSections]);
-
-  const taskSummary = useMemo(() => {
-    const countMatching = (filter: BlockerFilterMode) => filteredTaskQueue.filter((task) =>
-      matchesBlockerFilter(task, filter, taskLoggedHoursById[task.id] ?? task.actualHours, purchaseTaskIds),
-    ).length;
-    const waiting = filteredTaskQueue.filter(
-      (task) => task.status === "waiting-for-qa",
-    ).length;
-    const complete = filteredTaskQueue.filter((task) => task.status === "complete").length;
-    const loggedHours = filteredTaskQueue.reduce(
-      (sum, task) => sum + (taskLoggedHoursById[task.id] ?? task.actualHours),
-      0,
-    );
-
+  const summarize = useCallback((visibleTasks: Task[]) => {
+    let loggedHours = 0;
+    let ready = 0;
+    let readyQa = 0;
+    let blocked = 0;
+    let waiting = 0;
+    let overEstimate = 0;
+    let complete = 0;
+    for (const task of visibleTasks) {
+      const indicators = indicatorsFor(task);
+      loggedHours += indicators.loggedHours;
+      if (indicators.flags["ready-now"]) ready++;
+      if (indicators.flags["ready-to-qa"]) readyQa++;
+      if (indicators.flags.blocked) blocked++;
+      if (indicators.flags["over-estimate"]) overEstimate++;
+      if (task.status === "waiting-for-qa") waiting++;
+      if (task.status === "complete") complete++;
+    }
     return [
-      { label: "Visible tasks", value: String(filteredTaskQueue.length) },
-      { label: "Ready now", value: String(countMatching("ready-now")) },
-      { label: "Ready QA", value: String(countMatching("ready-to-qa")) },
-      { label: "Blocked", value: String(countMatching("blocked")) },
+      { label: "Visible tasks", value: String(visibleTasks.length) },
+      { label: "Ready now", value: String(ready) },
+      { label: "Ready QA", value: String(readyQa) },
+      { label: "Blocked", value: String(blocked) },
       { label: "Waiting QA", value: String(waiting) },
       { label: "Logged", value: `${loggedHours.toFixed(1)}h` },
-      { label: "Over est.", value: String(countMatching("over-estimate")) },
+      { label: "Over est.", value: String(overEstimate) },
       { label: "Complete", value: String(complete) },
     ] satisfies SummaryChipData[];
-  }, [filteredTaskQueue, taskLoggedHoursById, purchaseTaskIds]);
+  }, [indicatorsFor]);
+
+  const { taskCount, taskSummary } = useMemo(() => {
+    const visibleTasks = taskQueueSections.flatMap(section => section.tasks);
+    return { taskCount: visibleTasks.length, taskSummary: summarize(visibleTasks) };
+  }, [summarize, taskQueueSections]);
 
   return {
-    filters, setFilter, filteredTaskQueue, taskQueueSections, taskSummary,
+    filters, setFilter, indicatorsFor, summarize, taskCount, taskQueueSections, taskSummary,
     resetFilters: () => setFilters(initialFilters),
   };
 }

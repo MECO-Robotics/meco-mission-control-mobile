@@ -1,3 +1,4 @@
+import { eligibleTaskMentors, eligibleTaskOwners } from "../../data/taskPeople";
 import { Callout } from "../../ui/Callout";
 import { ActionButton } from "../../ui/ActionButton";
 import { useMemo, useState } from "react";
@@ -30,18 +31,17 @@ import {
 
 type TaskQueueScreenProps = Pick<TaskScreenProps,
   | "queue" | "activeResponsibleGroupId" | "activeResponsibleGroupLabel" | "appResponsiveStyles"
-  | "canReassignTasks" | "claimTask"
+  | "assignmentFor" | "claimTask"
   | "workTypesById" | "editTagStyle" | "eventsById" | "workstreamsById"
   | "isCompactLayout" | "isLandscapeCardLayout"
   | "mechanismsById" | "milestonesById" | "members" | "membersById"
   | "openCreateTaskEditor" | "openCreateWorkLogEditor" | "openEditTaskEditor"
   | "partInstancesById" | "partDefinitionsById" | "requestHelp" | "requestTaskQa"
-  | "reassignTask" | "releaseTask" | "rosterMentors"
-  | "rosterStudents" | "setActiveResponsibleGroupId"
-  | "canSubmitQa" | "qaRequests" | "openCreateQaReportEditor" | "signedInMember" | "startTask"
+  | "reassignTask" | "releaseTask" | "projectsById"
+  | "setActiveResponsibleGroupId"
+  | "canSubmitQa" | "qaRequests" | "openCreateQaReportEditor" | "startTask"
   | "subsystems" | "subsystemsById" | "responsibleGroups"
   | "taskById" | "taskDependencies"
-  | "taskLoggedHoursById"
   | "risks" | "setActiveTab"
   | "themeColors" | "qaReports"
 >;
@@ -53,7 +53,7 @@ export function TaskQueueScreen(props: TaskQueueScreenProps) {
     responsibleGroups,
     activeResponsibleGroupLabel,
     appResponsiveStyles,
-    canReassignTasks,
+    assignmentFor,
     claimTask,
     workTypesById,
     workstreamsById,
@@ -74,19 +74,16 @@ export function TaskQueueScreen(props: TaskQueueScreenProps) {
     requestTaskQa,
     reassignTask,
     releaseTask,
-    rosterMentors,
-    rosterStudents,
+    projectsById,
     setActiveResponsibleGroupId,
     canSubmitQa,
     qaRequests,
     openCreateQaReportEditor,
-    signedInMember,
     startTask,
     subsystems,
     subsystemsById,
     taskById,
     taskDependencies,
-    taskLoggedHoursById,
     risks,
     setActiveTab,
     themeColors,
@@ -95,23 +92,24 @@ export function TaskQueueScreen(props: TaskQueueScreenProps) {
   const [selectedQaTaskId, setSelectedQaTaskId] = useState<string | null>(null);
   const [helpRequestTask, setHelpRequestTask] = useState<Task | null>(null);
   const [isFiltersOpen, setIsFiltersOpen] = useState(false);
-  const { filteredTaskQueue, taskQueueSections, taskSummary, resetFilters } = queue;
+  const { taskCount, taskQueueSections, taskSummary, resetFilters } = queue;
   const sortedQaReviews = useMemo(() => sortQaReviews(qaReports, taskById, taskDependencies), [qaReports, taskById, taskDependencies]);
   const selectedQaReview = selectedQaTaskId
     ? sortedQaReviews.find((review) => getQaReviewTaskId(review) === selectedQaTaskId) ?? null
     : null;
   const filterKey = JSON.stringify([activeResponsibleGroupId, queue.filters]);
   const [pagination, setPagination] = useState({ filterKey, page: 0 });
-  const taskCount = taskQueueSections.reduce((count, section) => count + section.tasks.length, 0);
   const pageCount = Math.max(1, Math.ceil(taskCount / TASK_QUEUE_PAGE_SIZE));
   const page = pagination.filterKey === filterKey ? Math.min(pagination.page, pageCount - 1) : 0;
   if (pagination.filterKey !== filterKey || pagination.page !== page) setPagination({ filterKey, page });
   const visibleSections = getVisibleTaskQueueSections(taskQueueSections, page);
 
   const taskReassignModal = useTaskReassignModal({ reassignTask });
+  const rosterMentors = helpRequestTask ? eligibleTaskMentors(members, projectsById[helpRequestTask.projectId]?.seasonId) : [];
+  const reassignTaskSeason = taskReassignModal.task ? projectsById[taskReassignModal.task.projectId]?.seasonId : undefined;
   const mentorOptions = rosterMentors.map((mentor) => ({ id: mentor.id, name: mentor.name }));
   const defaultHelpMentorId = getDefaultHelpMentorId(helpRequestTask, rosterMentors);
-  const reassignOwnerOptions = rosterStudents.map((member) => ({
+  const reassignOwnerOptions = eligibleTaskOwners(members, reassignTaskSeason).map((member) => ({
     id: member.id,
     name: member.name,
   }));
@@ -147,7 +145,7 @@ export function TaskQueueScreen(props: TaskQueueScreenProps) {
 
   const taskCardContext = {
     appResponsiveStyles,
-    canReassignTasks,
+    assignmentFor,
     canSubmitQa,
     claimTask,
     workTypesById,
@@ -167,12 +165,10 @@ export function TaskQueueScreen(props: TaskQueueScreenProps) {
     qaReports,
     releaseTask,
     requestTaskQa,
-    signedInMember,
     startTask,
     subsystemsById,
     taskById,
     taskDependencies,
-    taskLoggedHoursById,
     risks,
     setActiveTab,
     themeColors,
@@ -258,6 +254,7 @@ const renderScreen = () => {
             <TaskQueueCard
               key={task.id}
               task={task}
+              indicators={queue.indicatorsFor(task)}
               context={taskCardContext}
               actions={taskCardActions}
             />
@@ -265,7 +262,7 @@ const renderScreen = () => {
         </View>
       ))}
 
-      {filteredTaskQueue.length === 0 ? (
+      {taskCount === 0 ? (
         <View style={[styles.calloutBox, appResponsiveStyles.calloutBox]}>
           <Text style={[styles.calloutTitle, appResponsiveStyles.calloutTitle]}>
             No matching tasks

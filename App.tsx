@@ -1,3 +1,4 @@
+import { useWorkLogBrowse } from "./src/screens/worklogs/useWorkLogBrowse";
 import { useSubsystemBrowse } from "./src/screens/robot/useSubsystemBrowse";
 import { useMaterialsBrowse } from "./src/screens/inventory/useMaterialsBrowse";
 import { usePartsBrowse } from "./src/screens/inventory/usePartsBrowse";
@@ -6,7 +7,7 @@ import { useMilestoneEditor, type MilestonePayload } from "./src/app/editorModal
 import { formatHoursFromTimer, getWorkLogTimerElapsedMs, type WorkLogTimerState } from "./src/screens/worklogs/workLogTimer";
 import { getAutoTaskStatus, isTaskBlocked } from "./src/data/taskReadiness";
 import { useTaskEditor } from "./src/screens/tasks/useTaskEditor";
-import { eligibleTaskMentors, eligibleTaskOwners } from "./src/data/taskPeople";
+import { canOwnTask, eligibleTaskMentors, eligibleTaskOwners } from "./src/data/taskPeople";
 import { createWorkLogQueue } from "./src/services/workLogQueue";
 import { createWorkspaceState } from "./src/app/workspaceState";
 import { getSessionPermissions } from "./src/data/sessionPermissions";
@@ -22,12 +23,9 @@ import {
   buildDateTime,
   buildWorkLogDraft,
   compareNullableDateStrings,
-  formatDate,
   formatDateTime,
-  isoToday,
   localTodayDate,
   splitList,
-  shiftDateByDays,
 } from "./src/ui/helpers";
 import { getResponsiveMetrics, scaleFont } from "./src/ui/responsive";
 import { styles } from "./src/ui/styles";
@@ -40,10 +38,9 @@ import type {
   SchedulePresentation,
   ViewTab,
   WorkLogDraft,
-  WorkLogSortMode,
 } from "./src/ui/types";
 import { AppThemeProvider } from "./src/ui/themeContext";
-import { LocalizationProvider, type LanguageCode } from "./src/i18n";
+import { LocalizationProvider } from "./src/i18n";
 import {
   ApiNetworkError,
   ApiRequestError,
@@ -82,7 +79,6 @@ import type {
   SessionResponse,
   SessionUser,
   Task,
-  TaskDependency,
   Workstream,
   WorkType,
   WorkLog,
@@ -91,15 +87,12 @@ import {
   AUTH_REQUEST_TIMEOUT_MS,
   RISK_PRIORITY_RANK,
   backendReachabilityAfterError,
-  buildSubsystemOptions,
   buildTaskById,
   buildScheduleEntries,
   getClientErrorMessage,
   getEmailCodeVerificationErrorMessage,
   getWorkLogDraftOwnerKey,
   hasRequiredEmailDomain,
-  isWorkLogDraftOwnedBy,
-  mapPendingWorkLogDraftToWorkLog,
   normalizeRequiredEmailDomain,
   parseClientError,
   type BackendReachability,
@@ -113,7 +106,7 @@ import {
   type EmailCodeStartResponse,
   type ThemePreferenceResponse,
 } from "./src/app/authConfigModel";
-import { useTaskQueue } from "./src/screens/tasks/useTaskQueue";
+import { matchesTaskArchive, useTaskQueue } from "./src/screens/tasks/useTaskQueue";
 import { TasksScreen } from "./src/screens/tasks/TasksScreen";
 import type { TaskScreenProps } from "./src/screens/tasks/taskScreenTypes";
 import { ActiveTabContent } from "./src/app/components/ActiveTabContent";
@@ -135,7 +128,7 @@ import { TaskEditorModal } from "./src/screens/tasks/TaskEditorModal";
 import { WorkLogEditorModal } from "./src/app/editorModals/WorkLogEditorModal";
 
 import { appThemes, type AppThemeName } from "./src/theme";
-import type { AppScreenProps, AttendanceStatus, WorkLogListItem } from "./src/screens/types";
+import type { AppScreenProps, AttendanceStatus } from "./src/screens/types";
 import {
   enqueuePendingWorkLogDraft,
   isRecordedWorkLog,
@@ -352,12 +345,10 @@ export default function App() {
   const [attendanceStatusByMemberId, setAttendanceStatusByMemberId] =
     useState<Record<string, AttendanceStatus>>({});
   const [themeOverride, setThemeOverride] = useState<AppThemeName | null>(null);
-  const [languageOverride] = useState<LanguageCode | null>(null);
-  const [activePersonFilter, setActivePersonFilter] = useState("all");
 
   const [workspace] = useState(createWorkspaceState);
   const {
-    members, subsystems, projects, workTypes, responsibleGroups, workstreams, vendors, mechanisms,
+    members, subsystems, seasons, projects, workTypes, responsibleGroups, workstreams, vendors, mechanisms,
     tasks, taskDependencies, events, meetings, milestones, workLogs, materials, materialTransactions,
     manufacturingProcesses, purchaseItems, partDefinitions, partInstances, risks, reports, qaFindings,
     artifacts, qaRequests,
@@ -399,11 +390,6 @@ export default function App() {
   const [milestoneSortField, setMilestoneSortField] =
     useState<MilestoneSortField>("startDateTime");
   const [milestoneSortOrder, setMilestoneSortOrder] = useState<"asc" | "desc">("asc");
-
-  const [workLogSearch, setWorkLogSearch] = useState("");
-  const [workLogSubsystemFilter, setWorkLogSubsystemFilter] = useState("all");
-  const [workLogSortMode, setWorkLogSortMode] =
-    useState<WorkLogSortMode>("recent");
 
   const [selectedMemberId, setSelectedMemberId] = useState<string | null>(null);
 
@@ -1003,20 +989,11 @@ export default function App() {
   );
   const signedInEmailInitial =
     sessionUser?.email.trim().charAt(0).toUpperCase() || "M";
-  const visiblePendingWorkLogDrafts = useMemo(
-    () =>
-      pendingWorkLogDrafts.filter((draft) =>
-        isWorkLogDraftOwnedBy(draft, activeWorkLogDraftOwnerKey),
-      ),
-    [activeWorkLogDraftOwnerKey, pendingWorkLogDrafts],
-  );
-
   const subsystemsById = useMemo(() => {
     return Object.fromEntries(
       subsystems.map((subsystem) => [subsystem.id, subsystem]),
     ) as Record<string, (typeof subsystems)[number]>;
   }, [subsystems]);
-  const taskSubsystemOptions = useMemo(() => buildSubsystemOptions(subsystems), [subsystems]);
 
   const workTypesById = useMemo(() => Object.fromEntries(workTypes.map((workType) => [workType.id, workType])) as Record<string, WorkType>, [workTypes]);
   const workstreamsById = useMemo(() => Object.fromEntries(workstreams.map((workstream) => [workstream.id, workstream])) as Record<string, Workstream>, [workstreams]);
@@ -1054,36 +1031,20 @@ export default function App() {
     return buildTaskById(tasks);
   }, [tasks]);
   const taskEditor = useTaskEditor({ mechanisms, partInstances, projects, tasks, taskById, taskDependencies, members, membersById, workTypes,
-    subsystemsById, taskSubsystemOptions, activeResponsibleGroupId, setActiveResponsibleGroupId,
+    subsystemsById, responsibleGroups, activeResponsibleGroupId, setActiveResponsibleGroupId,
     request: authenticatedRequestJson, refresh: () => refreshWorkspaceFromServer(apiToken),
   });
-  const { openCreateTaskEditor, openEditTaskEditor, openDuplicateTaskEditor, closeTaskEditor } = taskEditor;
-  const workLogsForDisplay = useMemo<WorkLogListItem[]>(() => {
-    const localDraftRows = reconcilePendingWorkLogDrafts(visiblePendingWorkLogDrafts, submittedByMember(workLogs, submissionActor), activeWorkLogDraftOwnerKey)
-      .map(mapPendingWorkLogDraftToWorkLog);
-
-    return [...localDraftRows, ...workLogs];
-  }, [visiblePendingWorkLogDrafts, workLogs, activeWorkLogDraftOwnerKey, submissionActor]);
-  const failedWorkLogDraftCount = useMemo(
-    () => visiblePendingWorkLogDrafts.filter((draft) => draft.status === "failed").length,
-    [visiblePendingWorkLogDrafts],
-  );
-  const activeResponsibleGroupIdTasks = useMemo(() => activeResponsibleGroupId === "all"
-    ? tasks : tasks.filter((task) => task.responsibleGroupId === activeResponsibleGroupId), [activeResponsibleGroupId, tasks]);
+  const { openCreateTaskEditor, openEditTaskEditor, closeTaskEditor } = taskEditor;
   const activeResponsibleGroupLabel =
     responsibleGroups.find((group) => group.id === activeResponsibleGroupId)?.name ?? "All groups";
-  const taskLoggedHoursById = useMemo(() => {
-    return workLogsForDisplay.reduce<Record<string, number>>((hoursByTaskId, workLog) => {
-      if (workLog.recordType !== "reconstructed" && workLog.hours !== null) {
-        hoursByTaskId[workLog.taskId] = (hoursByTaskId[workLog.taskId] ?? 0) + workLog.hours;
-      }
-      return hoursByTaskId;
-    }, {});
-  }, [workLogsForDisplay]);
+  const { browse: workLogBrowse, taskLoggedHoursById } = useWorkLogBrowse({
+    workLogs, drafts: pendingWorkLogDrafts, ownerKey: activeWorkLogDraftOwnerKey, submissionActor,
+    membersById, subsystemsById, taskById,
+  });
 
   const purchaseTaskIds = useMemo(() => new Set(purchaseItems.flatMap((item) => item.taskId ? [item.taskId] : [])), [purchaseItems]);
   const taskQueue = useTaskQueue({ tasks, taskLoggedHoursById, activeResponsibleGroupId, responsibleGroups, purchaseTaskIds,
-    canMentorApprove, activePersonFilter, membersById, mechanismsById, subsystemsById });
+    canMentorApprove, membersById, mechanismsById, subsystemsById });
   const { taskArchiveFilter } = taskQueue.filters;
 
   const filteredMilestones = useMemo(() => {
@@ -1151,123 +1112,18 @@ export default function App() {
     ] satisfies SummaryChipData[];
   }, [filteredMilestones]);
 
-  const eventOptions = useMemo(() => {
-    return scheduleEntries.map((event) => ({
-      id: event.id,
-      name: `${event.title} (${formatDateTime(event.startDateTime)})`,
-    }));
-  }, [scheduleEntries]);
+  const scheduleOptions = useMemo(() => scheduleEntries.map(entry => ({
+    id: `${entry.recordType}:${entry.id}`,
+    name: `${entry.title} (${formatDateTime(entry.startDateTime)})`,
+  })), [scheduleEntries]);
 
-  const timelineTasks = useMemo(() => {
-    return [...activeResponsibleGroupIdTasks]
-      .filter((task) => {
-        if (activePersonFilter === "all") {
-          return true;
-        }
-
-        return task.ownerId === activePersonFilter || task.mentorId === activePersonFilter;
-      })
-      .filter((task) =>
-        timelineSubsystemFilter === "all" ? true : task.subsystemIds.includes(timelineSubsystemFilter),
-      )
-      .filter((task) =>
-        timelineMilestoneFilter === "all" ? true : task.scheduleRefs.some((ref) => ref.id === timelineMilestoneFilter),
-      )
-      .filter((task) => taskArchiveFilter === "all" ||
-        (taskArchiveFilter === "archived" ? task.status === "complete" : task.status !== "complete"))
-      .sort((left, right) => compareNullableDateStrings(left.dueDate, right.dueDate));
-  }, [activeResponsibleGroupIdTasks, activePersonFilter, taskArchiveFilter, timelineMilestoneFilter, timelineSubsystemFilter]);
-
-  const filteredWorkLogs = useMemo(() => {
-    const search = workLogSearch.trim().toLowerCase();
-
-    const filtered = workLogsForDisplay.filter((workLog) => {
-      const task = taskById[workLog.taskId];
-
-      if (
-        activePersonFilter !== "all" &&
-        !workLog.participantIds.includes(activePersonFilter)
-      ) {
-        return false;
-      }
-
-      if (workLogSubsystemFilter !== "all" && !task?.subsystemIds.includes(workLogSubsystemFilter)) {
-        return false;
-      }
-
-      if (!search) {
-        return true;
-      }
-
-      const participantNames = workLog.participantIds
-        .map((participantId) => membersById[participantId]?.name ?? "")
-        .join(" ");
-      const taskText = `${task?.title ?? ""} ${task?.summary ?? ""}`;
-      const subsystemText = task?.subsystemIds.map((id) => subsystemsById[id]?.name ?? "").join(" ") ?? "";
-
-      return `${workLog.notes} ${taskText} ${participantNames} ${subsystemText}`
-        .toLowerCase()
-        .includes(search);
-    });
-
-    return filtered.sort((left, right) => {
-      if (workLogSortMode === "oldest") {
-        return (left.date ?? "").localeCompare(right.date ?? "");
-      }
-
-      if (workLogSortMode === "longest") {
-        return (right.hours ?? -1) - (left.hours ?? -1) || (right.date ?? "").localeCompare(left.date ?? "");
-      }
-
-      if (workLogSortMode === "shortest") {
-        return (left.hours ?? Number.POSITIVE_INFINITY) - (right.hours ?? Number.POSITIVE_INFINITY) || (right.date ?? "").localeCompare(left.date ?? "");
-      }
-
-      return (right.date ?? "").localeCompare(left.date ?? "");
-    });
-  }, [
-    activePersonFilter,
-    membersById,
-    subsystemsById,
-    taskById,
-    workLogsForDisplay,
-    workLogSearch,
-    workLogSortMode,
-    workLogSubsystemFilter,
-  ]);
-
-  const workLogSummary = useMemo(() => {
-    const participantIds = new Set<string>();
-    const taskIds = new Set<string>();
-    const totalHours = filteredWorkLogs.reduce((sum, workLog) => {
-      taskIds.add(workLog.taskId);
-      workLog.participantIds.forEach((participantId) => participantIds.add(participantId));
-      return sum + (workLog.recordType === "reconstructed" ? 0 : workLog.hours ?? 0);
-    }, 0);
-
-    const summary: SummaryChipData[] = [
-      { label: "Entries", value: String(filteredWorkLogs.length) },
-      { label: "Tracked hours", value: `${totalHours.toFixed(1)}h` },
-      { label: "People", value: String(participantIds.size) },
-      { label: "Tasks", value: String(taskIds.size) },
-    ];
-
-    if (visiblePendingWorkLogDrafts.length > 0) {
-      summary.push({
-        label: "Drafts",
-        value: String(visiblePendingWorkLogDrafts.length),
-      });
-    }
-
-    if (failedWorkLogDraftCount > 0) {
-      summary.push({
-        label: "Sync failed",
-        value: String(failedWorkLogDraftCount),
-      });
-    }
-
-    return summary;
-  }, [failedWorkLogDraftCount, filteredWorkLogs, visiblePendingWorkLogDrafts.length]);
+  const timelineTasks = useMemo(() => tasks.filter(task =>
+    (activeResponsibleGroupId === "all" || task.responsibleGroupId === activeResponsibleGroupId) &&
+    (timelineSubsystemFilter === "all" || task.subsystemIds.includes(timelineSubsystemFilter)) &&
+    (timelineMilestoneFilter === "all" || task.scheduleRefs.some(ref => `${ref.kind}:${ref.id}` === timelineMilestoneFilter)) &&
+    matchesTaskArchive(task, taskArchiveFilter),
+  ).sort((left, right) => compareNullableDateStrings(left.dueDate, right.dueDate)),
+  [activeResponsibleGroupId, tasks, taskArchiveFilter, timelineMilestoneFilter, timelineSubsystemFilter]);
 
   const vendorsById = useMemo(() => Object.fromEntries(vendors.map((vendor) => [vendor.id, vendor])), [vendors]);
   const purchaseBrowse = usePurchaseBrowse({ items: purchaseItems, tasksById: taskById, vendorsById });
@@ -1300,115 +1156,7 @@ export default function App() {
   const rosterMentors = members.filter(
     (member) => member.role === "mentor" || member.role === "admin",
   );
-  const rosterAdmins = members.filter((member) => member.role === "admin");
   const rosterExternal = members.filter((member) => member.role === "external");
-  const homeActionItems = useMemo(() => {
-    const today = localTodayDate();
-    const dueSoonDate = shiftDateByDays(today, 3);
-
-    const taskActions = tasks
-      .filter((task) => task.status !== "complete")
-      .flatMap((task) => {
-        const subsystemName = subsystemsById[(task.subsystemIds[0] ?? "")]?.name ?? "FRC work";
-        const ownerName = task.ownerId
-          ? (membersById[task.ownerId]?.name ?? "Unassigned")
-          : "Unassigned";
-        const openDependencies = taskDependencies.filter((edge): edge is Extract<TaskDependency, { kind: "task" }> => edge.taskId === task.id && edge.kind === "task" && edge.dependencyType === "hard")
-          .filter((edge) => taskById[edge.refId]?.status !== edge.requiredState)
-          .map((edge) => taskById[edge.refId])
-          .filter((dependency): dependency is Task => Boolean(dependency))
-          .filter((dependency) => dependency.status !== "complete");
-        const actions = [];
-
-        if (task.isBlocked) {
-          actions.push({
-            detail: `${subsystemName} - ${ownerName} - unresolved risk or dependency`,
-            id: `blocked-${task.id}`,
-            label: "Blocked task",
-            onPressTargetId: task.id,
-            priority: "critical" as const,
-            source: "task" as const,
-            title: task.title,
-          });
-        } else if (task.dueDate && task.dueDate < today) {
-          actions.push({
-            detail: `${subsystemName} - ${ownerName} - was due ${formatDate(task.dueDate)}`,
-            id: `overdue-${task.id}`,
-            label: "Overdue",
-            onPressTargetId: task.id,
-            priority: "critical" as const,
-            source: "task" as const,
-            title: task.title,
-          });
-        } else if (task.status === "waiting-for-qa") {
-          actions.push({
-            detail: `${subsystemName} - ${ownerName} - needs a QA decision`,
-            id: `qa-${task.id}`,
-            label: "Waiting QA",
-            onPressTargetId: task.id,
-            priority: "high" as const,
-            source: "task" as const,
-            title: task.title,
-          });
-        } else if (task.isWaitingOnDependency) {
-          actions.push({
-            detail: `${subsystemName} - ${ownerName} - waiting on ${openDependencies.map((dependency) => dependency.title).join(", ") || "a milestone, part, or unavailable dependency"}`,
-            id: `dependencies-${task.id}`,
-            label: "Dependency wait",
-            onPressTargetId: task.id,
-            priority: "high" as const,
-            source: "task" as const,
-            title: task.title,
-          });
-        } else if (task.dueDate && task.dueDate <= dueSoonDate) {
-          actions.push({
-            detail: `${subsystemName} - ${ownerName} - due ${formatDate(task.dueDate)}`,
-            id: `due-soon-${task.id}`,
-            label: "Due soon",
-            onPressTargetId: task.id,
-            priority: "medium" as const,
-            source: "task" as const,
-            title: task.title,
-          });
-        }
-
-        return actions;
-      });
-
-    const purchaseActions = purchaseItems
-      .filter((item) => item.taskId && (item.approvalStatus === "pending" || item.orderStatus === "not-ordered"))
-      .map((item) => {
-        const task = item.taskId ? taskById[item.taskId] : undefined;
-        return {
-          detail: `${task?.title ?? "Procurement work"} - Qty ${item.quantity ?? "unknown"} - ${item.approvalStatus}`,
-          id: `purchase-${item.id}`,
-          label: "Procurement work",
-          onPressTargetId: item.taskId!,
-          priority: item.approvalStatus === "approved" ? "high" as const : "medium" as const,
-          source: "purchase" as const,
-          title: task?.title ?? item.title,
-        };
-      });
-
-    const priorityRank = { critical: 0, high: 1, medium: 2 };
-
-    return [...taskActions, ...purchaseActions]
-      .sort((left, right) => priorityRank[left.priority] - priorityRank[right.priority])
-      .slice(0, 8);
-  }, [membersById, purchaseItems, subsystemsById, taskById, taskDependencies, tasks]);
-  const homeTaskSummary = useMemo(() => {
-    const openTasks = tasks.filter((task) => task.status !== "complete");
-    const blockedTasks = openTasks.filter((task) => task.isBlocked);
-    const dueToday = openTasks.filter((task) => task.dueDate === isoToday());
-    const waitingQa = openTasks.filter((task) => task.status === "waiting-for-qa");
-
-    return [
-      { label: "Open", value: String(openTasks.length) },
-      { label: "Blocked", value: String(blockedTasks.length) },
-      { label: "Due now", value: String(dueToday.length) },
-      { label: "Waiting QA", value: String(waitingQa.length) },
-    ] satisfies SummaryChipData[];
-  }, [tasks]);
   const meetingAttendance = useMemo(
     () =>
       [...members]
@@ -1586,16 +1334,6 @@ export default function App() {
   }, [activeWorkLogDraftOwnerKey, hasAuthenticated]);
 
   useEffect(() => {
-    if (activePersonFilter === "all") {
-      return;
-    }
-
-    if (!members.some((member) => member.id === activePersonFilter)) {
-      setActivePersonFilter("all");
-    }
-  }, [activePersonFilter, members]);
-
-  useEffect(() => {
     setAttendanceStatusByMemberId((current) =>
       Object.fromEntries(
         members.map((member) => [member.id, current[member.id] ?? "maybe"]),
@@ -1613,56 +1351,6 @@ export default function App() {
     setActiveResponsibleGroupId(task.responsibleGroupId ?? "all");
     taskQueue.resetFilters();
     setActiveTab("work-tasks");
-  };
-
-  const shiftTaskDueDates = async (tasksToShift: Task[], dayDelta: number) => {
-    const openTasksToShift = tasksToShift.filter((task) => task.status !== "complete" && task.dueDate !== null);
-
-    if (openTasksToShift.length === 0 || dayDelta === 0) {
-      return;
-    }
-
-    const version = authSessionVersionRef.current;
-    setIsSyncing(true);
-    setSyncError(null);
-
-    try {
-      const results = await Promise.allSettled(
-        openTasksToShift.map((task) =>
-          authenticatedRequestJson(
-            `/api/tasks/${task.id}`,
-            {
-              method: "PATCH",
-              body: JSON.stringify({
-                dueDate: shiftDateByDays(task.dueDate!, dayDelta),
-                expected: { dueDate: task.dueDate },
-              }),
-            },
-          ),
-        ),
-      );
-      if (authSessionVersionRef.current !== version) throw new SessionChangedError();
-      const failure = results.find((result) => result.status === "rejected");
-      const sessionFailure = results.find((result) => result.status === "rejected" &&
-        (result.reason instanceof SessionChangedError || classifyMobileAuthError(result.reason, "authenticated") === "expired-session"));
-      if (sessionFailure?.status === "rejected") throw sessionFailure.reason;
-      await refreshWorkspaceFromServer(apiToken);
-      if (failure?.status === "rejected") throw failure.reason;
-      setBackendStatus("connected");
-      setBackendReachability("reachable");
-    } catch (error) {
-      if (authSessionVersionRef.current !== version || error instanceof SessionChangedError || error instanceof SupersededWorkspaceRefreshError) return;
-      if (classifyMobileAuthError(error, "authenticated") === "expired-session") {
-        endSessionForAuthFailure(getMobileAuthErrorMessage("expired-session"));
-        return;
-      }
-
-      setBackendStatus("offline");
-      setBackendReachability(backendReachabilityAfterError(error));
-      setSyncError(getClientErrorMessage(error));
-    } finally {
-      if (authSessionVersionRef.current === version) setIsSyncing(false);
-    }
   };
 
   const openCreateDeadlineEditor = () => {
@@ -1715,8 +1403,12 @@ export default function App() {
     remove: (id) => runMutation(`/api/milestones/${id}`, { method: "DELETE" }),
   });
 
+  const projectsById = useMemo(() => Object.fromEntries(projects.map(project => [project.id, project])), [projects]);
+  const assignmentFor = (task: Task) => getTaskAssignmentState({
+    canReassignTasks, membersById, signedInMember, task, projectSeasonId: projectsById[task.projectId]?.seasonId,
+  });
   const claimTask = async (task: Task) => {
-    if (!signedInMember || task.status === "complete") {
+    if (!assignmentFor(task).canClaim) {
       return;
     }
 
@@ -1726,7 +1418,7 @@ export default function App() {
   };
 
   const releaseTask = async (task: Task) => {
-    if (!task.ownerId || task.status === "complete") {
+    if (!assignmentFor(task).canRelease) {
       return;
     }
 
@@ -1736,7 +1428,7 @@ export default function App() {
   };
 
   const reassignTask = async (task: Task, ownerId: string | null) => {
-    if (!canReassignTasks || task.status === "complete") {
+    if (!assignmentFor(task).canReassign || (ownerId && !canOwnTask(membersById[ownerId], projectsById[task.projectId]?.seasonId))) {
       return;
     }
 
@@ -1756,14 +1448,7 @@ export default function App() {
     const currentTaskById = buildTaskById(workspace.getSnapshot().tasks);
     const currentTask = currentTaskById[task.id] ?? task;
     const status = getAutoTaskStatus(currentTask);
-    const assignmentState = getTaskAssignmentState({
-      canReassignTasks,
-      membersById,
-      signedInMember,
-      task: currentTask,
-    });
-
-    if (!assignmentState.canStartWork || currentTask.status === "complete") {
+    if (!assignmentFor(currentTask).canStartWork) {
       return;
     }
 
@@ -1798,21 +1483,26 @@ export default function App() {
   };
   startTaskRef.current = startTask;
 
+  const createQaRequest: AppScreenProps["createQaRequest"] = (input) =>
+    runMutation<{ item: QaRequest; task: Task | null }>("/api/qa-requests", {
+      method: "POST",
+      body: JSON.stringify({ ...input, requestedById: signedInMember?.id ?? null }),
+    }, workspace.receiveQaRequest);
+
   const requestTaskQa = async (task: Task) => {
     if (authSessionVersionRef.current !== activeSessionVersion) return;
     const currentTask = workspace.getSnapshot().tasks.find((candidate) => candidate.id === task.id);
     if (!currentTask || currentTask.status !== "in-progress" || isTaskBlocked(currentTask)) return;
-    const seasonId = projects.find((project) => project.id === currentTask.projectId)?.seasonId;
+    const seasonId = projectsById[currentTask.projectId]?.seasonId;
     const eligibleMentors = eligibleTaskMentors(members, seasonId);
     const mentorId = eligibleMentors.find((member) => member.id === currentTask.mentorId)?.id ?? eligibleMentors[0]?.id;
     if (!mentorId) {
       setSyncError("Assign an active mentor in this task's season before requesting QA.");
       return;
     }
-    await runMutation("/api/qa-requests", {
-      method: "POST", body: JSON.stringify({
-        targetRefs: [{ kind: "task", id: currentTask.id }], subject: currentTask.title, mentorId,
-      }),
+    await createQaRequest({
+      targetRefs: [{ kind: "task", id: currentTask.id }],
+      subject: currentTask.title, projectId: currentTask.projectId, mentorId,
     });
   };
 
@@ -1824,7 +1514,7 @@ export default function App() {
     setWorkLogDraft(
       buildWorkLogDraft({
         taskId: selectedTaskId,
-        date: isoToday(),
+        date: localTodayDate(),
         participantIds: getDefaultWorkLogParticipantIds(signedInMember),
       }),
     );
@@ -1920,7 +1610,7 @@ export default function App() {
     setWorkLogDraft(
       buildWorkLogDraft({
         taskId: "",
-        date: isoToday(),
+        date: localTodayDate(),
         hours: Number(formatHoursFromTimer(elapsedMs)),
         participantIds: getDefaultWorkLogParticipantIds(signedInMember),
       }),
@@ -1978,7 +1668,7 @@ export default function App() {
 
     const payload = {
       taskId: workLogDraft.taskId,
-      date: workLogDraft.date || isoToday(),
+      date: workLogDraft.date || localTodayDate(),
       hours: parsedHours,
       participantIds: participants,
       notes,
@@ -2105,18 +1795,6 @@ export default function App() {
     await runMutation(`/api/part-instances/${item.id}`, { method: "PATCH", body: JSON.stringify(patch) });
   };
 
-  const createQaRequest: AppScreenProps["createQaRequest"] = (input) => {
-    return runMutation<{ item: QaRequest }>("/api/qa-requests", {
-      method: "POST",
-      body: JSON.stringify({
-        ...input,
-        requestedById: signedInMember?.id ?? null,
-      }),
-    }, ({ item }) => {
-      workspace.receiveQaRequest(item);
-    });
-  };
-
   const requestHelp = async (input: HelpRequestInput) => {
     if (!rosterMentors.some((mentor) => mentor.id === input.mentorId)) {
       return false;
@@ -2164,7 +1842,26 @@ export default function App() {
   const clearIdentityScopedState = () => {
     workspace.clear();
     workLogQueue.dispose();
-    setActivePersonFilter("all");
+    setActiveTab("home");
+    setActiveResponsibleGroupId("all");
+    taskQueue.resetFilters();
+    workLogBrowse.resetFilters();
+    purchaseBrowse.resetFilters();
+    materialsBrowse.resetFilters();
+    partsBrowse.resetFilters();
+    subsystemBrowse.resetFilters();
+    setTimelineSubsystemFilter("all");
+    setTimelineMilestoneFilter("all");
+    setMilestoneSearch("");
+    setMilestoneTypeFilter("all");
+    setMilestoneSortField("startDateTime");
+    setMilestoneSortOrder("asc");
+    setSchedulePresentation("agenda");
+    setAttendanceStatusByMemberId({});
+    setIsLoadingDeviceSessions(false);
+    setIsDeviceSessionsVisible(false);
+    setDeviceSessions([]);
+    setDeviceSessionsError(null);
     setSelectedMemberId(null);
     setIsPersonMenuVisible(false);
     closeTaskEditor();
@@ -2197,9 +1894,6 @@ export default function App() {
     setIsAuthenticating(false);
     setHasRequestedEmailCode(false);
     setSyncError(null);
-    setIsDeviceSessionsVisible(false);
-    setDeviceSessions([]);
-    setDeviceSessionsError(null);
     clearIdentityScopedState();
     void purgeExpiredWorkLogDrafts().catch(() => undefined);
     try {
@@ -2231,9 +1925,9 @@ export default function App() {
       }>("/api/auth/mobile/sessions");
       setDeviceSessions(response.sessions);
     } catch (error) {
-      setDeviceSessionsError(getClientErrorMessage(error));
+      if (authSessionVersionRef.current === activeSessionVersion) setDeviceSessionsError(getClientErrorMessage(error));
     } finally {
-      setIsLoadingDeviceSessions(false);
+      if (authSessionVersionRef.current === activeSessionVersion) setIsLoadingDeviceSessions(false);
     }
   };
 
@@ -2251,7 +1945,7 @@ export default function App() {
         current.filter((session) => session.id !== sessionId),
       );
     } catch (error) {
-      setDeviceSessionsError(getClientErrorMessage(error));
+      if (authSessionVersionRef.current === activeSessionVersion) setDeviceSessionsError(getClientErrorMessage(error));
     }
   };
 
@@ -2261,7 +1955,7 @@ export default function App() {
       await authenticatedRequestJson("/api/auth/mobile/logout-all", { method: "POST" });
       await signOut(true);
     } catch (error) {
-      setDeviceSessionsError(getClientErrorMessage(error));
+      if (authSessionVersionRef.current === activeSessionVersion) setDeviceSessionsError(getClientErrorMessage(error));
     }
   };
 
@@ -2287,7 +1981,7 @@ export default function App() {
     workstreamsById,
     projects,
     appResponsiveStyles,
-    canReassignTasks,
+    assignmentFor,
     claimTask,
     workTypesById,
     editTagStyle,
@@ -2305,18 +1999,15 @@ export default function App() {
     requestTaskQa,
     reassignTask,
     releaseTask,
-    rosterMentors,
-    rosterStudents,
-    signedInMember,
+    projectsById,
     startTask,
     subsystemsById,
     taskById,
     taskDependencies,
     risks,
     setActiveTab,
-    taskLoggedHoursById,
     qaReports,
-    eventOptions,
+    eventOptions: scheduleOptions,
     setTimelineMilestoneFilter,
     setTimelineSubsystemFilter,
     timelineMilestoneFilter,
@@ -2338,10 +2029,11 @@ export default function App() {
     setMilestoneTypeFilter,
   };
 
-  const screenProps = {
+  const screenProps: AppScreenProps = {
     stockMovementOwner: JSON.stringify([apiBaseUrl, sessionUser?.accountId ?? null]),
     artifacts,
-    projectsById: Object.fromEntries(projects.map((project) => [project.id, project])),
+    projectsById,
+    seasons,
     purchaseBrowse,
     materialsBrowse,
     materialTransactions,
@@ -2354,12 +2046,9 @@ export default function App() {
     approvePurchaseItem,
     canMentorApprove,
     canSubmitQa,
-    workTypesById,
     editTagStyle,
-    filteredWorkLogs,
+    workLogBrowse,
     helpRequests,
-    homeActionItems,
-    homeTaskSummary,
     isLandscapeCardLayout,
     isSyncing,
     mechanismsById,
@@ -2384,7 +2073,6 @@ export default function App() {
     openEditSubsystemEditor: subsystemEditor.open,
     openEditTaskEditor,
     openEditWorkLogEditor,
-    openDuplicateTaskEditor,
     openMaterialRestockEditor: purchaseEditor.restock,
     openTaskQueueFromTask,
     partDefinitionsById,
@@ -2397,7 +2085,6 @@ export default function App() {
     riskSummary,
     saveRisk: persistRisk,
     deleteRisk,
-    rosterAdmins,
     rosterExternal,
     rosterMentors,
     rosterStudents,
@@ -2405,10 +2092,6 @@ export default function App() {
     setActiveTab,
     setAttendanceStatusByMemberId,
     setSelectedMemberId,
-    setWorkLogSearch,
-    setWorkLogSortMode,
-    setWorkLogSubsystemFilter,
-    shiftTaskDueDates,
     startWorkLogTimer,
     subsystems,
     subsystemsById,
@@ -2418,14 +2101,8 @@ export default function App() {
     transitionPurchaseItem,
     tasks,
     themeColors,
-    workLogSearch,
     workLogs,
-    workLogSortMode,
-    workLogSubsystemFilter,
-    workLogSummary,
     workLogTimer,
-    workTimerIsActive: Boolean(workLogTimer),
-    workTimerIsPaused: Boolean(workLogTimer?.isPaused),
     pauseWorkLogTimer,
     discardPausedWorkLogTimer: (timerId: string) => {
       const timer = workLogTimerRef.current;
@@ -2435,48 +2112,37 @@ export default function App() {
   const renderEditorModals = () => {
     const taskOptions = tasks.map((task) => ({ id: task.id, name: task.title }));
     const memberOptions = members.map((member) => ({ id: member.id, name: member.name }));
-    const projectsById = Object.fromEntries(projects.map((project) => [project.id, project]));
-    const selectedProjectSeasonId = projectsById[taskEditor.taskDraft.projectId]?.seasonId;
-    const taskOwnerOptions = eligibleTaskOwners(members, selectedProjectSeasonId).map((member) => ({ id: member.id, name: member.name }));
-    const taskMentorOptions = eligibleTaskMentors(members, selectedProjectSeasonId).map((member) => ({ id: member.id, name: member.name }));
-    const selectedProjectType = projects.find((project) => project.id === taskEditor.taskDraft.projectId)?.projectType;
-    const workTypeOptions = workTypes.filter((workType) => workType.projectType === selectedProjectType).map((workType) => ({
+    const selectedProject = projectsById[taskEditor.taskDraft.projectId];
+    const taskOwnerOptions = eligibleTaskOwners(members, selectedProject?.seasonId).map((member) => ({ id: member.id, name: member.name }));
+    const taskMentorOptions = eligibleTaskMentors(members, selectedProject?.seasonId).map((member) => ({ id: member.id, name: member.name }));
+    const workTypeOptions = workTypes.filter((workType) => workType.isActive && workType.projectType === selectedProject?.projectType).map((workType) => ({
       id: workType.id,
       name: workType.name,
     }));
     const projectOptions = projects.map((project) => ({ id: project.id, name: project.name }));
-    const responsibleGroupOptions = responsibleGroups.filter((group) => !group.projectIds.length || group.projectIds.includes(taskEditor.taskDraft.projectId)).map((group) => ({ id: group.id, name: group.name }));
     const workstreamOptions = workstreams.filter((workstream) => workstream.projectId === taskEditor.taskDraft.projectId && !workstream.isArchived).map((workstream) => ({ id: workstream.id, name: workstream.name }));
-    const scheduleOptions = scheduleEntries.map((entry) => ({ id: `${entry.recordType}:${entry.id}`, name: `${entry.title} (${formatDateTime(entry.startDateTime)})` }));
-    const scheduleNamesByRef = Object.fromEntries(scheduleEntries.map((entry) => [`${entry.recordType}:${entry.id}`, entry.title]));
 
     return (
       <>
-        <TaskEditorModal
+        {taskEditor.taskEditorMode ? <TaskEditorModal
           editor={taskEditor}
           appResponsiveStyles={appResponsiveStyles}
           projectOptions={projectOptions}
-          projectsById={projectsById}
           workTypeOptions={workTypeOptions}
           workTypesById={workTypesById}
-          responsibleGroupOptions={responsibleGroupOptions}
           workstreamOptions={workstreamOptions}
           scheduleOptions={scheduleOptions}
-          scheduleNamesByRef={scheduleNamesByRef}
+          eventsById={eventsById}
           manufacturingProcesses={manufacturingProcesses}
           materials={materials}
           isLandscapeCardLayout={isLandscapeCardLayout}
-          mechanisms={mechanisms}
-          mechanismsById={mechanismsById}
           ownerOptions={taskOwnerOptions}
           mentorOptions={taskMentorOptions}
           partInstances={partInstances}
-          partInstancesById={partInstancesById}
           partDefinitionsById={partDefinitionsById}
           subsystemsById={subsystemsById}
-          taskSubsystemOptions={taskSubsystemOptions}
           themeColors={themeColors}
-        />
+        /> : null}
 
         <DeadlineEditorModal
           deadlineDate={deadlineDate}
@@ -2544,7 +2210,7 @@ export default function App() {
   };
 
   return (
-    <LocalizationProvider languageOverride={languageOverride}>
+    <LocalizationProvider>
       {isRestoringAuthSession ? null : !hasAuthenticated ? (
         <LoginScreen
           authCode={authCode}
@@ -2553,7 +2219,6 @@ export default function App() {
           authError={authError}
           authNotice={authNotice}
           hasRequestedEmailCode={hasRequestedEmailCode}
-          height={height}
           isAuthenticating={isAuthenticating}
           isDarkModeEnabled={isDarkModeEnabled}
           isDevBypassAvailable={isDevBypassAvailable}
@@ -2565,7 +2230,6 @@ export default function App() {
           setHasRequestedEmailCode={setHasRequestedEmailCode}
           signInWithDevBypass={signInWithDevBypass}
           signInWithEmail={signInWithEmail}
-          width={width}
         />
       ) : (
         <AppThemeProvider value={{ colors: themeColors, mode: themeMode }}>

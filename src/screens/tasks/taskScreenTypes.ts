@@ -1,3 +1,4 @@
+import type { TaskAssignmentState } from "../../data/taskAssignment";
 import type { Dispatch, SetStateAction } from "react";
 import type { StyleProp, TextStyle } from "react-native";
 
@@ -32,7 +33,7 @@ export interface TaskScreenProps {
   workstreamsById: Record<string, Workstream>;
   projects: Project[];
   appResponsiveStyles: ResponsiveScreenStyles;
-  canReassignTasks: boolean;
+  assignmentFor: (task: Task) => TaskAssignmentState;
   canSubmitQa: boolean;
   qaRequests: import("../../types/domain").QaRequest[];
   openCreateQaReportEditor: (taskId?: string, qaRequestId?: string) => void;
@@ -53,16 +54,13 @@ export interface TaskScreenProps {
   requestTaskQa: (task: Task) => Promise<void>;
   reassignTask: (task: Task, ownerId: string | null) => Promise<void>;
   releaseTask: (task: Task) => Promise<void>;
-  rosterMentors: Member[];
-  rosterStudents: Member[];
-  signedInMember: Member | null;
+  projectsById: Record<string, Project>;
   startTask: (task: Task) => Promise<void>;
   subsystemsById: Record<string, Subsystem>;
   taskById: Record<string, Task>;
   taskDependencies: import("../../types/domain").TaskDependency[];
   risks: Risk[];
   setActiveTab: Dispatch<SetStateAction<ViewTab>>;
-  taskLoggedHoursById: Record<string, number>;
   qaReports: QaReport[];
   eventOptions: Option[];
   setTimelineMilestoneFilter: TextSetter;

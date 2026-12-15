@@ -6,6 +6,8 @@ This guide describes the mobile domain views. Home provides cross-project triage
 
 Home highlights attention across the season's Robot, Media, Outreach, Operations, Strategy, and Training projects. Kanban presents executable work as Tasks with project-specific work types, responsible groups, and workstreams as separate dimensions.
 
+Kanban cards, filters and summary counts share readiness and logged-hour rules. The queue marks unfinished tasks due today through seven days from today as due soon. Home uses a three-day window for its action list and counts dependency waits as blocked work. Procurement cards open the named purchase, or Purchasing for historical records. All order states includes delivered and cancelled purchases. Counts cover all visible sections before pagination. Timeline uses the same summary rules for its own filtered rows. Schedule filters distinguish meetings, events and milestones even when their IDs match. Replacing the first schedule link retains secondary links. The task editor also supports removing a part or milestone prerequisite.
+
 Task actions include create, edit, claim, unclaim, mentor reassign, start work, log work, request QA, and delete. When two clients edit a task, independent field changes can both save. A conflicting change keeps the editor open and refreshes the workspace so the operator can review the latest task. Dependencies remain linked across valid project and work-type boundaries. Blocked state and readiness are derived from dependencies, risk, QA, schedule, and inventory context rather than maintained as duplicate free-text blockers.
 
 Robot work types include Design, Manufacturing, Assembly, Electrical/Wiring, Programming, Testing, Driving, and Planning. Robot Planning is technical/build planning; game and scouting strategy belongs to the Strategy project.
@@ -33,7 +35,7 @@ Work-log note templates cover CAD, machining, wiring, programming, testing, and 
 
 ## Robot and Manufacturing
 
-Robot Kanban Tasks are the human execution identity. A Manufacturing Task may have one ManufacturingDetails technical extension for part/revision, quantity, extensible process, material, files/tolerances, due date, and QA requirements. In-house versus outsourced fulfillment is independent of process. Outsourced custom work links to Purchasing for commercial state; COTS acquisition is a PurchaseItem without ManufacturingDetails. There is no separate manufacturing human work queue.
+Robot Kanban Tasks are the human execution identity. A Manufacturing Task may have one ManufacturingDetails technical extension for part/revision, quantity, extensible process, material, files/tolerances, due date, and QA requirements. Selecting a process starts a manufacturing draft. New drafts use a provisional part number and revision, plus an inventory material or a typed material specification. In-house versus outsourced fulfillment is independent of process. Outsourced custom work links to Purchasing for commercial state; COTS acquisition is a PurchaseItem without ManufacturingDetails. There is no separate manufacturing human work queue.
 
 ## Inventory
 
@@ -85,7 +87,7 @@ Selecting a member opens a pop-out card with basic roster details such as name, 
 
 ## Localization And Themes
 
-The app supports English plus Turkish, Hebrew, French, Chinese, Spanish, Portuguese, Dutch, German, and Arabic translations. RTL text direction is enabled for RTL languages.
+The device locale selects the app language and date format. The app supports English plus Turkish, Hebrew, French, Chinese, Spanish, Portuguese, Dutch, German, and Arabic translations. RTL text direction is enabled for RTL languages.
 
 The UI uses `AppThemeProvider` and app theme tokens from `src/theme.ts`, with automatic color-scheme awareness.
 

@@ -8,59 +8,46 @@ import { styles } from "../../ui/styles";
 import { SearchField } from "../../ui/selectionWidgets";
 import type { Subsystem, Task } from "../../types/domain";
 
+import type { TaskDependencyDraft } from "./taskDraft";
+
+type TaskEdge = Extract<TaskDependencyDraft, { kind: "task" }>;
+
 type TaskDependenciesFieldProps = {
   addTaskDependency: (dependencyId: string) => void;
   availableTaskDependencyOptions: Task[];
   downstreamTaskDependencies: Task[];
-  missingTaskDependencyIds: string[];
-  removeTaskDependency: (dependencyId: string) => void;
-  selectedTaskDependencies: Task[];
+  removeDependency: (edge: TaskEdge) => void;
+  selectedTaskDependencies: { edge: TaskEdge; task?: Task }[];
   setTaskDependencySearch: (value: string) => void;
   subsystemsById: Record<string, Subsystem | undefined>;
   taskDependencySearch: string;
   themeColors: AppThemeColors;
 };
 
-function DependencyMeta({
-  showRemove,
-  subsystemsById,
-  task,
-  themeColors,
-}: {
-  showRemove?: boolean;
-  subsystemsById: Record<string, Subsystem | undefined>;
-  task: Task;
-  themeColors: AppThemeColors;
-}) {
-  return (
-    <Text
-      numberOfLines={2}
-      style={{ color: themeColors.subtleText, fontSize: 11, fontWeight: "700" }}
-    >
-      {`${STATUS_LABELS[task.status]} | due ${formatDate(task.dueDate)} | ${subsystemsById[(task.subsystemIds[0] ?? "")]?.name ?? "No subsystem"}${showRemove ? " | remove" : ""}`}
-    </Text>
-  );
-}
-
 function DependencyChip({
+  edge,
   onPress,
   subsystemsById,
   task,
   themeColors,
   variant,
 }: {
+  edge?: TaskEdge;
   onPress?: () => void;
   subsystemsById: Record<string, Subsystem | undefined>;
-  task: Task;
+  task: Task | undefined;
   themeColors: AppThemeColors;
   variant: "selected" | "available" | "downstream";
 }) {
   const Chip = onPress ? Pressable : View;
   const selected = variant === "selected";
+  const title = task?.title ?? `Missing task ${edge?.refId}`;
+  const requirement = edge && `${edge.dependencyType === "hard" ? "Required" : "Advisory"} · ${STATUS_LABELS[edge.requiredState]}`;
   const downstream = variant === "downstream";
   return (
     <Chip
-      {...(onPress ? { onPress } : {})}
+      {...(onPress ? { onPress, accessibilityRole: "button" as const } : {})}
+      accessibilityLabel={edge ? `Remove ${title}, ${requirement}` : undefined}
       style={[styles.quickActionButton, {
         alignItems: "flex-start",
         backgroundColor: selected || downstream ? (selected ? themeColors.navySurface : themeColors.canvas) : themeColors.surface,
@@ -70,9 +57,18 @@ function DependencyChip({
       }]}
     >
       <Text numberOfLines={2} style={[styles.quickActionButtonLabel, { color: selected ? themeColors.navyInk : themeColors.ink }]}>
-        {task.title}
+        {title}
       </Text>
-      <DependencyMeta showRemove={selected} subsystemsById={subsystemsById} task={task} themeColors={themeColors} />
+      {task && (
+        <Text numberOfLines={2} style={{ color: selected ? themeColors.navyInk : themeColors.subtleText, fontSize: 11, fontWeight: "700" }}>
+          {`${STATUS_LABELS[task.status]} | due ${formatDate(task.dueDate)} | ${subsystemsById[task.subsystemIds[0] ?? ""]?.name ?? "No subsystem"}`}
+        </Text>
+      )}
+      {requirement && (
+        <Text style={{ color: themeColors.navyInk, fontSize: 11, fontWeight: "700" }}>
+          {requirement} · Remove
+        </Text>
+      )}
     </Chip>
   );
 }
@@ -81,8 +77,7 @@ export function TaskDependenciesField({
   addTaskDependency,
   availableTaskDependencyOptions,
   downstreamTaskDependencies,
-  missingTaskDependencyIds,
-  removeTaskDependency,
+  removeDependency,
   selectedTaskDependencies,
   setTaskDependencySearch,
   subsystemsById,
@@ -100,39 +95,18 @@ export function TaskDependenciesField({
           { backgroundColor: themeColors.canvas, borderColor: themeColors.border },
         ]}
       >
-        {selectedTaskDependencies.length > 0 || missingTaskDependencyIds.length > 0 ? (
+        {selectedTaskDependencies.length > 0 ? (
           <View style={styles.quickActionRow}>
-            {selectedTaskDependencies.map((dependency) => (
+            {selectedTaskDependencies.map(({ edge, task }, index) => (
               <DependencyChip
-                key={dependency.id}
-                onPress={() => removeTaskDependency(dependency.id)}
+                key={`${edge.refId}:${edge.dependencyType}:${edge.requiredState}:${index}`}
+                edge={edge}
+                onPress={() => removeDependency(edge)}
                 subsystemsById={subsystemsById}
-                task={dependency}
+                task={task}
                 themeColors={themeColors}
                 variant="selected"
               />
-            ))}
-            {missingTaskDependencyIds.map((dependencyId) => (
-              <Pressable
-                accessibilityLabel={`Remove missing task dependency ${dependencyId}`}
-                accessibilityRole="button"
-                key={dependencyId}
-                onPress={() => removeTaskDependency(dependencyId)}
-                style={[styles.quickActionButton, {
-                  alignItems: "flex-start",
-                  backgroundColor: themeColors.canvas,
-                  borderColor: themeColors.border,
-                  gap: 2,
-                  maxWidth: "100%",
-                }]}
-              >
-                <Text numberOfLines={2} style={[styles.quickActionButtonLabel, { color: themeColors.ink }]}>
-                  Missing task {dependencyId}
-                </Text>
-                <Text style={{ color: themeColors.subtleText, fontSize: 11, fontWeight: "700" }}>
-                  Remove
-                </Text>
-              </Pressable>
             ))}
           </View>
         ) : (

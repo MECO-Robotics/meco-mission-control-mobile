@@ -1,4 +1,4 @@
-import type { PlatformBootstrapPayload, QaReport, QaRequest } from "../types/domain";
+import type { PlatformBootstrapPayload, QaReport, QaRequest, Task } from "../types/domain";
 
 function ensureArray<T>(value: T[] | undefined | null): T[] {
   return Array.isArray(value) ? value : [];
@@ -8,6 +8,7 @@ function readCollections(payload: Partial<PlatformBootstrapPayload> = {}) {
   return {
     members: ensureArray(payload.members),
     subsystems: ensureArray(payload.subsystems),
+    seasons: ensureArray(payload.seasons),
     projects: ensureArray(payload.projects),
     workTypes: ensureArray(payload.workTypes),
     responsibleGroups: ensureArray(payload.responsibleGroups),
@@ -57,8 +58,12 @@ export function createWorkspaceState() {
     clear() {
       publish(readCollections());
     },
-    receiveQaRequest(item: QaRequest) {
-      publish({ ...snapshot, qaRequests: [item, ...snapshot.qaRequests.filter((request) => request.id !== item.id)] });
+    receiveQaRequest({ item, task }: { item: QaRequest; task: Task | null }) {
+      publish({
+        ...snapshot,
+        tasks: task ? snapshot.tasks.map((current) => current.id === task.id ? task : current) : snapshot.tasks,
+        qaRequests: [item, ...snapshot.qaRequests.filter((request) => request.id !== item.id)],
+      });
     },
     receiveQaReport(item: QaReport, linkedRequestId?: string) {
       publish({
