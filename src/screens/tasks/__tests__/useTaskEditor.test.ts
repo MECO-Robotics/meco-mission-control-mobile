@@ -1,4 +1,5 @@
 import { act, renderHook } from "@testing-library/react-native";
+import { selectScheduleLink } from "../taskDraft";
 import { useTaskEditor } from "../useTaskEditor";
 import { mecoSnapshot } from "../../../data/__tests__/fixtures/mockData";
 import type { Member, Project, Task, TaskDependency, WorkType } from "../../../types/domain";
@@ -93,6 +94,7 @@ test("a refreshed task cannot replace the editor's opening baseline after a lost
   const original = {
     ...task, subsystemIds: ["drive", "manipulator"], mechanismIds: ["intake-roller", "swerve-module"],
     partInstanceIds: [intake.id, ...partInstanceIds],
+    scheduleRefs: [{ kind: "event" as const, id: "same" }, { kind: "meeting" as const, id: "same" }],
   };
   act(() => result.current.openEditTaskEditor(original));
   expect(result.current.targets.mechanism?.id).toBe("swerve-module");
@@ -104,7 +106,9 @@ test("a refreshed task cannot replace the editor's opening baseline after a lost
   act(() => result.current.selectPart(spare.id));
   const corrected = [intake.id, spare.id, partInstanceIds[1]];
   expect(result.current.taskDraft.partInstanceIds).toEqual(corrected);
-  act(() => result.current.setTaskDraft(current => ({ ...current, summary: "Save from mobile" })));
+  act(() => result.current.setTaskDraft(current => ({
+    ...selectScheduleLink(current, "milestone:same"), summary: "Save from mobile",
+  })));
   const write = jest.fn(async () => { throw new Error("Lost response"); });
   inputs.request = write;
   inputs.taskById = { [task.id]: { ...task, summary: "Later web edit" } };
@@ -116,7 +120,8 @@ test("a refreshed task cannot replace the editor's opening baseline after a lost
   for (const call of write.mock.calls as unknown as [string, RequestInit][]) {
     expect(JSON.parse(call[1].body as string)).toEqual({
       summary: "Save from mobile", partInstanceIds: corrected,
-      expected: { summary: task.summary, partInstanceIds: original.partInstanceIds },
+      scheduleRefs: [{ kind: "milestone", id: "same" }, { kind: "meeting", id: "same" }],
+      expected: { summary: task.summary, partInstanceIds: original.partInstanceIds, scheduleRefs: original.scheduleRefs },
     });
   }
   expect(result.current.taskDraft.summary).toBe("Save from mobile");

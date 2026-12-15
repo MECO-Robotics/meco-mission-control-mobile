@@ -437,9 +437,9 @@ export interface TeamReport extends ReportBase {
     unit: string;
     setupA: string;
     setupB: string;
-    trials: Array<{ setup: "A" | "B" } & (
+    trials: ({ setup: "A" | "B" } & (
       { status: "measured"; value: number } | { status: "excluded"; reason: string }
-    )>;
+    ))[];
     decision: "A" | "B" | "retest";
     rationale: string;
   };

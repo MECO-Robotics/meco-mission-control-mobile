@@ -1,5 +1,5 @@
 import type { Mechanism, PartInstance, Task, TaskDependency, TaskPriority, TaskStatus } from "../../types/domain";
-import { localTodayDate } from "../../ui/helpers";
+import { localTodayDate, splitList } from "../../ui/helpers";
 
 export type TaskDependencyDraft<T extends TaskDependency = TaskDependency> = T extends TaskDependency ? Omit<T, "id" | "taskId" | "createdAt"> : never;
 
@@ -110,6 +110,16 @@ export function selectTaskPart(draft: TaskDraft, id: string, mechanisms: Mechani
   return { ...draft, partInstanceIds: replaceTarget(draft.partInstanceIds, part?.id, id) };
 }
 
+export function selectScheduleLink(draft: TaskDraft, value: string): TaskDraft {
+  const remaining = draft.scheduleRefs.slice(1);
+  if (!value) return { ...draft, scheduleRefs: remaining };
+  const separator = value.indexOf(":");
+  const kind = value.slice(0, separator);
+  const id = value.slice(separator + 1);
+  if (!id || (kind !== "meeting" && kind !== "event" && kind !== "milestone")) return draft;
+  return { ...draft, scheduleRefs: [{ kind, id }, ...remaining.filter(ref => ref.kind !== kind || ref.id !== id)] };
+}
+
 export function taskWriteFields(draft: TaskDraft, existing: Task | null | undefined) {
   return {
     projectId: draft.projectId, workTypeId: draft.workTypeId, responsibleGroupId: draft.responsibleGroupId || null,
@@ -118,9 +128,13 @@ export function taskWriteFields(draft: TaskDraft, existing: Task | null | undefi
     ownerId: draft.ownerId || null, assigneeIds: draft.assigneeIds, requestedById: existing?.requestedById ?? null,
     mentorId: draft.mentorId || null, startDate: draft.startDate || null, dueDate: draft.dueDate || null, priority: draft.priority,
     ...(existing?.status === "unrecorded" && draft.status === "unrecorded" ? {} : { status: draft.status }),
-    checklistItems: draft.checklistItemsText.split(",").map(item => item.trim()).filter(Boolean),
+    checklistItems: splitList(draft.checklistItemsText),
     estimatedHours: Number(draft.estimatedHours), requiresDocumentation: existing?.requiresDocumentation ?? false,
-    manufacturingDetails: draft.manufacturingDetails,
+    manufacturingDetails: draft.manufacturingDetails && {
+      ...draft.manufacturingDetails,
+      tolerances: draft.manufacturingDetails.tolerances.map(item => item.trim()).filter(Boolean),
+      qaRequirements: draft.manufacturingDetails.qaRequirements.map(item => item.trim()).filter(Boolean),
+    },
   };
 }
 

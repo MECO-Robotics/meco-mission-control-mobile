@@ -2119,7 +2119,7 @@ export default function App() {
 
     return (
       <>
-        <TaskEditorModal
+        {taskEditor.taskEditorMode ? <TaskEditorModal
           editor={taskEditor}
           appResponsiveStyles={appResponsiveStyles}
           projectOptions={projectOptions}
@@ -2137,7 +2137,7 @@ export default function App() {
           partDefinitionsById={partDefinitionsById}
           subsystemsById={subsystemsById}
           themeColors={themeColors}
-        />
+        /> : null}
 
         <DeadlineEditorModal
           deadlineDate={deadlineDate}

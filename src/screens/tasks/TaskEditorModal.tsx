@@ -6,7 +6,7 @@ import { View, type StyleProp, type TextStyle, type ViewStyle } from "react-nati
 import { Text } from "../../i18n";
 import type { AppThemeColors } from "../../theme";
 import { TASK_PRIORITY_OPTIONS, TASK_STATUS_OPTIONS } from "../../ui/constants";
-import { localTodayDate } from "../../ui/helpers";
+import { localTodayDate, splitList } from "../../ui/helpers";
 import { styles } from "../../ui/styles";
 import type { Option } from "../../ui/types";
 import { AdvancedOptions, EditorModal } from "../../ui/editorWidgets";
@@ -14,6 +14,7 @@ import { ModalField, ParticipantField } from "../../ui/editorFieldWidgets";
 import { DropdownField } from "../../ui/selectionFieldWidgets";
 import type {
   PartInstance,
+  ReadinessStatus,
   PartDefinition,
   ManufacturingProcess,
   Material,
@@ -22,7 +23,8 @@ import type {
   TaskStatus,
 } from "../../types/domain";
 import { TaskDependenciesField } from "./TaskDependenciesField";
-import type { TaskDependencyDraft } from "./taskDraft";
+import { selectScheduleLink } from "./taskDraft";
+import { TaskManufacturingFields } from "./TaskManufacturingFields";
 
 type TaskEditorModalProps = {
   editor: ReturnType<typeof useTaskEditor>;
@@ -134,7 +136,10 @@ export function TaskEditorModal({
           <DropdownField
             label="Work type"
             onChange={(value) =>
-              setTaskDraft((current) => ({ ...current, workTypeId: value }))
+              setTaskDraft(current => ({
+                ...current, workTypeId: value,
+                manufacturingDetails: workTypesById[value]?.code === "manufacturing" ? current.manufacturingDetails : null,
+              }))
             }
             options={workTypeOptions}
             placeholder="Select work type"
@@ -149,7 +154,7 @@ export function TaskEditorModal({
           />
           <ParticipantField
             label="Workstreams"
-            onChange={(value) => setTaskDraft((current) => ({ ...current, workstreamIds: value.split(",").map((id) => id.trim()).filter(Boolean) }))}
+            onChange={(value) => setTaskDraft((current) => ({ ...current, workstreamIds: splitList(value) }))}
             options={workstreamOptions}
             value={taskDraft.workstreamIds.join(",")}
           />
@@ -175,7 +180,7 @@ export function TaskEditorModal({
           <DropdownField
             clearLabel="No schedule link"
             label="Schedule link"
-            onChange={(value) => setTaskDraft((current) => ({ ...current, scheduleRefs: value ? [{ kind: value.slice(0, value.indexOf(":")) as "meeting" | "event" | "milestone", id: value.slice(value.indexOf(":") + 1) }] : [] }))}
+            onChange={value => setTaskDraft(current => selectScheduleLink(current, value))}
             options={scheduleOptions}
             placeholder="Select schedule record"
             value={taskDraft.scheduleRefs[0] ? `${taskDraft.scheduleRefs[0].kind}:${taskDraft.scheduleRefs[0].id}` : ""}
@@ -267,36 +272,38 @@ export function TaskEditorModal({
               taskDependencySearch={taskDependencySearch}
               themeColors={themeColors}
             />
-            <DropdownField label="Milestone dependency" value="" placeholder="Select milestone" options={scheduleOptions.filter((option) => option.id.startsWith("milestone:"))} onChange={(value) => {
-              const refId = value.slice("milestone:".length);
-              if (!refId) return;
-              const edge: TaskDependencyDraft = { kind: "milestone", refId, dependencyType: "hard", requiredState: "ready" };
-              setTaskDraft((current) => current.dependencies.some((item) => item.kind === edge.kind && item.refId === edge.refId) ? current : { ...current, dependencies: [...current.dependencies, edge] });
-            }} />
+            <DropdownField label="Milestone dependency" value="" placeholder="Select milestone"
+              options={scheduleOptions.filter(option => option.id.startsWith("milestone:"))}
+              onChange={value => editor.addDependency({
+                kind: "milestone", refId: value.slice("milestone:".length), dependencyType: "hard", requiredState: "ready",
+              })} />
             <DropdownField label="Part instance dependency" value={partDependencyId} onChange={setPartDependencyId}
-              options={partInstances.map((part) => ({ id: part.id, name: `${partDefinitionsById[part.partDefinitionId]?.partNumber ?? part.id} · ${part.location.kind}` }))} />
-            <DropdownField label="Required physical location" value="" placeholder="Select location state" options={["stock", "installed", "repair", "retired", "lost", "unlocated"].map((value) => ({ id: value, name: value }))} onChange={(value) => {
-                if (!partDependencyId) return;
-                const edge: TaskDependencyDraft = { kind: "part-instance", refId: partDependencyId, dependencyType: "hard", requiredCondition: { kind: "physical-location", value: value as "stock" | "installed" | "repair" | "retired" | "lost" | "unlocated" } };
-                setTaskDraft((current) => current.dependencies.some((item) => item.kind === edge.kind && item.refId === edge.refId) ? current : { ...current, dependencies: [...current.dependencies, edge] });
-              }} />
-            <DropdownField label="Required derived readiness" value="" placeholder="Select readiness state" options={["not-ready", "blocked", "qa", "ready"].map((value) => ({ id: value, name: value }))} onChange={(value) => {
-                if (!partDependencyId) return;
-                const edge: TaskDependencyDraft = { kind: "part-instance", refId: partDependencyId, dependencyType: "hard", requiredCondition: { kind: "derived-readiness", value: value as "not-ready" | "blocked" | "qa" | "ready" } };
-                setTaskDraft((current) => current.dependencies.some((item) => item.kind === edge.kind && item.refId === edge.refId) ? current : { ...current, dependencies: [...current.dependencies, edge] });
-              }} />
-            {taskDraft.dependencies.filter((edge) => edge.kind !== "task").map((edge) => <Text key={`${edge.kind}:${edge.refId}`} style={styles.queueMetaLine}>{edge.kind}: {edge.refId}{edge.kind === "part-instance" ? ` · ${edge.requiredCondition.kind}: ${edge.requiredCondition.value}` : ` · ${edge.requiredState}`}</Text>)}
-            {workTypesById[taskDraft.workTypeId]?.code === "manufacturing" ? <>
-              <DropdownField label="Process" onChange={(processId) => setTaskDraft((current) => ({ ...current, manufacturingDetails: { ...(current.manufacturingDetails ?? { part: { kind: "provisional", partNumber: "", revision: "" }, quantity: 1, processId, fulfillmentSource: "in-house", material: { kind: "specified-material", name: "" }, fileArtifactIds: [], tolerances: [], qaRequirements: [] }), processId } }))}
-                options={manufacturingProcesses.map((item) => ({ id: item.id, name: item.name }))} value={taskDraft.manufacturingDetails?.processId ?? ""} />
-              <DropdownField label="Fulfillment source" onChange={(value) => setTaskDraft((current) => ({ ...current, manufacturingDetails: current.manufacturingDetails ? { ...current.manufacturingDetails, fulfillmentSource: value as "in-house" | "outsourced" } : null }))}
-                options={[{ id: "in-house", name: "In-house" }, { id: "outsourced", name: "Outsourced" }]} value={taskDraft.manufacturingDetails?.fulfillmentSource ?? "in-house"} />
-              <DropdownField label="Material" onChange={(value) => setTaskDraft((current) => ({ ...current, manufacturingDetails: current.manufacturingDetails ? { ...current.manufacturingDetails, material: value ? { kind: "inventory-material", materialId: value } : { kind: "specified-material", name: "" } } : null }))}
-                options={materials.map((item) => ({ id: item.id, name: item.name }))} value={taskDraft.manufacturingDetails?.material.kind === "inventory-material" ? taskDraft.manufacturingDetails.material.materialId : ""} />
-              <ModalField label="Manufacturing quantity" keyboardType="number-pad" placeholder="1" value={String(taskDraft.manufacturingDetails?.quantity ?? 1)} onChangeText={(value) => setTaskDraft((current) => ({ ...current, manufacturingDetails: current.manufacturingDetails ? { ...current.manufacturingDetails, quantity: Math.max(1, Number(value) || 1) } : null }))} />
-              <ModalField label="Tolerances (comma separated)" placeholder="±0.2 mm" value={taskDraft.manufacturingDetails?.tolerances.join(", ") ?? ""} onChangeText={(value) => setTaskDraft((current) => ({ ...current, manufacturingDetails: current.manufacturingDetails ? { ...current.manufacturingDetails, tolerances: value.split(",").map((item) => item.trim()).filter(Boolean) } : null }))} />
-              <ModalField label="QA requirements (comma separated)" placeholder="Deburr, dimension check" value={taskDraft.manufacturingDetails?.qaRequirements.join(", ") ?? ""} onChangeText={(value) => setTaskDraft((current) => ({ ...current, manufacturingDetails: current.manufacturingDetails ? { ...current.manufacturingDetails, qaRequirements: value.split(",").map((item) => item.trim()).filter(Boolean) } : null }))} />
+              options={partInstances.map(part => ({ id: part.id, name: `${partDefinitionsById[part.partDefinitionId]?.partNumber ?? part.id} · ${part.location.kind}` }))} />
+            {partDependencyId ? <>
+              <DropdownField label="Required physical location" value="" placeholder="Select location state"
+                options={["stock", "installed", "repair", "retired", "lost", "unlocated"].map(id => ({ id, name: id }))}
+                onChange={value => editor.addDependency({
+                  kind: "part-instance", refId: partDependencyId, dependencyType: "hard",
+                  requiredCondition: { kind: "physical-location", value: value as PartInstance["location"]["kind"] },
+                })} />
+              <DropdownField label="Required derived readiness" value="" placeholder="Select readiness state"
+                options={["not-ready", "blocked", "qa", "ready"].map(id => ({ id, name: id }))}
+                onChange={value => editor.addDependency({
+                  kind: "part-instance", refId: partDependencyId, dependencyType: "hard",
+                  requiredCondition: { kind: "derived-readiness", value: value as ReadinessStatus },
+                })} />
             </> : null}
+            {taskDraft.dependencies.filter(edge => edge.kind !== "task").map((edge, index) => (
+              <Text key={`${edge.kind}:${edge.refId}:${index}`} accessibilityRole="button"
+                onPress={() => editor.removeDependency(edge)} style={styles.queueMetaLine}>
+                {edge.kind}: {edge.refId} · {edge.kind === "part-instance"
+                  ? `${edge.requiredCondition.kind}: ${edge.requiredCondition.value}` : edge.requiredState} · Remove
+              </Text>
+            ))}
+            {workTypesById[taskDraft.workTypeId]?.code === "manufacturing" ? (
+              <TaskManufacturingFields details={taskDraft.manufacturingDetails} processes={manufacturingProcesses}
+                materials={materials} onChange={manufacturingDetails => setTaskDraft(current => ({ ...current, manufacturingDetails }))} />
+            ) : null}
           </AdvancedOptions>
         </View>
       </View>

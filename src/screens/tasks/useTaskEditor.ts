@@ -102,10 +102,15 @@ export function useTaskEditor({ mechanisms, partInstances, projects, workTypes, 
     setTaskEditorError(null); setTaskDependencySearch(""); setTaskEditorMode("edit");
   };
   const closeTaskEditor = () => { editorVersion.current += 1; setTaskEditorMode(null); setActiveTaskId(null); setTaskEditorError(null); setTaskDependencySearch(""); };
-  const addTaskDependency = (id: string) => setTaskDraft((current) => {
-    if (excluded.has(id) || current.dependencies.some((edge) => edge.kind === "task" && edge.refId === id)) return current;
-    return { ...current, dependencies: [...current.dependencies, { kind: "task", refId: id, requiredState: "complete", dependencyType: "hard" }] };
+  const addDependency = (edge: TaskDependencyDraft) => setTaskDraft(current => {
+    if (!edge.refId || (edge.kind === "task" && excluded.has(edge.refId))) return current;
+    if (current.dependencies.some(item => item.kind === edge.kind && item.refId === edge.refId)) return current;
+    return { ...current, dependencies: [...current.dependencies, edge] };
   });
+  const addTaskDependency = (refId: string) => addDependency({ kind: "task", refId, requiredState: "complete", dependencyType: "hard" });
+  const removeDependency = (edge: TaskDependencyDraft) => setTaskDraft(current => ({
+    ...current, dependencies: current.dependencies.filter(item => item !== edge),
+  }));
   const removeTaskDependency = (id: string) => setTaskDraft((current) => ({ ...current, dependencies: current.dependencies.filter((edge) => edge.kind !== "task" || edge.refId !== id) }));
   const selectSubsystem = (id: string) => setTaskDraft((draft) => selectTaskSubsystem(draft, id, mechanisms, partInstances));
   const selectMechanism = (id: string) => setTaskDraft((draft) => selectTaskMechanism(draft, id, mechanisms, partInstances));
@@ -125,6 +130,15 @@ export function useTaskEditor({ mechanisms, partInstances, projects, workTypes, 
     if (!taskOwners.some((member) => member.id === taskDraft.ownerId) ||
       (taskDraft.mentorId !== "" && !taskMentors.some((member) => member.id === taskDraft.mentorId))) {
       setTaskEditorError("Choose an owner and any mentor from the selected project's season before saving this work item.");
+      return;
+    }
+    const details = taskDraft.manufacturingDetails;
+    if (details?.part.kind === "provisional" && (!details.part.partNumber.trim() || !details.part.revision.trim())) {
+      setTaskEditorError("Enter the provisional part number and revision.");
+      return;
+    }
+    if (details?.material.kind === "specified-material" && !details.material.name.trim()) {
+      setTaskEditorError("Select a material or enter its specification.");
       return;
     }
     if (activeTaskId) {
@@ -183,5 +197,5 @@ export function useTaskEditor({ mechanisms, partInstances, projects, workTypes, 
   return { targets: taskTargetSelection(taskDraft, mechanisms, partInstances), selectProject, subsystemOptions: subsystemsFor(taskDraft.projectId), responsibleGroupOptions: groupsFor(selectedProject),
     selectSubsystem, selectMechanism, selectPart, taskDraft, taskEditorError, taskEditorMode, taskDependencySearch, setTaskDependencySearch, setTaskDraft,
     availableTaskDependencyOptions, downstreamTaskDependencies, selectedTaskDependencies, missingTaskDependencyIds, taskDependencyReadinessMessage, openCreateTaskEditor, openEditTaskEditor,
-    closeTaskEditor, addTaskDependency, removeTaskDependency, saveTaskDraft, deleteTaskDraft };
+    closeTaskEditor, addDependency, removeDependency, addTaskDependency, removeTaskDependency, saveTaskDraft, deleteTaskDraft };
 }
