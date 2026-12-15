@@ -1699,7 +1699,7 @@ export default function App() {
     taskQueue.resetFilters();
     workLogBrowse.resetFilters();
     purchaseBrowse.resetFilters();
-    materialsBrowse.resetFilters();
+    materialsBrowse.resetAllFilters();
     partsBrowse.resetFilters();
     subsystemBrowse.resetFilters();
     setTimelineSubsystemFilter("all");

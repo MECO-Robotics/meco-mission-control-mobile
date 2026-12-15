@@ -1,16 +1,18 @@
 import { useBrowseFilters } from "../../ui/useBrowseFilters";
-import { useMemo } from "react";
+import { useCallback, useMemo } from "react";
 import type { PurchaseItem, Task, Vendor } from "../../types/domain";
 
 type Filters = { search: string; orderStatus: string; vendorId: string; approval: string };
 type Inputs = { items: PurchaseItem[]; tasksById: Record<string, Task>; vendorsById: Record<string, Vendor> };
 
 export function usePurchaseBrowse({ items, tasksById, vendorsById }: Inputs) {
-  const { filters, updateFilters, resetFilters } = useBrowseFilters<Filters>({ search: "", orderStatus: "all", vendorId: "all", approval: "all" });
+  const browse = useBrowseFilters<Filters>({ search: "", orderStatus: "all", vendorId: "all", approval: "all" });
+  const { filters } = browse;
+  const vendorName = useCallback((id: string) => vendorsById[id]?.name ?? "Unknown vendor", [vendorsById]);
   const vendorOptions = useMemo(() => {
     const ids = new Set(items.flatMap((item) => item.quotes.map((quote) => quote.vendorId)));
-    return [...ids].map((id) => ({ id, name: vendorsById[id]?.name ?? "Unknown vendor" })).sort((a, b) => a.name.localeCompare(b.name));
-  }, [items, vendorsById]);
+    return [...ids].map((id) => ({ id, name: vendorName(id) })).sort((a, b) => a.name.localeCompare(b.name));
+  }, [items, vendorName]);
   const rows = useMemo(() => {
     const search = filters.search.trim().toLowerCase();
     return items.filter((item) => {
@@ -20,9 +22,9 @@ export function usePurchaseBrowse({ items, tasksById, vendorsById }: Inputs) {
           (filters.approval !== "all" && item.approvalStatus !== filters.approval)) return false;
       if (!search) return true;
       const task = item.taskId ? tasksById[item.taskId] : undefined;
-      const vendors = vendorIds.map((id) => vendorsById[id]?.name ?? "").join(" ");
-      return `${item.title} ${task?.title ?? ""} ${vendors} ${item.purchaseOrderNumber ?? ""}`.toLowerCase().includes(search);
+      return [item.title, task?.title, ...vendorIds.map(vendorName), item.purchaseOrderNumber, item.trackingNumber]
+        .join(" ").toLowerCase().includes(search);
     }).sort((a, b) => a.title.localeCompare(b.title));
-  }, [items, filters, tasksById, vendorsById]);
-  return { filters, updateFilters, resetFilters, rows, vendorOptions };
+  }, [items, filters, tasksById, vendorName]);
+  return { ...browse, rows, vendorOptions, vendorName };
 }

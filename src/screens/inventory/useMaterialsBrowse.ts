@@ -13,8 +13,9 @@ const defaultFilters: Filters = { search: "", category: "all", stock: "all" };
 export function useMaterialsBrowse({ materials, purchaseItems, kind = "materials" }: Inputs) {
   const materialFilters = useBrowseFilters(defaultFilters);
   const toolFilters = useBrowseFilters(defaultFilters);
-  const { filters, updateFilters } = kind === "materials" ? materialFilters : toolFilters;
-  const resetFilters = () => {
+  const browse = kind === "materials" ? materialFilters : toolFilters;
+  const { filters } = browse;
+  const resetAllFilters = () => {
     materialFilters.resetFilters();
     toolFilters.resetFilters();
   };
@@ -84,5 +85,5 @@ export function useMaterialsBrowse({ materials, purchaseItems, kind = "materials
     { lowStockCount: 0, suggestedRestockCount: 0 },
   ), [rows]);
 
-  return { kind, filters, updateFilters, resetFilters, rows, summary };
+  return { ...browse, kind, resetAllFilters, rows, summary };
 }
