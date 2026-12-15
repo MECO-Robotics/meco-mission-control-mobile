@@ -1,3 +1,4 @@
+import { InventoryEmptyState } from "./InventoryEmptyState";
 import { ActionButton } from "../../ui/ActionButton";
 import { Pressable, View } from "react-native";
 
@@ -8,7 +9,6 @@ import {
 } from "../../ui/constants";
 import { styles } from "../../ui/styles";
 import {
-  EmptyState,
   FilterToolbar,
   InteractionNote,
   OptionChipRow,
@@ -146,7 +146,7 @@ export function InventoryPartsScreen(props: AppScreenProps) {
       })}
 
       {definitions.length === 0 && instances.length === 0 ? (
-        <EmptyState text="No parts match the current filters." />
+        <InventoryEmptyState subject="parts" browse={partsBrowse} responsiveStyles={appResponsiveStyles} />
       ) : null}
 
       <InteractionNote steps={SUBVIEW_INTERACTION_GUIDANCE.parts} />

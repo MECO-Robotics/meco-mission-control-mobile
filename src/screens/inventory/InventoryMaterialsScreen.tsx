@@ -1,6 +1,7 @@
 import { useCallback, useState } from "react";
 import { randomUUID } from "expo-crypto";
 import { StockMovementEditor } from "./StockMovementEditor";
+import { InventoryEmptyState } from "./InventoryEmptyState";
 import { ActionButton } from "../../ui/ActionButton";
 import { MaterialCards } from "./MaterialCards";
 
@@ -9,7 +10,6 @@ import {
   SUBVIEW_INTERACTION_GUIDANCE,
 } from "../../ui/constants";
 import {
-  EmptyState,
   FilterToolbar,
   InteractionNote,
   OptionChipRow,
@@ -94,7 +94,7 @@ export function InventoryMaterialsScreen(props: AppScreenProps) {
         purchaseItems={props.purchaseItems} openMaterialRestockEditor={openMaterialRestockEditor} />
 
       {visibleRows.length === 0 ? (
-        <EmptyState text={`No ${isToolsView ? "tools" : "materials"} match the current filters.`} />
+        <InventoryEmptyState subject={isToolsView ? "tools" : "materials"} browse={materialsBrowse} responsiveStyles={appResponsiveStyles} />
       ) : null}
 
       <InteractionNote steps={SUBVIEW_INTERACTION_GUIDANCE.materials} />

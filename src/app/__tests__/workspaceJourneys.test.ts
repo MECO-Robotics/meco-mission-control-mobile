@@ -20,7 +20,7 @@ jest.mock("expo-crypto", () => ({ ...jest.requireActual("expo-crypto"), randomUU
 jest.mock("../../data/api", () => ({ ...jest.requireActual("../../data/api"), requestJson: jest.fn() }));
 jest.mock("../../data/devAuthBypass", () => ({ ...jest.requireActual("../../data/devAuthBypass"), isLocalDevAuthBypassEnabled: jest.fn(() => true) }));
 jest.mock("../components/LoginScreen", () => ({ LoginScreen: jest.fn(() => null) }));
-jest.mock("../components/WorkspaceShell", () => ({ WorkspaceShell: jest.fn(({ activeTab, activeTabContent, editorModals }) => activeTab === "work-activity" ? activeTabContent : editorModals) }));
+jest.mock("../components/WorkspaceShell", () => ({ WorkspaceShell: jest.fn(({ activeTab, activeTabContent, editorModals }) => activeTab === "work-activity" || activeTab === "resources-tools" ? activeTabContent : editorModals) }));
 jest.mock("@react-native-async-storage/async-storage", () => ({ getItem: jest.fn(async () => null), setItem: jest.fn(async () => undefined), removeItem: jest.fn(async () => undefined), getAllKeys: jest.fn(async () => []) }));
 jest.mock("../../services/authSessionStorage", () => ({ getOrCreateAuthDeviceNumber: jest.fn(async () => "test"), loadPersistedAuthSession: jest.fn(async () => null), clearPersistedAuthSession: jest.fn(async () => undefined), savePersistedAuthSession: jest.fn(async () => undefined) }));
 jest.mock("../../services/workLogTimerNotifications", () => ({ cancelWorkLogTimerReminders: jest.fn(async () => undefined), clearPersistedWorkLogTimerState: jest.fn(async () => undefined), restorePersistedWorkLogTimerReminder: jest.fn(async () => null), persistWorkLogTimerState: jest.fn(async () => undefined), schedulePersistedWorkLogTimerReminders: jest.fn(async () => []) }));
@@ -305,7 +305,7 @@ test("accepted milestone creation closes its draft when bootstrap refresh fails"
 });
 
 test("a successful old-session bootstrap cannot overwrite the newly signed-in workspace", async () => {
-  render(createElement(App));
+  const view = render(createElement(App));
   await signIn();
   let respond!: (payload: unknown) => void;
   const originalRequest = request.getMockImplementation()!;
@@ -316,6 +316,13 @@ test("a successful old-session bootstrap cannot overwrite the newly signed-in wo
     taskProps().setMilestoneSearch("old milestone");
   });
   expect(screenProps().workLogBrowse.filters.search).toBe("old work log");
+  act(() => shell().onSelectTab("resources-tools"));
+  fireEvent.changeText(view.getByLabelText("Search tools"), "missing wrench");
+  fireEvent.press(view.getByRole("button", { name: "Reset filters" }));
+  expect(view.getByLabelText("Search tools").props.value).toBe("");
+  fireEvent.changeText(view.getByLabelText("Search tools"), "old tools");
+  act(() => shell().onSelectTab("resources-materials"));
+  expect(screenProps().materialsBrowse.filters.search).toBe("old inventory");
   let delayNextBootstrap = true;
   request.mockImplementation((base, path, ...rest) => {
     if (path === "/api/bootstrap" && delayNextBootstrap) {
@@ -335,6 +342,8 @@ test("a successful old-session bootstrap cannot overwrite the newly signed-in wo
   expect(screenProps().workLogBrowse.filters.search).toBe("");
   expect(screenProps().materialsBrowse.filters.search).toBe("");
   expect(taskProps().milestoneSearch).toBe("");
+  act(() => shell().onSelectTab("resources-tools"));
+  expect(view.getByLabelText("Search tools").props.value).toBe("");
 });
 
 test("successful mobile email sign-in durably saves its session and loads theme and bootstrap with its new token", async () => {
