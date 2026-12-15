@@ -13,7 +13,6 @@ import { AdvancedOptions, EditorModal } from "../../ui/editorWidgets";
 import { ModalField, ParticipantField } from "../../ui/editorFieldWidgets";
 import { DropdownField } from "../../ui/selectionFieldWidgets";
 import type {
-  Mechanism,
   PartInstance,
   PartDefinition,
   ManufacturingProcess,
@@ -23,7 +22,7 @@ import type {
   TaskStatus,
 } from "../../types/domain";
 import { TaskDependenciesField } from "./TaskDependenciesField";
-import { partMechanismId, type TaskDependencyDraft } from "./taskDraft";
+import type { TaskDependencyDraft } from "./taskDraft";
 
 type TaskEditorModalProps = {
   editor: ReturnType<typeof useTaskEditor>;
@@ -37,13 +36,10 @@ type TaskEditorModalProps = {
   manufacturingProcesses: ManufacturingProcess[];
   materials: Material[];
   isLandscapeCardLayout: boolean;
-  mechanisms: Mechanism[];
-  mechanismsById: Record<string, Mechanism | undefined>;
   ownerOptions: Option[];
   mentorOptions: Option[];
   partInstances: PartInstance[];
   partDefinitionsById: Record<string, PartDefinition | undefined>;
-  partInstancesById: Record<string, PartInstance | undefined>;
   subsystemsById: Record<string, Subsystem | undefined>;
   themeColors: AppThemeColors;
 };
@@ -60,12 +56,9 @@ export function TaskEditorModal({
   manufacturingProcesses,
   materials,
   isLandscapeCardLayout,
-  mechanisms,
-  mechanismsById,
   ownerOptions,
   mentorOptions,
   partInstances,
-  partInstancesById,
   partDefinitionsById,
   subsystemsById,
   themeColors,
@@ -73,17 +66,11 @@ export function TaskEditorModal({
   const [partDependencyId, setPartDependencyId] = useState("");
   const { selectSubsystem, selectMechanism, selectPart, addTaskDependency, availableTaskDependencyOptions, deleteTaskDraft, downstreamTaskDependencies, missingTaskDependencyIds, removeTaskDependency, selectedTaskDependencies, setTaskDependencySearch, setTaskDraft, taskDependencyReadinessMessage, taskDependencySearch, taskDraft, taskEditorError, taskEditorMode, closeTaskEditor: onCancel, saveTaskDraft: onSave } = editor;
 
-  const mechanismOptions = mechanisms
-    .filter((mechanism) => mechanism.subsystemId === taskDraft.subsystemIds[0])
-    .map(({ id, name }) => ({ id, name }));
-  const mechanismAndTaskPartOptions = taskDraft.mechanismIds[0]
-    ? partInstances
-        .filter((part) => partMechanismId(part) === taskDraft.mechanismIds[0])
-        .map((part) => ({
-          id: part.id,
-          name: `${partDefinitionsById[part.partDefinitionId]?.name ?? "Part"} ${partDefinitionsById[part.partDefinitionId]?.revision ?? ""}`,
-        }))
-    : [];
+  const { mechanismOptions, mechanism, partOptions, part } = editor.targets;
+  const partChoices = partOptions.map(({ id, partDefinitionId }) => {
+    const definition = partDefinitionsById[partDefinitionId];
+    return { id, name: `${definition?.name ?? "Part"} ${definition?.revision ?? ""}` };
+  });
 
   return (
     <EditorModal
@@ -175,15 +162,15 @@ export function TaskEditorModal({
             onChange={selectMechanism}
             options={mechanismOptions}
             placeholder="Select mechanism"
-            value={taskDraft.mechanismIds[0] || ""}
+            value={mechanism?.id ?? ""}
           />
           <DropdownField
             clearLabel="No part instance"
             label="Part instance"
             onChange={selectPart}
-            options={mechanismAndTaskPartOptions}
+            options={partChoices}
             placeholder="Select part instance"
-            value={taskDraft.partInstanceIds[0] || ""}
+            value={part?.id ?? ""}
           />
           <DropdownField
             clearLabel="No schedule link"
@@ -244,8 +231,8 @@ export function TaskEditorModal({
               >
                 {`${subsystemsById[taskDraft.subsystemIds[0]]?.name ?? "No subsystem"} / `}
                 {`${workTypesById[taskDraft.workTypeId]?.name ?? "No work type"} / `}
-                {`${taskDraft.mechanismIds[0] ? mechanismsById[taskDraft.mechanismIds[0]]?.name : "No mechanism"} / `}
-                {`${taskDraft.partInstanceIds[0] ? partDefinitionsById[partInstancesById[taskDraft.partInstanceIds[0]]?.partDefinitionId ?? ""]?.name : "No part instance"} / `}
+                {`${mechanism?.name ?? "No mechanism"} / `}
+                {`${part ? partDefinitionsById[part.partDefinitionId]?.name ?? "Part" : "No part instance"} / `}
                 {`${taskDraft.scheduleRefs[0] ? scheduleNamesByRef[`${taskDraft.scheduleRefs[0].kind}:${taskDraft.scheduleRefs[0].id}`] : "No schedule link"}`}
               </Text>
             </View>

@@ -16,11 +16,21 @@ export function getAutoTaskStatus(task: Pick<Task, "status" | "ownerId" | "isBlo
 export function isTaskReadyForQaPass(task: Task) {
   return task.status === "waiting-for-qa" && !isTaskBlocked(task);
 }
-export function taskDependsOnTarget(taskId: string, targetTaskId: string,
-  dependencies: TaskDependency[], visited = new Set<string>()): boolean {
-  if (taskId === targetTaskId) return true;
-  if (visited.has(taskId)) return false;
-  visited.add(taskId);
-  return dependencies.some((edge) => edge.taskId === taskId && edge.kind === "task" &&
-    taskDependsOnTarget(edge.refId, targetTaskId, dependencies, visited));
+
+// Only hard links form blocking cycles. Walk downstream once for the whole picker.
+export function hardDependentsOf(taskId: string | null, dependencies: TaskDependency[]) {
+  const excluded = new Set<string>();
+  if (!taskId) return excluded;
+  const downstream = new Map<string, string[]>();
+  for (const edge of dependencies) {
+    if (edge.kind !== "task" || edge.dependencyType !== "hard") continue;
+    const ids = downstream.get(edge.refId) ?? [];
+    ids.push(edge.taskId);
+    downstream.set(edge.refId, ids);
+  }
+  excluded.add(taskId);
+  for (const id of excluded) {
+    for (const dependent of downstream.get(id) ?? []) excluded.add(dependent);
+  }
+  return excluded;
 }

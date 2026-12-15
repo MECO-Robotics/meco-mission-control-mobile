@@ -17,7 +17,6 @@ function setup(members: Member[] = mecoSnapshot.members, projects: Project[] = [
   const calls: { path: string; init: RequestInit }[] = [];
   const request = async <T,>(path: string, init: RequestInit): Promise<T> => {
     calls.push({ path, init });
-    if (path === "/api/bootstrap") return { taskDependencies: [relation] } as T;
     return { item: task } as T;
   };
   const inputs = {
@@ -87,8 +86,24 @@ test("a refreshed task cannot replace the editor's opening baseline after a lost
     part.location.kind === "installed" && part.location.mechanismId === "swerve-module"
   ).map((part) => part.id);
   expect(partInstanceIds).toHaveLength(2);
-  act(() => result.current.openEditTaskEditor({ ...task, subsystemIds: ["drive"], mechanismIds: ["swerve-module"], partInstanceIds }));
-  act(() => result.current.selectPart(partInstanceIds[0]));
+  const intake = inputs.partInstances.find(part => part.intendedMechanismId === "intake-roller")!;
+  const spare = { ...inputs.partInstances.find(part => part.id === partInstanceIds[0])!, id: "spare" };
+  inputs.partInstances = [...inputs.partInstances, spare];
+  rerender(undefined);
+  const original = {
+    ...task, subsystemIds: ["drive", "manipulator"], mechanismIds: ["intake-roller", "swerve-module"],
+    partInstanceIds: [intake.id, ...partInstanceIds],
+  };
+  act(() => result.current.openEditTaskEditor(original));
+  expect(result.current.targets.mechanism?.id).toBe("swerve-module");
+  expect(result.current.targets.part?.id).toBe(partInstanceIds[0]);
+  act(() => result.current.selectMechanism("power-distribution"));
+  expect(result.current.taskDraft.mechanismIds).toEqual(["intake-roller", "power-distribution"]);
+  expect(result.current.taskDraft.partInstanceIds).toEqual([intake.id]);
+  act(() => result.current.openEditTaskEditor(original));
+  act(() => result.current.selectPart(spare.id));
+  const corrected = [intake.id, spare.id, partInstanceIds[1]];
+  expect(result.current.taskDraft.partInstanceIds).toEqual(corrected);
   act(() => result.current.setTaskDraft(current => ({ ...current, summary: "Save from mobile" })));
   const write = jest.fn(async () => { throw new Error("Lost response"); });
   inputs.request = write;
@@ -99,7 +114,10 @@ test("a refreshed task cannot replace the editor's opening baseline after a lost
   await act(async () => result.current.saveTaskDraft());
   expect(write).toHaveBeenCalledTimes(2);
   for (const call of write.mock.calls as unknown as [string, RequestInit][]) {
-    expect(JSON.parse(call[1].body as string)).toEqual({ summary: "Save from mobile", expected: { summary: task.summary } });
+    expect(JSON.parse(call[1].body as string)).toEqual({
+      summary: "Save from mobile", partInstanceIds: corrected,
+      expected: { summary: task.summary, partInstanceIds: original.partInstanceIds },
+    });
   }
   expect(result.current.taskDraft.summary).toBe("Save from mobile");
   expect(result.current.taskEditorError).toContain("Lost response");

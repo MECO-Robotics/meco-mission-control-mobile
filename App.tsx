@@ -2274,12 +2274,9 @@ export default function App() {
           manufacturingProcesses={manufacturingProcesses}
           materials={materials}
           isLandscapeCardLayout={isLandscapeCardLayout}
-          mechanisms={mechanisms}
-          mechanismsById={mechanismsById}
           ownerOptions={taskOwnerOptions}
           mentorOptions={taskMentorOptions}
           partInstances={partInstances}
-          partInstancesById={partInstancesById}
           partDefinitionsById={partDefinitionsById}
           subsystemsById={subsystemsById}
           themeColors={themeColors}

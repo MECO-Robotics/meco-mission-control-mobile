@@ -48,45 +48,66 @@ export function buildTaskDraft(seed?: Partial<Task>): TaskDraft {
 function partSubsystemId(part: PartInstance | undefined) {
   return part?.location.kind === "installed" ? part.location.subsystemId : part?.intendedSubsystemId;
 }
-export function partMechanismId(part: PartInstance | undefined) {
+function partMechanismId(part: PartInstance | undefined) {
   return part?.location.kind === "installed" ? part.location.mechanismId : part?.intendedMechanismId;
 }
-function replacePrimary(ids: string[], id: string | null) {
-  const remaining = ids.slice(1).filter((candidate) => candidate !== id);
-  return id ? [id, ...remaining] : remaining;
+function firstSelected<T extends { id: string }>(ids: string[], options: T[]) {
+  for (const id of ids) {
+    const match = options.find(item => item.id === id);
+    if (match) return match;
+  }
+}
+
+// Target arrays have independent orders. Each picker edits the first selected child of its visible parent.
+export function taskTargetSelection(draft: TaskDraft, mechanisms: Mechanism[], parts: PartInstance[]) {
+  const mechanismOptions = mechanisms.filter(item => item.subsystemId === draft.subsystemIds[0]);
+  const mechanism = firstSelected(draft.mechanismIds, mechanismOptions);
+  const partOptions = mechanism ? parts.filter(part => partMechanismId(part) === mechanism.id) : [];
+  const part = firstSelected(draft.partInstanceIds, partOptions);
+  return { mechanismOptions, mechanism, partOptions, part };
+}
+
+function replaceTarget(ids: string[], current: string | undefined, next: string) {
+  if (!current) return next ? [...ids, next] : ids;
+  return ids.filter(id => id !== next).flatMap(id => id !== current ? [id] : next ? [next] : []);
 }
 
 export function selectTaskSubsystem(draft: TaskDraft, id: string, mechanisms: Mechanism[], parts: PartInstance[]): TaskDraft {
-  if (id === (draft.subsystemIds[0] ?? "")) return draft;
-  const removedId = draft.subsystemIds[0];
-  const removedMechanisms = new Set(mechanisms.filter((item) => item.subsystemId === removedId).map((item) => item.id));
-  const mechanismId = mechanisms.find((item) => item.subsystemId === id)?.id;
-  const partId = mechanismId ? parts.find((item) => partMechanismId(item) === mechanismId)?.id : undefined;
-  return {
+  const previous = draft.subsystemIds[0];
+  if (id === (previous ?? "")) return draft;
+  const removed = new Set(mechanisms.filter(item => item.subsystemId === previous).map(item => item.id));
+  const remaining: TaskDraft = {
     ...draft,
-    subsystemIds: replacePrimary(draft.subsystemIds, id),
-    mechanismIds: [...new Set([...(mechanismId ? [mechanismId] : []), ...draft.mechanismIds.filter((candidate) => !removedMechanisms.has(candidate))])],
-    partInstanceIds: [...new Set([...(partId ? [partId] : []), ...draft.partInstanceIds.filter((candidate) => {
-      const part = parts.find((item) => item.id === candidate);
-      return !part || (partSubsystemId(part) !== removedId && !removedMechanisms.has(partMechanismId(part) ?? ""));
-    })])],
+    subsystemIds: replaceTarget(draft.subsystemIds, previous, id),
+    mechanismIds: draft.mechanismIds.filter(item => !removed.has(item)),
+    partInstanceIds: draft.partInstanceIds.filter(candidate => {
+      const part = parts.find(item => item.id === candidate);
+      return !previous || !part || (partSubsystemId(part) !== previous && !removed.has(partMechanismId(part) ?? ""));
+    }),
   };
+  const { mechanism, mechanismOptions } = taskTargetSelection(remaining, mechanisms, parts);
+  if (!id || mechanism || !mechanismOptions.length) return remaining;
+  return selectTaskMechanism(remaining, mechanismOptions[0].id, mechanisms, parts);
 }
 
-export function selectTaskMechanism(draft: TaskDraft, id: string, parts: PartInstance[]): TaskDraft {
-  if (id === (draft.mechanismIds[0] ?? "")) return draft;
-  const removedId = draft.mechanismIds[0];
-  const partId = parts.find((item) => partMechanismId(item) === id)?.id;
-  return {
+export function selectTaskMechanism(draft: TaskDraft, id: string, mechanisms: Mechanism[], parts: PartInstance[]): TaskDraft {
+  const { mechanism, mechanismOptions } = taskTargetSelection(draft, mechanisms, parts);
+  if (id === (mechanism?.id ?? "") || (id && !mechanismOptions.some(item => item.id === id))) return draft;
+  const remaining = {
     ...draft,
-    mechanismIds: replacePrimary(draft.mechanismIds, id),
-    partInstanceIds: [...new Set([...(partId ? [partId] : []), ...draft.partInstanceIds.filter((candidate) => !removedId || partMechanismId(parts.find((item) => item.id === candidate)) !== removedId)])],
+    mechanismIds: replaceTarget(draft.mechanismIds, mechanism?.id, id),
+    partInstanceIds: draft.partInstanceIds.filter(candidate =>
+      !mechanism || partMechanismId(parts.find(item => item.id === candidate)) !== mechanism.id),
   };
+  const { part, partOptions } = taskTargetSelection(remaining, mechanisms, parts);
+  if (!id || part || !partOptions.length) return remaining;
+  return { ...remaining, partInstanceIds: [...remaining.partInstanceIds, partOptions[0].id] };
 }
 
-export function selectTaskPart(draft: TaskDraft, id: string): TaskDraft {
-  if (id === (draft.partInstanceIds[0] ?? "")) return draft;
-  return { ...draft, partInstanceIds: replacePrimary(draft.partInstanceIds, id) };
+export function selectTaskPart(draft: TaskDraft, id: string, mechanisms: Mechanism[], parts: PartInstance[]): TaskDraft {
+  const { part, partOptions } = taskTargetSelection(draft, mechanisms, parts);
+  if (id === (part?.id ?? "") || (id && !partOptions.some(item => item.id === id))) return draft;
+  return { ...draft, partInstanceIds: replaceTarget(draft.partInstanceIds, part?.id, id) };
 }
 
 export function taskWriteFields(draft: TaskDraft, existing: Task | null | undefined) {
@@ -101,4 +122,17 @@ export function taskWriteFields(draft: TaskDraft, existing: Task | null | undefi
     estimatedHours: Number(draft.estimatedHours), requiresDocumentation: existing?.requiresDocumentation ?? false,
     manufacturingDetails: draft.manufacturingDetails,
   };
+}
+
+export function taskEditPatch(task: Task, original: TaskDraft, draft: TaskDraft) {
+  const before = taskWriteFields(original, task);
+  const changed = Object.entries(taskWriteFields(draft, task)).filter(([key, value]) =>
+    JSON.stringify(value) !== JSON.stringify(before[key as keyof typeof before]),
+  );
+  const expected = Object.fromEntries(changed.map(([key]) => [key, task[key as keyof Task] ?? null]));
+  const edges = (value: TaskDraft) => value.dependencies.map(edge => ({ ...edge, taskId: task.id }));
+  const dependencyEdit = JSON.stringify(original.dependencies) === JSON.stringify(draft.dependencies)
+    ? undefined
+    : { before: edges(original), after: edges(draft) };
+  return { ...Object.fromEntries(changed), expected, dependencyEdit };
 }
