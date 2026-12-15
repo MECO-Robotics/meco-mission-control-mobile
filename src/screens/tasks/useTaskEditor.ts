@@ -5,7 +5,7 @@ import type { EditorMode } from "../../ui/types";
 import { STATUS_LABELS } from "../../ui/constants";
 import { compareNullableDateStrings, localTodayDate } from "../../ui/helpers";
 import { hardDependentsOf } from "../../data/taskReadiness";
-import { eligibleTaskMentors, eligibleTaskOwners, getDefaultTaskPeople } from "../../data/taskPeople";
+import { eligibleTaskMentors, eligibleTaskOwners, getDefaultTaskPeople, isMemberInProjectSeason } from "../../data/taskPeople";
 import { ApiRequestError } from "../../data/api";
 import { getClientErrorMessage } from "../../app/appModel";
 import { buildTaskDraft, taskWriteFields, taskEditPatch, type TaskEditBaseline, type TaskDependencyDraft, selectTaskSubsystem, selectTaskMechanism, selectTaskPart, taskTargetSelection, type TaskDraft } from "./taskDraft";
@@ -71,6 +71,7 @@ export function useTaskEditor({ mechanisms, partInstances, projects, workTypes, 
     const workType = workTypes.find((item) => item.id === draft.workTypeId && item.isActive && item.projectType === project?.projectType);
     return {
       ...draft, projectId, workTypeId: workType?.id ?? "",
+      assigneeIds: draft.assigneeIds.filter(id => isMemberInProjectSeason(membersById[id], project?.seasonId)),
       manufacturingDetails: workType?.code === "manufacturing" ? draft.manufacturingDetails : null,
       responsibleGroupId: groupsFor(project).find((group) => group.id === draft.responsibleGroupId)?.id ?? "",
       workstreamIds: [], subsystemIds: [], mechanismIds: [], partInstanceIds: [],

@@ -39,6 +39,7 @@ test("saving after a project change rejects stale people until eligible current-
   const jordan = mecoSnapshot.members.find((member) => member.id === "jordan")!;
   const members: Member[] = [
     { ...ava, id: "past-owner", seasonId: "past-season", activeSeasonIds: ["past-season"] },
+    { ...ava, id: "returning", seasonId: project.seasonId, activeSeasonIds: [project.seasonId, otherSeasonProject.seasonId] },
     { ...ava, id: "current-owner", seasonId: project.seasonId, activeSeasonIds: [project.seasonId] },
     { ...jordan, id: "past-mentor", seasonId: "past-season", activeSeasonIds: ["past-season"] },
     { ...jordan, id: "current-mentor", seasonId: project.seasonId, activeSeasonIds: [project.seasonId] },
@@ -53,7 +54,7 @@ test("saving after a project change rejects stale people until eligible current-
   act(() => result.current.openCreateTaskEditor());
   expect(result.current.taskDraft.subsystemIds).toEqual(["current"]);
   act(() => result.current.openEditTaskEditor({
-    ...task, subsystemIds: ["current"], mechanismIds: ["arm"], partInstanceIds: ["p1", "p2"], workstreamIds: ["current-stream"],
+    ...task, assigneeIds: ["current-owner", "returning"], subsystemIds: ["current"], mechanismIds: ["arm"], partInstanceIds: ["p1", "p2"], workstreamIds: ["current-stream"],
   }));
   act(() => result.current.selectProject(project.id));
   expect(result.current.taskDraft.partInstanceIds).toEqual(["p1", "p2"]);
@@ -78,7 +79,7 @@ test("saving after a project change rejects stale people until eligible current-
   const update = calls.find((call) => call.path === `/api/tasks/${task.id}`)!;
   expect(update).toBeTruthy();
   expect(JSON.parse(update.init.body as string)).toMatchObject({
-    ownerId: "past-owner", mentorId: "past-mentor", projectId: otherSeasonProject.id,
+    ownerId: "past-owner", mentorId: "past-mentor", projectId: otherSeasonProject.id, assigneeIds: ["returning"],
     subsystemIds: ["past"], mechanismIds: [], partInstanceIds: [], workstreamIds: [],
   });
 });

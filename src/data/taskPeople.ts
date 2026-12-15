@@ -1,7 +1,7 @@
 import type { Member } from "../types/domain";
 
-function isMemberInProjectSeason(member: Member, projectSeasonId: string | undefined) {
-  return projectSeasonId !== undefined &&
+export function isMemberInProjectSeason(member: Member | undefined, projectSeasonId: string | undefined) {
+  return member !== undefined && projectSeasonId !== undefined &&
     (member.seasonId === projectSeasonId || member.activeSeasonIds?.includes(projectSeasonId) === true);
 }
 
