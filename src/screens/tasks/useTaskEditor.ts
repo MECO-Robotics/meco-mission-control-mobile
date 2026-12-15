@@ -1,3 +1,4 @@
+import { randomUUID } from "expo-crypto";
 import { useMemo, useRef, useState } from "react";
 import type { Mechanism, PartInstance, Task, TaskDependency, Member, WorkType, Project, ResponsibleGroup } from "../../types/domain";
 import type { EditorMode } from "../../ui/types";
@@ -7,7 +8,7 @@ import { hardDependentsOf } from "../../data/taskReadiness";
 import { eligibleTaskMentors, eligibleTaskOwners, getDefaultTaskPeople } from "../../data/taskPeople";
 import { ApiRequestError } from "../../data/api";
 import { getClientErrorMessage } from "../../app/appModel";
-import { buildTaskDraft, taskWriteFields, taskEditPatch, type TaskDependencyDraft, selectTaskSubsystem, selectTaskMechanism, selectTaskPart, taskTargetSelection, type TaskDraft } from "./taskDraft";
+import { buildTaskDraft, taskWriteFields, taskEditPatch, type TaskEditBaseline, type TaskDependencyDraft, selectTaskSubsystem, selectTaskMechanism, selectTaskPart, taskTargetSelection, type TaskDraft } from "./taskDraft";
 
 type Inputs = {
   mechanisms: Mechanism[];
@@ -31,7 +32,7 @@ export function useTaskEditor({ mechanisms, partInstances, projects, workTypes, 
   subsystemsById, responsibleGroups, activeResponsibleGroupId, setActiveResponsibleGroupId, request, refresh }: Inputs) {
   const editorVersion = useRef(0);
   const saving = useRef<number | null>(null);
-  const opening = useRef<{ task: Task; draft: TaskDraft } | null>(null);
+  const opening = useRef<{ operationId: string; submitted?: TaskDraft } | TaskEditBaseline | null>(null);
   const [taskEditorMode, setTaskEditorMode] = useState<EditorMode | null>(null);
   const [activeTaskId, setActiveTaskId] = useState<string | null>(null);
   const [taskDraft, setTaskDraft] = useState<TaskDraft>(buildTaskDraft());
@@ -78,7 +79,7 @@ export function useTaskEditor({ mechanisms, partInstances, projects, workTypes, 
 
   const openCreateTaskEditor = () => {
     editorVersion.current += 1;
-    opening.current = null;
+    opening.current = { operationId: randomUUID() };
     const today = localTodayDate();
     const project = projects.find((item) => item.projectType === "robot") ?? projects[0];
     const subsystem = project && subsystemsFor(project.id)[0];
@@ -97,7 +98,7 @@ export function useTaskEditor({ mechanisms, partInstances, projects, workTypes, 
       if (edge.kind === "milestone") return { kind: edge.kind, refId: edge.refId, dependencyType: edge.dependencyType, requiredState: edge.requiredState };
       return { kind: edge.kind, refId: edge.refId, dependencyType: edge.dependencyType, requiredCondition: edge.requiredCondition };
     }) };
-    opening.current = { task, draft };
+    opening.current = { taskId: task.id, task, draft };
     setTaskDraft(draft);
     setTaskEditorError(null); setTaskDependencySearch(""); setTaskEditorMode("edit");
   };
@@ -117,7 +118,7 @@ export function useTaskEditor({ mechanisms, partInstances, projects, workTypes, 
   const selectPart = (id: string) => setTaskDraft((draft) => selectTaskPart(draft, id, mechanisms, partInstances));
 
   const saveTaskDraft = async () => {
-    if (saving.current === editorVersion.current || !taskEditorMode) return;
+    if (saving.current === editorVersion.current || !taskEditorMode || !opening.current) return;
     const version = editorVersion.current;
     const assertCurrent = () => { if (editorVersion.current !== version) throw new Error("The task editor changed during save."); };
     const projectSeasonId = selectedProject?.seasonId;
@@ -150,20 +151,22 @@ export function useTaskEditor({ mechanisms, partInstances, projects, workTypes, 
     setTaskEditorError(null);
     saving.current = version;
     try {
-      if (!opening.current) {
+      if ("operationId" in opening.current) {
+        const pending = opening.current;
+        const submitted = pending.submitted ??= taskDraft;
         const { item } = await request<{ item: Task }>("/api/tasks", {
-          method: "POST", body: JSON.stringify(taskWriteFields(taskDraft, null)),
+          method: "POST", body: JSON.stringify({ ...taskWriteFields(submitted, null), operationId: pending.operationId }),
         });
         assertCurrent();
+        if (!item?.id) throw new Error("No task ID received");
         // Creation commits the fields only. Retry a lost dependency reply against that baseline.
-        opening.current = { task: item, draft: { ...taskDraft, dependencies: [] } };
+        opening.current = { taskId: item.id, task: null, draft: { ...submitted, dependencies: [] } };
         setActiveTaskId(item.id);
         setTaskEditorMode("edit");
       }
-      const { task, draft } = opening.current;
-      const patch = taskEditPatch(task, draft, taskDraft);
+      const patch = taskEditPatch(opening.current, taskDraft);
       if (patch.dependencyEdit || Object.keys(patch.expected).length) {
-        await request(`/api/tasks/${task.id}`, { method: "PATCH", body: JSON.stringify(patch) });
+        await request(`/api/tasks/${opening.current.taskId}`, { method: "PATCH", body: JSON.stringify(patch) });
         assertCurrent();
       }
       await refresh(); assertCurrent();
@@ -171,6 +174,9 @@ export function useTaskEditor({ mechanisms, partInstances, projects, workTypes, 
       closeTaskEditor();
     } catch (error) {
       if (editorVersion.current === version) {
+        if (error instanceof ApiRequestError && error.status === 400 && "operationId" in opening.current) {
+          delete opening.current.submitted;
+        }
         const conflict = error instanceof ApiRequestError && error.status === 409;
         setTaskEditorError(conflict ? getClientErrorMessage(error) : `Work item save incomplete: ${getClientErrorMessage(error)}. Review and retry.`);
         if (conflict) await refresh().catch(() => undefined);

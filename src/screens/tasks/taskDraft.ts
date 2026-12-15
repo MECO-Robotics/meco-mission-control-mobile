@@ -138,13 +138,17 @@ export function taskWriteFields(draft: TaskDraft, existing: Task | null | undefi
   };
 }
 
-export function taskEditPatch(task: Task, original: TaskDraft, draft: TaskDraft) {
+export type TaskEditBaseline = { taskId: string; task: Task | null; draft: TaskDraft };
+
+export function taskEditPatch({ taskId, task, draft: original }: TaskEditBaseline, draft: TaskDraft) {
   const before = taskWriteFields(original, task);
   const changed = Object.entries(taskWriteFields(draft, task)).filter(([key, value]) =>
     JSON.stringify(value) !== JSON.stringify(before[key as keyof typeof before]),
   );
-  const expected = Object.fromEntries(changed.map(([key]) => [key, task[key as keyof Task] ?? null]));
-  const edges = (value: TaskDraft) => value.dependencies.map(edge => ({ ...edge, taskId: task.id }));
+  // A replay can return a newer task. For creates, expect the submitted fields.
+  const baseline = task ?? before;
+  const expected = Object.fromEntries(changed.map(([key]) => [key, baseline[key as keyof typeof baseline] ?? null]));
+  const edges = (value: TaskDraft) => value.dependencies.map(edge => ({ ...edge, taskId }));
   const dependencyEdit = JSON.stringify(original.dependencies) === JSON.stringify(draft.dependencies)
     ? undefined
     : { before: edges(original), after: edges(draft) };

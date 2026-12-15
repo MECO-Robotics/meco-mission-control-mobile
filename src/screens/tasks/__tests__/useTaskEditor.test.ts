@@ -4,6 +4,8 @@ import { useTaskEditor } from "../useTaskEditor";
 import { mecoSnapshot } from "../../../data/__tests__/fixtures/mockData";
 import type { Member, Project, Task, TaskDependency, WorkType } from "../../../types/domain";
 
+jest.mock("expo-crypto", () => ({ ...jest.requireActual("expo-crypto"), randomUUID: () => jest.requireActual("node:crypto").randomUUID() }));
+
 const project: Project = { id: "robot-project", teamId: "team", seasonId: "season-2026", name: "Robot", projectType: "robot", description: "", status: "active" };
 const workType: WorkType = { id: "robot-planning", projectType: "robot", code: "planning", name: "Planning", isActive: true };
 const task: Task = {
