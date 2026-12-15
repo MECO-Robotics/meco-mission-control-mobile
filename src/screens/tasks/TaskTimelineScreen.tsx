@@ -1,3 +1,4 @@
+import { usePagination } from "../../ui/usePagination";
 import { ActionButton } from "../../ui/ActionButton";
 import { Pressable, View } from "react-native";
 
@@ -23,7 +24,7 @@ import type { ArchiveFilterMode } from "../../ui/types";
 import type { TaskScreenProps } from "./taskScreenTypes";
 
 type TaskTimelineScreenProps = Pick<TaskScreenProps,
-  | "activeResponsibleGroupLabel" | "appResponsiveStyles" | "eventOptions"
+  | "activeResponsibleGroupId" | "activeResponsibleGroupLabel" | "appResponsiveStyles" | "eventOptions"
   | "eventsById" | "membersById" | "openCreateTaskEditor"
   | "openEditTaskEditor" | "setTimelineMilestoneFilter"
   | "setTimelineSubsystemFilter" | "subsystems" | "subsystemsById"
@@ -49,6 +50,9 @@ export function TaskTimelineScreen(props: TaskTimelineScreenProps) {
     timelineSubsystemFilter,
     timelineTasks,
   } = props;
+  const page = usePagination(timelineTasks.length, [
+    props.activeResponsibleGroupId, timelineSubsystemFilter, timelineMilestoneFilter, queue.filters.taskArchiveFilter,
+  ], "tasks");
 
   return (
     <WorkspacePanel
@@ -89,7 +93,7 @@ export function TaskTimelineScreen(props: TaskTimelineScreenProps) {
       </FilterToolbar>
       <SummaryRow chips={queue.summarize(timelineTasks)} />
 
-      {timelineTasks.map((task) => {
+      {timelineTasks.slice(page.start, page.end).map((task) => {
         const progress = timelineProgress(task.status);
         const subsystemName = subsystemsById[(task.subsystemIds[0] ?? "")]?.name ?? "Unknown";
         const ownerName = task.ownerId
@@ -121,6 +125,7 @@ export function TaskTimelineScreen(props: TaskTimelineScreenProps) {
         );
       })}
 
+      {page.controls}
       {timelineTasks.length === 0 ? <EmptyState text="No timeline tasks match the current filters." /> : null}
 
       <InteractionNote steps={SUBVIEW_INTERACTION_GUIDANCE.timeline} />

@@ -1,3 +1,4 @@
+import { usePagination } from "../../ui/usePagination";
 import { eligibleTaskMentors, eligibleTaskOwners } from "../../data/taskPeople";
 import { Callout } from "../../ui/Callout";
 import { ActionButton } from "../../ui/ActionButton";
@@ -24,10 +25,7 @@ import { NeedHelpModal } from "../help/NeedHelpModal";
 import { TaskQueueFilterSheet } from "../taskQueue/TaskQueueFilterSheet";
 import { TaskReassignModal } from "../taskQueue/TaskReassignModal";
 import { useTaskReassignModal } from "../taskQueue/useTaskReassignModal";
-import {
-  getVisibleTaskQueueSections,
-  TASK_QUEUE_PAGE_SIZE,
-} from "./taskQueuePagination";
+import { getVisibleTaskQueueSections } from "./taskQueuePagination";
 
 type TaskQueueScreenProps = Pick<TaskScreenProps,
   | "queue" | "activeResponsibleGroupId" | "activeResponsibleGroupLabel" | "appResponsiveStyles"
@@ -97,11 +95,7 @@ export function TaskQueueScreen(props: TaskQueueScreenProps) {
   const selectedQaReview = selectedQaTaskId
     ? sortedQaReviews.find((review) => getQaReviewTaskId(review) === selectedQaTaskId) ?? null
     : null;
-  const filterKey = JSON.stringify([activeResponsibleGroupId, queue.filters]);
-  const [pagination, setPagination] = useState({ filterKey, page: 0 });
-  const pageCount = Math.max(1, Math.ceil(taskCount / TASK_QUEUE_PAGE_SIZE));
-  const page = pagination.filterKey === filterKey ? Math.min(pagination.page, pageCount - 1) : 0;
-  if (pagination.filterKey !== filterKey || pagination.page !== page) setPagination({ filterKey, page });
+  const page = usePagination(taskCount, [activeResponsibleGroupId, queue.filters], "tasks");
   const visibleSections = getVisibleTaskQueueSections(taskQueueSections, page);
 
   const taskReassignModal = useTaskReassignModal({ reassignTask });
@@ -289,19 +283,7 @@ const renderScreen = () => {
         </View>
       ) : null}
 
-      {pageCount > 1 ? <View style={styles.quickActionRow}>
-        <Pressable accessibilityRole="button" accessibilityState={{ disabled: page === 0 }}
-          disabled={page === 0} style={[styles.quickActionButton, { minHeight: 48, justifyContent: "center" }]}
-          onPress={() => setPagination({ filterKey, page: page - 1 })}>
-          <Text>Previous page</Text>
-        </Pressable>
-        <Text accessibilityLiveRegion="polite">Page {page + 1} of {pageCount} · {taskCount} tasks</Text>
-        <Pressable accessibilityRole="button" accessibilityState={{ disabled: page === pageCount - 1 }}
-          disabled={page === pageCount - 1} style={[styles.quickActionButton, { minHeight: 48, justifyContent: "center" }]}
-          onPress={() => setPagination({ filterKey, page: page + 1 })}>
-          <Text>Next page</Text>
-        </Pressable>
-      </View> : null}
+      {page.controls}
       <InteractionNote steps={SUBVIEW_INTERACTION_GUIDANCE.queue} />
       <NeedHelpModal
         appResponsiveStyles={appResponsiveStyles}

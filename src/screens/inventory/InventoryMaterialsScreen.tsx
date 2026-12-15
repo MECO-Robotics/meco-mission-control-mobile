@@ -1,4 +1,5 @@
-import { useCallback, useState } from "react";
+import { usePagination } from "../../ui/usePagination";
+import { useCallback, useMemo, useState } from "react";
 import { randomUUID } from "expo-crypto";
 import { StockMovementEditor } from "./StockMovementEditor";
 import { InventoryEmptyState } from "./InventoryEmptyState";
@@ -33,6 +34,8 @@ export function InventoryMaterialsScreen(props: AppScreenProps) {
   } = props;
   const isToolsView = materialsBrowse.kind === "tools";
   const { filters, updateFilters, rows: visibleRows, summary } = materialsBrowse;
+  const page = usePagination(visibleRows.length, [materialsBrowse.kind, filters], materialsBrowse.kind);
+  const pageRows = useMemo(() => visibleRows.slice(page.start, page.end), [visibleRows, page.start, page.end]);
   const [movement, setMovement] = useState<{ materialId: string; operationId: string } | null>(null);
   const openMovement = useCallback((materialId: string) => {
     setMovement({ materialId, operationId: randomUUID() });
@@ -88,11 +91,12 @@ export function InventoryMaterialsScreen(props: AppScreenProps) {
         ]}
       />
 
-      <MaterialCards rows={visibleRows} isToolsView={isToolsView} onRecordMovement={openMovement}
+      <MaterialCards rows={pageRows} isToolsView={isToolsView} onRecordMovement={openMovement}
         materialTransactions={materialTransactions} appResponsiveStyles={appResponsiveStyles}
         membersById={props.membersById} taskById={props.taskById} projectsById={props.projectsById}
         purchaseItems={props.purchaseItems} openMaterialRestockEditor={openMaterialRestockEditor} />
 
+      {page.controls}
       {visibleRows.length === 0 ? (
         <InventoryEmptyState subject={isToolsView ? "tools" : "materials"} browse={materialsBrowse} responsiveStyles={appResponsiveStyles} />
       ) : null}

@@ -1,5 +1,5 @@
 import { EditorPendingContext } from "./editorWidgets";
-import { useContext, useState } from "react";
+import { memo, useCallback, useContext, useState } from "react";
 import { Pressable, ScrollView, useWindowDimensions, View } from "react-native";
 
 import { Text, useTranslation } from "../i18n";
@@ -9,6 +9,29 @@ import { explicitStatusPillTones } from "./statusPillTones";
 import { useAppTheme } from "./themeContext";
 import type { Option, SummaryChipData } from "./types";
 import { getStatusGroup } from "./helpers";
+
+const OPTION_BATCH_SIZE = 30;
+
+const DropdownOption = memo(function DropdownOption({ id, name, selected, onChoose }: Option & {
+  selected: boolean;
+  onChoose: (id: string) => void;
+}) {
+  const pending = useContext(EditorPendingContext);
+  const { colors } = useAppTheme();
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityState={{ selected, disabled: pending }}
+      disabled={pending}
+      onPress={() => onChoose(id)}
+      style={[styles.dropdownOption, selected && { backgroundColor: colors.navySurface }]}
+    >
+      <Text style={[styles.dropdownOptionLabel, { color: selected ? colors.navyInk : colors.ink }]}>
+        {name}
+      </Text>
+    </Pressable>
+  );
+});
 
 export function DropdownField({
   label,
@@ -26,17 +49,22 @@ export function DropdownField({
   clearLabel?: string;
 }) {
   const pending = useContext(EditorPendingContext);
-  const [isOpen, setIsOpen] = useState(false);
+  const [visibleCount, setVisibleCount] = useState(0);
+  const isOpen = visibleCount > 0;
   const { t } = useTranslation();
   const { colors: themeColors } = useAppTheme();
   const selectedOption = options.find((option) => option.id === value);
-  const menuOptions = clearLabel ? [{ id: "", name: clearLabel }, ...options] : options;
+  // Editor menus sit inside a vertical scroll view. Append options as the user nears the end.
+  const menuOptions = options.slice(0, visibleCount);
+  if (isOpen && clearLabel) menuOptions.unshift({ id: "", name: clearLabel });
+  const hasMore = visibleCount < options.length;
+  const showMore = () => setVisibleCount(visibleCount + OPTION_BATCH_SIZE);
   const selectedLabel = selectedOption?.name ?? (!value && clearLabel ? clearLabel : placeholder);
 
-  const chooseOption = (optionId: string) => {
+  const chooseOption = useCallback((optionId: string) => {
     onChange(optionId);
-    setIsOpen(false);
-  };
+    setVisibleCount(0);
+  }, [onChange]);
 
   return (
     <View style={styles.modalField}>
@@ -46,7 +74,7 @@ export function DropdownField({
         accessibilityState={{ expanded: isOpen, disabled: pending }}
         disabled={pending}
         accessibilityLabel={`${t(label)}: ${t(selectedLabel)}`}
-        onPress={() => setIsOpen(true)}
+        onPress={() => setVisibleCount(visibleCount || OPTION_BATCH_SIZE)}
         style={[
           styles.dropdownButton,
           { backgroundColor: themeColors.canvas, borderColor: themeColors.border },
@@ -74,33 +102,20 @@ export function DropdownField({
             { backgroundColor: themeColors.surface, borderColor: themeColors.border },
           ]}
         >
-          <ScrollView keyboardShouldPersistTaps="handled" nestedScrollEnabled>
-            {menuOptions.map((option) => {
-              const isSelected = option.id === value || (!option.id && !value);
-
-              return (
-                <Pressable
-                  key={option.id || "empty"}
-                  accessibilityRole="button"
-                  accessibilityState={{ selected: isSelected, disabled: pending }}
-                  disabled={pending}
-                  onPress={() => chooseOption(option.id)}
-                  style={[
-                    styles.dropdownOption,
-                    isSelected && { backgroundColor: themeColors.navySurface },
-                  ]}
-                >
-                  <Text
-                    style={[
-                      styles.dropdownOptionLabel,
-                      { color: isSelected ? themeColors.navyInk : themeColors.ink },
-                    ]}
-                  >
-                    {option.name}
-                  </Text>
-                </Pressable>
-              );
-            })}
+          <ScrollView keyboardShouldPersistTaps="handled" nestedScrollEnabled
+            onScroll={hasMore ? ({ nativeEvent: { contentOffset, layoutMeasurement, contentSize } }) => {
+              if (contentOffset.y + 2 * layoutMeasurement.height >= contentSize.height) showMore();
+            } : undefined}
+          >
+            {menuOptions.map(({ id, name }) => (
+              <DropdownOption key={id || "empty"} id={id} name={name}
+                selected={id === value || (!id && !value)} onChoose={chooseOption} />
+            ))}
+            {hasMore && (
+              <Pressable accessibilityRole="button" disabled={pending} style={styles.dropdownOption} onPress={showMore}>
+                <Text style={[styles.dropdownOptionLabel, { color: themeColors.ink }]}>Show more</Text>
+              </Pressable>
+            )}
           </ScrollView>
         </View>
       ) : null}

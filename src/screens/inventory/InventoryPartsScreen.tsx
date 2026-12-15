@@ -1,3 +1,4 @@
+import { usePagination } from "../../ui/usePagination";
 import { InventoryEmptyState } from "./InventoryEmptyState";
 import { ActionButton } from "../../ui/ActionButton";
 import { Pressable, View } from "react-native";
@@ -33,6 +34,9 @@ export function InventoryPartsScreen(props: AppScreenProps) {
     updatePartInstance,
   } = props;
   const { filters, updateFilters, definitions, instances, definitionStatsById, summary } = partsBrowse;
+
+  const definitionPage = usePagination(definitions.length, [filters.search], "definitions");
+  const instancePage = usePagination(instances.length, filters, "instances");
 
   return (
     <WorkspacePanel
@@ -82,7 +86,7 @@ export function InventoryPartsScreen(props: AppScreenProps) {
       />
 
       <Text style={[styles.subsectionLabel, appResponsiveStyles.subsectionLabel]}>Part definitions</Text>
-      {definitions.map((partDefinition) => {
+      {definitions.slice(definitionPage.start, definitionPage.end).map((partDefinition) => {
         const stats = definitionStatsById[partDefinition.id] ?? {
           count: 0,
           spares: 0,
@@ -110,9 +114,10 @@ export function InventoryPartsScreen(props: AppScreenProps) {
           </Pressable>
         );
       })}
+      {definitionPage.controls}
 
       <Text style={[styles.subsectionLabel, appResponsiveStyles.subsectionLabel]}>Part instances</Text>
-      {instances.map(({ partInstance, locationLabel }) => {
+      {instances.slice(instancePage.start, instancePage.end).map(({ partInstance, locationLabel }) => {
         const definition = partDefinitionsById[partInstance.partDefinitionId];
         const locationKind = partInstance.location.kind;
         const nextLocation = (kind: string) => {
@@ -145,6 +150,7 @@ export function InventoryPartsScreen(props: AppScreenProps) {
         );
       })}
 
+      {instancePage.controls}
       {definitions.length === 0 && instances.length === 0 ? (
         <InventoryEmptyState subject="parts" browse={partsBrowse} responsiveStyles={appResponsiveStyles} />
       ) : null}

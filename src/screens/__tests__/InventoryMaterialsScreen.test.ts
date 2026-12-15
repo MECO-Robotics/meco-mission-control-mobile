@@ -32,7 +32,9 @@ function screen(mutate: AppScreenProps["mutate"] = jest.fn(async () => true), ma
       rows: [{ id: "steel", name: "Steel", category: "metal", onHand: seedMaterial.onHandQuantity, reorderPoint: seedMaterial.reorderPoint, openDemand: 0, openPurchaseCount: 0, openPurchaseQuantity: 0, suggestedOrderQuantity: seedMaterial.onHandQuantity === null || seedMaterial.reorderPoint === null ? null : 0, vendor: "Vendor", stock: seedMaterial.onHandQuantity === null || seedMaterial.reorderPoint === null ? "unknown" : "ok" }],
       summary: { lowStockCount: 0, suggestedRestockCount: 0 },
     },
-    materialTransactions, materials: [seedMaterial], projects: [], tasks: [], membersById: {}, mutate,
+    materialTransactions, materials: [seedMaterial], projects: [],
+    tasks: Array.from({ length: 31 }, (_, index) => ({ id: `task-${index}`, title: `Repair ${index}` })),
+    membersById: {}, mutate,
     appResponsiveStyles: {}, openCreatePurchaseEditor: jest.fn(), openMaterialRestockEditor: jest.fn(),
   } as unknown) as AppScreenProps;
   const view = render(createElement(InventoryMaterialsScreen, props));
@@ -53,6 +55,11 @@ test("reopening an uncertain movement confirms it once and a later identical mov
   const enter = (view: ReturnType<typeof screen>["view"]) => {
     fireEvent.changeText(view.getByLabelText("Quantity (sheet)"), "2");
     fireEvent.changeText(view.getByLabelText("Reason"), "Repair");
+    fireEvent.press(view.getByText("No linked task"));
+    expect(view.queryByText("Repair 30")).toBeNull();
+    fireEvent.press(view.getByText("Show more"));
+    fireEvent.press(view.getByText("Repair 30"));
+    expect(view.getByLabelText("Task (optional): Repair 30")).toBeTruthy();
   };
   const open = async (owner: string) => {
     const { view } = screen(mutate, [], material, owner);
