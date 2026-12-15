@@ -46,7 +46,7 @@ unit's tagged location and derived readiness separately. Parts filters
 definitions by search while instance rows also use location filters.
 
 App retains shared projections such as ID maps, current member/session resolution,
-timeline data and home priority lists. Screens consume prepared
+and timeline data. Home owns its priority list and links each action to its record. Screens consume prepared
 values through `AppScreenProps` rather than duplicating cross-domain calculations.
 
 Mutations use the shared `runMutation` helper in `App.tsx`. After a successful

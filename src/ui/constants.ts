@@ -51,6 +51,7 @@ export const PURCHASE_STATUS_OPTIONS: Option[] = [
   { id: "ordered", name: "Ordered" },
   { id: "shipped", name: "Shipped" },
   { id: "delivered", name: "Delivered" },
+  { id: "cancelled", name: "Cancelled" },
 ];
 
 export const PURCHASE_APPROVAL_OPTIONS: Option[] = [

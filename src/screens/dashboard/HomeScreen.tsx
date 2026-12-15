@@ -1,8 +1,10 @@
+import { useMemo } from "react";
+import { homeOverview } from "./homeOverview";
 import { ActionButton } from "../../ui/ActionButton";
 import { Pressable, View } from "react-native";
 
 import { Text } from "../../i18n";
-import { capitalize } from "../../ui/helpers";
+import { capitalize, localTodayDate } from "../../ui/helpers";
 import { styles } from "../../ui/styles";
 import {
   EmptyState,
@@ -18,8 +20,7 @@ export function HomeScreen(props: AppScreenProps) {
   const {
     appResponsiveStyles,
     attendancePreview,
-    homeActionItems,
-    homeTaskSummary,
+    membersById, subsystemsById, taskById, taskDependencies,
     isSyncing,
     openEditTaskEditor,
     openEditPurchaseEditor,
@@ -29,25 +30,15 @@ export function HomeScreen(props: AppScreenProps) {
     tasks,
   } = props;
 
-const renderScreen = () => {
-  const openHomeActionItem = (item: (typeof homeActionItems)[number]) => {
-    if (item.source === "task") {
-      const task = tasks.find((candidate) => candidate.id === item.onPressTargetId);
-      if (task) {
-        openEditTaskEditor(task);
-      }
-      return;
-    }
+  const today = localTodayDate();
+  const { actions, summary } = useMemo(() => homeOverview({
+    tasks, purchaseItems, taskById, membersById, subsystemsById, taskDependencies,
+  }, today), [tasks, purchaseItems, taskById, membersById, subsystemsById, taskDependencies, today]);
 
-    if (item.source === "purchase") {
-      const purchase = purchaseItems.find((candidate) => candidate.id === item.onPressTargetId);
-      if (purchase) {
-        openEditPurchaseEditor(purchase);
-      }
-      return;
-    }
-
-    setActiveTab("work-tasks");
+  const openAction = (item: typeof actions[number]) => {
+    if (item.source === "task") openEditTaskEditor(item.record);
+    else if (item.record.sourceReference) setActiveTab("resources-purchases");
+    else openEditPurchaseEditor(item.record);
   };
 
   return (
@@ -77,17 +68,17 @@ const renderScreen = () => {
             The highest-risk work and unresolved risks across projects.
           </Text>
         </Pressable>
-        {homeActionItems.map((item) => (
+        {actions.map((item) => (
           <Pressable
             accessibilityRole="button"
-            key={item.id}
-            onPress={() => openHomeActionItem(item)}
+            key={`${item.source}-${item.record.id}`}
+            onPress={() => openAction(item)}
             style={[styles.queueRowCard, appResponsiveStyles.rowCard]}
           >
             <View style={styles.queueRowHeader}>
               <View style={styles.queueRowPrimaryText}>
                 <Text style={[styles.queueRowTitle, appResponsiveStyles.rowTitle]}>
-                  {item.title}
+                  {item.record.title}
                 </Text>
                 <Text style={[styles.queueRowSubtitle, appResponsiveStyles.rowSubtitle]}>
                   {item.detail}
@@ -97,12 +88,12 @@ const renderScreen = () => {
             </View>
           </Pressable>
         ))}
-        {homeActionItems.length === 0 ? (
+        {actions.length === 0 ? (
           <EmptyState text="No urgent work is visible right now." />
         ) : null}
       </View>
 
-      <SummaryRow chips={homeTaskSummary} />
+      <SummaryRow chips={summary} />
       <View style={styles.quickActionRow}>
         {([
           ["work-tasks", "Open Kanban"], ["work-schedule", "View schedule"],
@@ -139,7 +130,7 @@ const renderScreen = () => {
                 {capitalize(member.role)}
               </Text>
             </View>
-            {<AttendanceStatusMark status={status} />}
+            <AttendanceStatusMark status={status} />
           </View>
         ))}
         {attendancePreview.length === 0 ? (
@@ -148,7 +139,4 @@ const renderScreen = () => {
       </Pressable>
     </WorkspacePanel>
   );
-};
-
-  return renderScreen();
 }

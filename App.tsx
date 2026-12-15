@@ -23,12 +23,10 @@ import {
   buildDateTime,
   buildWorkLogDraft,
   compareNullableDateStrings,
-  formatDate,
   formatDateTime,
   isoToday,
   localTodayDate,
   splitList,
-  shiftDateByDays,
 } from "./src/ui/helpers";
 import { getResponsiveMetrics, scaleFont } from "./src/ui/responsive";
 import { styles } from "./src/ui/styles";
@@ -82,7 +80,6 @@ import type {
   SessionResponse,
   SessionUser,
   Task,
-  TaskDependency,
   Workstream,
   WorkType,
   WorkLog,
@@ -1179,113 +1176,6 @@ export default function App() {
     (member) => member.role === "mentor" || member.role === "admin",
   );
   const rosterExternal = members.filter((member) => member.role === "external");
-  const homeActionItems = useMemo(() => {
-    const today = localTodayDate();
-    const dueSoonDate = shiftDateByDays(today, 3);
-
-    const taskActions = tasks
-      .filter((task) => task.status !== "complete")
-      .flatMap((task) => {
-        const subsystemName = subsystemsById[(task.subsystemIds[0] ?? "")]?.name ?? "FRC work";
-        const ownerName = task.ownerId
-          ? (membersById[task.ownerId]?.name ?? "Unassigned")
-          : "Unassigned";
-        const openDependencies = taskDependencies.filter((edge): edge is Extract<TaskDependency, { kind: "task" }> => edge.taskId === task.id && edge.kind === "task" && edge.dependencyType === "hard")
-          .filter((edge) => taskById[edge.refId]?.status !== edge.requiredState)
-          .map((edge) => taskById[edge.refId])
-          .filter((dependency): dependency is Task => Boolean(dependency))
-          .filter((dependency) => dependency.status !== "complete");
-        const actions = [];
-
-        if (task.isBlocked) {
-          actions.push({
-            detail: `${subsystemName} - ${ownerName} - unresolved risk or dependency`,
-            id: `blocked-${task.id}`,
-            label: "Blocked task",
-            onPressTargetId: task.id,
-            priority: "critical" as const,
-            source: "task" as const,
-            title: task.title,
-          });
-        } else if (task.dueDate && task.dueDate < today) {
-          actions.push({
-            detail: `${subsystemName} - ${ownerName} - was due ${formatDate(task.dueDate)}`,
-            id: `overdue-${task.id}`,
-            label: "Overdue",
-            onPressTargetId: task.id,
-            priority: "critical" as const,
-            source: "task" as const,
-            title: task.title,
-          });
-        } else if (task.status === "waiting-for-qa") {
-          actions.push({
-            detail: `${subsystemName} - ${ownerName} - needs a QA decision`,
-            id: `qa-${task.id}`,
-            label: "Waiting QA",
-            onPressTargetId: task.id,
-            priority: "high" as const,
-            source: "task" as const,
-            title: task.title,
-          });
-        } else if (task.isWaitingOnDependency) {
-          actions.push({
-            detail: `${subsystemName} - ${ownerName} - waiting on ${openDependencies.map((dependency) => dependency.title).join(", ") || "a milestone, part, or unavailable dependency"}`,
-            id: `dependencies-${task.id}`,
-            label: "Dependency wait",
-            onPressTargetId: task.id,
-            priority: "high" as const,
-            source: "task" as const,
-            title: task.title,
-          });
-        } else if (task.dueDate && task.dueDate <= dueSoonDate) {
-          actions.push({
-            detail: `${subsystemName} - ${ownerName} - due ${formatDate(task.dueDate)}`,
-            id: `due-soon-${task.id}`,
-            label: "Due soon",
-            onPressTargetId: task.id,
-            priority: "medium" as const,
-            source: "task" as const,
-            title: task.title,
-          });
-        }
-
-        return actions;
-      });
-
-    const purchaseActions = purchaseItems
-      .filter((item) => item.taskId && (item.approvalStatus === "pending" || item.orderStatus === "not-ordered"))
-      .map((item) => {
-        const task = item.taskId ? taskById[item.taskId] : undefined;
-        return {
-          detail: `${task?.title ?? "Procurement work"} - Qty ${item.quantity ?? "unknown"} - ${item.approvalStatus}`,
-          id: `purchase-${item.id}`,
-          label: "Procurement work",
-          onPressTargetId: item.taskId!,
-          priority: item.approvalStatus === "approved" ? "high" as const : "medium" as const,
-          source: "purchase" as const,
-          title: task?.title ?? item.title,
-        };
-      });
-
-    const priorityRank = { critical: 0, high: 1, medium: 2 };
-
-    return [...taskActions, ...purchaseActions]
-      .sort((left, right) => priorityRank[left.priority] - priorityRank[right.priority])
-      .slice(0, 8);
-  }, [membersById, purchaseItems, subsystemsById, taskById, taskDependencies, tasks]);
-  const homeTaskSummary = useMemo(() => {
-    const openTasks = tasks.filter((task) => task.status !== "complete");
-    const blockedTasks = openTasks.filter((task) => task.isBlocked);
-    const dueToday = openTasks.filter((task) => task.dueDate === isoToday());
-    const waitingQa = openTasks.filter((task) => task.status === "waiting-for-qa");
-
-    return [
-      { label: "Open", value: String(openTasks.length) },
-      { label: "Blocked", value: String(blockedTasks.length) },
-      { label: "Due now", value: String(dueToday.length) },
-      { label: "Waiting QA", value: String(waitingQa.length) },
-    ] satisfies SummaryChipData[];
-  }, [tasks]);
   const meetingAttendance = useMemo(
     () =>
       [...members]
@@ -2183,8 +2073,6 @@ export default function App() {
     editTagStyle,
     workLogBrowse,
     helpRequests,
-    homeActionItems,
-    homeTaskSummary,
     isLandscapeCardLayout,
     isSyncing,
     mechanismsById,

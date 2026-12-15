@@ -6,7 +6,7 @@ This guide describes the mobile domain views. Home provides cross-project triage
 
 Home highlights attention across the season's Robot, Media, Outreach, Operations, Strategy, and Training projects. Kanban presents executable work as Tasks with project-specific work types, responsible groups, and workstreams as separate dimensions.
 
-Kanban cards, filters and summary counts share readiness and logged-hour rules. The queue marks unfinished tasks due today through seven days from today as due soon. Home uses a three-day window for its action list. Counts cover all visible sections before pagination.
+Kanban cards, filters and summary counts share readiness and logged-hour rules. The queue marks unfinished tasks due today through seven days from today as due soon. Home uses a three-day window for its action list and counts dependency waits as blocked work. Procurement cards open the named purchase, or Purchasing for historical records. All order states includes delivered and cancelled purchases. Counts cover all visible sections before pagination.
 
 Task actions include create, edit, claim, unclaim, mentor reassign, start work, log work, request QA, and delete. When two clients edit a task, independent field changes can both save. A conflicting change keeps the editor open and refreshes the workspace so the operator can review the latest task. Dependencies remain linked across valid project and work-type boundaries. Blocked state and readiness are derived from dependencies, risk, QA, schedule, and inventory context rather than maintained as duplicate free-text blockers.
 

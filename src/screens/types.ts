@@ -26,16 +26,6 @@ export type RiskRow = {
   title: string;
 };
 
-export type HomeActionItem = {
-  detail: string;
-  id: string;
-  label: string;
-  onPressTargetId: string;
-  priority: "critical" | "high" | "medium";
-  source: "purchase" | "task";
-  title: string;
-};
-
 type StateSetter<T> = Dispatch<SetStateAction<T>>;
 export type ResponsiveScreenStyles = {
   calloutBody: StyleProp<TextStyle>;
@@ -78,8 +68,6 @@ export interface AppScreenProps {
   editTagStyle: StyleProp<TextStyle>;
   workLogBrowse: ReturnType<typeof useWorkLogBrowse>["browse"];
   helpRequests: HelpRequest[];
-  homeActionItems: HomeActionItem[];
-  homeTaskSummary: SummaryChipData[];
   isLandscapeCardLayout: boolean;
   isSyncing: boolean;
   mechanismsById: Record<string, Mechanism>;
