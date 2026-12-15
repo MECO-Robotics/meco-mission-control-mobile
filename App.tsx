@@ -2214,7 +2214,6 @@ export default function App() {
           authError={authError}
           authNotice={authNotice}
           hasRequestedEmailCode={hasRequestedEmailCode}
-          height={height}
           isAuthenticating={isAuthenticating}
           isDarkModeEnabled={isDarkModeEnabled}
           isDevBypassAvailable={isDevBypassAvailable}
@@ -2226,7 +2225,6 @@ export default function App() {
           setHasRequestedEmailCode={setHasRequestedEmailCode}
           signInWithDevBypass={signInWithDevBypass}
           signInWithEmail={signInWithEmail}
-          width={width}
         />
       ) : (
         <AppThemeProvider value={{ colors: themeColors, mode: themeMode }}>

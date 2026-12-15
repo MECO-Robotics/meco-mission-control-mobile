@@ -1,9 +1,10 @@
+import { SafeAreaView, useSafeAreaFrame, useSafeAreaInsets } from "react-native-safe-area-context";
 import { StatusBar } from "expo-status-bar";
 import type { Dispatch, SetStateAction } from "react";
 import {
   Image,
   Pressable,
-  SafeAreaView,
+  ScrollView,
   TextInput,
   View,
 } from "react-native";
@@ -21,7 +22,6 @@ type LoginScreenProps = {
   authError: string | null;
   authNotice: string | null;
   hasRequestedEmailCode: boolean;
-  height: number;
   isAuthenticating: boolean;
   isDarkModeEnabled: boolean;
   isDevBypassAvailable: boolean;
@@ -33,7 +33,6 @@ type LoginScreenProps = {
   setHasRequestedEmailCode: Dispatch<SetStateAction<boolean>>;
   signInWithDevBypass: () => void;
   signInWithEmail: () => void;
-  width: number;
 };
 
 type LoginActionButtonProps = {
@@ -71,7 +70,6 @@ export function LoginScreen({
   authError,
   authNotice,
   hasRequestedEmailCode,
-  height,
   isAuthenticating,
   isDarkModeEnabled,
   isDevBypassAvailable,
@@ -83,10 +81,13 @@ export function LoginScreen({
   setHasRequestedEmailCode,
   signInWithDevBypass,
   signInWithEmail,
-  width,
 }: LoginScreenProps) {
   const hostedDomain = authConfig?.hostedDomain ?? "mecorobotics.org";
   const isEmailCodeFlowAvailable = authConfig?.emailEnabled !== false;
+  const frame = useSafeAreaFrame();
+  const insets = useSafeAreaInsets();
+  const height = frame.height - insets.top - insets.bottom;
+  const width = frame.width - insets.left - insets.right;
   const loginScale = Math.min(
     1.45,
     Math.max(0.78, Math.min(width / 390, height / 722)),
@@ -100,21 +101,9 @@ export function LoginScreen({
   };
 
   return (
-    <View
-      style={[
-        styles.screen,
-        isDarkModeEnabled ? styles.screenDark : styles.screenLight,
-      ]}
-    >
-      <StatusBar
-        style={isDarkModeEnabled ? "light" : "dark"}
-      />
-      <SafeAreaView
-        style={[
-          styles.safeArea,
-          isDarkModeEnabled ? styles.screenDark : styles.screenLight,
-        ]}
-      >
+    <SafeAreaView style={[styles.screen, isDarkModeEnabled ? styles.screenDark : styles.screenLight]}>
+      <StatusBar style={isDarkModeEnabled ? "light" : "dark"} />
+      <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets>
         <View
           style={[
             styles.card,
@@ -300,7 +289,7 @@ export function LoginScreen({
             </Pressable>
           ) : null}
         </View>
-      </SafeAreaView>
-    </View>
+      </ScrollView>
+    </SafeAreaView>
   );
 }
