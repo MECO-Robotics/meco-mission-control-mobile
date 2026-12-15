@@ -28,7 +28,7 @@ export function useWorkLogBrowse({
 }: Inputs) {
   const { filters, updateFilters, resetFilters } = useBrowseFilters<Filters>({ search: "", subsystemId: "all", sort: "recent" });
 
-  const { entries, draftCount, failedCount, taskLoggedHoursById } = useMemo(() => {
+  const { entries, draftCount, failedRows, taskLoggedHoursById } = useMemo(() => {
     const owned = drafts.filter((draft) => isWorkLogDraftOwnedBy(draft, ownerKey));
     const pending = reconcilePendingWorkLogDrafts(owned, submittedByMember(workLogs, submissionActor), ownerKey);
     const localRows: WorkLogRow[] = pending.map((draft) => ({
@@ -42,7 +42,7 @@ export function useWorkLogBrowse({
     }
     return {
       entries, taskLoggedHoursById, draftCount: pending.length,
-      failedCount: pending.filter((draft) => draft.status === "failed").length,
+      failedRows: localRows.filter(row => row.syncStatus === "failed"),
     };
   }, [drafts, ownerKey, submissionActor, workLogs]);
 
@@ -80,9 +80,8 @@ export function useWorkLogBrowse({
       { label: "Tasks", value: String(tasks.size) },
     ];
     if (draftCount) chips.push({ label: "Drafts", value: String(draftCount) });
-    if (failedCount) chips.push({ label: "Sync failed", value: String(failedCount) });
     return chips;
-  }, [draftCount, failedCount, rows]);
+  }, [draftCount, rows]);
 
-  return { browse: { filters, updateFilters, resetFilters, rows, summary }, taskLoggedHoursById };
+  return { browse: { filters, updateFilters, resetFilters, rows, failedRows, summary }, taskLoggedHoursById };
 }

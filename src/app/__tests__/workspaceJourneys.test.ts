@@ -20,7 +20,7 @@ jest.mock("expo-crypto", () => ({ ...jest.requireActual("expo-crypto"), randomUU
 jest.mock("../../data/api", () => ({ ...jest.requireActual("../../data/api"), requestJson: jest.fn() }));
 jest.mock("../../data/devAuthBypass", () => ({ ...jest.requireActual("../../data/devAuthBypass"), isLocalDevAuthBypassEnabled: jest.fn(() => true) }));
 jest.mock("../components/LoginScreen", () => ({ LoginScreen: jest.fn(() => null) }));
-jest.mock("../components/WorkspaceShell", () => ({ WorkspaceShell: jest.fn(({ editorModals }) => editorModals) }));
+jest.mock("../components/WorkspaceShell", () => ({ WorkspaceShell: jest.fn(({ activeTab, activeTabContent, editorModals }) => activeTab === "work-activity" ? activeTabContent : editorModals) }));
 jest.mock("@react-native-async-storage/async-storage", () => ({ getItem: jest.fn(async () => null), setItem: jest.fn(async () => undefined), removeItem: jest.fn(async () => undefined), getAllKeys: jest.fn(async () => []) }));
 jest.mock("../../services/authSessionStorage", () => ({ getOrCreateAuthDeviceNumber: jest.fn(async () => "test"), loadPersistedAuthSession: jest.fn(async () => null), clearPersistedAuthSession: jest.fn(async () => undefined), savePersistedAuthSession: jest.fn(async () => undefined) }));
 jest.mock("../../services/workLogTimerNotifications", () => ({ cancelWorkLogTimerReminders: jest.fn(async () => undefined), clearPersistedWorkLogTimerState: jest.fn(async () => undefined), restorePersistedWorkLogTimerReminder: jest.fn(async () => null), persistWorkLogTimerState: jest.fn(async () => undefined), schedulePersistedWorkLogTimerReminders: jest.fn(async () => []) }));
@@ -86,6 +86,8 @@ test("refresh reconciles a timer's lost reply with the corrected server log afte
   const save = jest.spyOn(draftStorage, "savePendingWorkLogDrafts").mockResolvedValue();
   const normal = request.getMockImplementation()!;
   let committed = false;
+  let release!: () => void;
+  const confirmed = new Promise<void>(resolve => { release = resolve; });
   request.mockImplementation(async (base, path, init, ...rest) => {
     if (path === "/api/work-logs" && init?.method === "POST") {
       expect(JSON.parse(String(init.body)).submissionId).toBe(id);
@@ -94,13 +96,26 @@ test("refresh reconciles a timer's lost reply with the corrected server log afte
     }
     const result = await normal(base, path, init, ...rest);
     if (path !== "/api/bootstrap") return result;
+    if (committed) await confirmed;
     return { ...result as object, members: [actor], workLogs: committed ? [{
       ...payload, id: "saved", submissionId: id, createdById: actor.id, notes: "Corrected by mentor",
     }] : [] };
   });
   const view = await renderAsync(createElement(App));
   try {
-    await waitFor(() => expect(committed).toBe(true));
+    await waitFor(() => expect(screenProps().workLogBrowse.failedRows).toHaveLength(1));
+    const filters = { search: "hidden", subsystemId: "unrelated", sort: "oldest" } as const;
+    act(() => screenProps().workLogBrowse.updateFilters(filters));
+    act(() => shell().onSelectTab("work-activity"));
+    expect(view.queryByText("Timed work")).toBeNull();
+    fireEvent.press(view.getByText("Review failed drafts (1)"));
+    expect(view.getByText("Timed work")).toBeTruthy();
+    fireEvent.press(view.getByText("Back to logs"));
+    expect(view.queryByText("Timed work")).toBeNull();
+    expect(screenProps().workLogBrowse.filters).toEqual(filters);
+    act(() => shell().onSelectTab("home"));
+    act(() => screenProps().workLogBrowse.resetFilters());
+    await act(async () => release());
     await waitFor(() => expect(save).toHaveBeenLastCalledWith(ownerKey, []));
     expect(screenProps().workLogBrowse.rows.map((row) => row.notes)).toEqual(["Corrected by mentor"]);
     expect(taskProps().queue.taskSummary).toContainEqual({ label: "Logged", value: "1.0h" });
@@ -110,6 +125,7 @@ test("refresh reconciles a timer's lost reply with the corrected server log afte
     expect(taskProps().queue.taskSummary).toContainEqual({ label: "Logged", value: "1.0h" });
     expect(screenProps().syncError).toBeNull();
   } finally {
+    release();
     await view.unmountAsync();
     load.mockRestore();
     save.mockRestore();
@@ -193,6 +209,7 @@ test("subject-only QA stays separate from task requests through retries and fail
     return response;
   });
   const workspace = jest.mocked(WorkspaceShell);
+  const defaultWorkspace = workspace.getMockImplementation()!;
   workspace.mockImplementation(({ activeTabContent, editorModals }) => createElement(Fragment, null, activeTabContent, editorModals));
   try {
     const setAccount = (id: string, role: "student" | "mentor") => {
@@ -271,7 +288,7 @@ test("subject-only QA stays separate from task requests through retries and fail
     })]);
     expect(taskProps().taskById[task.id].status).toBe("waiting-for-qa");
   } finally {
-    workspace.mockImplementation(({ editorModals }) => createElement(Fragment, null, editorModals));
+    workspace.mockImplementation(defaultWorkspace);
   }
 });
 
@@ -367,11 +384,33 @@ test("help requests persist mentor-owned task risk and survive workspace refresh
 
 test("timer survives cancellation and local save failures until its own work log is durable", async () => {
   const timer = { id: "paused-timer", elapsedMs: 42 * 60_000, startedAt: null, isPaused: true, reminderNotificationIds: [] };
-  jest.mocked(timerStorage.restorePersistedWorkLogTimerReminder).mockResolvedValueOnce(timer);
+  jest.mocked(timerStorage.restorePersistedWorkLogTimerReminder).mockResolvedValueOnce({ ...timer, elapsedMs: 12 * 60_000 });
+  let finishReminders!: (ids: string[]) => void;
+  jest.mocked(timerStorage.schedulePersistedWorkLogTimerReminders)
+    .mockReturnValueOnce(new Promise(resolve => { finishReminders = resolve; }))
+    .mockResolvedValueOnce(["current"]);
   const storage = jest.spyOn(draftStorage, "savePendingWorkLogDrafts").mockResolvedValue();
   const view = render(createElement(App));
   try {
     await signIn();
+    const now = jest.spyOn(Date, "now").mockReturnValue(60_000);
+    act(() => shell().onSelectTab("work-activity"));
+    try {
+      fireEvent.press(view.getByRole("button", { name: "Resume" }));
+      now.mockReturnValue(11 * 60_000);
+      fireEvent.press(view.getByRole("button", { name: "Pause" }));
+      now.mockReturnValue(31 * 60_000);
+      await act(async () => screenProps().resumeWorkLogTimer(timer.id));
+      await act(async () => finishReminders(["stale"]));
+      expect(timerStorage.cancelWorkLogTimerReminders).toHaveBeenCalledWith(["stale"]);
+      expect(screenProps().workLogTimer?.reminderNotificationIds).toEqual(["current"]);
+      now.mockReturnValue(51 * 60_000);
+      act(() => screenProps().pauseWorkLogTimer());
+      expect(screenProps().workLogTimer).toEqual(timer);
+    } finally {
+      now.mockRestore();
+      act(() => shell().onSelectTab("home"));
+    }
     act(() => screenProps().openWorkLogFromTimer());
     expect(view.getByLabelText("Hours").props.value).toBe("0.7");
     expect(view.getByRole("button", { name: "Task: No task" })).toBeTruthy();
