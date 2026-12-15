@@ -1,14 +1,10 @@
 import { Pressable, View } from "react-native";
 
 import { ActionButton } from "../../ui/ActionButton";
-import { isTaskBlocked } from "../../data/taskReadiness";
 import { Text } from "../../i18n";
 import { STATUS_LABELS } from "../../ui/constants";
-import { formatDate, localTodayDate, shiftDateByDays } from "../../ui/helpers";
-import {
-  getTaskAssignmentState,
-  getTaskStartActionLabel,
-} from "../../data/taskAssignment";
+import { formatDate } from "../../ui/helpers";
+import { getTaskStartActionLabel } from "../../data/taskAssignment";
 import { styles } from "../../ui/styles";
 import { getQaReviewTaskId, isActiveQaRequest } from "../../app/appModel";
 import { StatusPill } from "../../ui/ui";
@@ -16,13 +12,13 @@ import type { DomainReference, ReadinessStatus, RiskSource, Task } from "../../t
 import type { TaskScreenProps } from "./taskScreenTypes";
 
 type TaskQueueCardContext = Pick<TaskScreenProps,
-  | "appResponsiveStyles" | "canReassignTasks" | "canSubmitQa"
+  | "appResponsiveStyles" | "assignmentFor" | "canSubmitQa"
   | "claimTask" | "workTypesById" | "editTagStyle" | "eventsById" | "workstreamsById"
   | "isLandscapeCardLayout" | "mechanismsById" | "milestonesById" | "membersById"
   | "openCreateQaReportEditor" | "openCreateWorkLogEditor" | "openEditTaskEditor"
   | "partInstancesById" | "partDefinitionsById" | "qaRequests" | "qaReports" | "releaseTask"
-  | "requestTaskQa" | "signedInMember" | "startTask" | "subsystemsById"
-  | "taskById" | "taskDependencies" | "taskLoggedHoursById" | "themeColors"
+  | "requestTaskQa" | "startTask" | "subsystemsById"
+  | "taskById" | "taskDependencies" | "themeColors"
   | "risks" | "setActiveTab"
 >;
 
@@ -45,16 +41,18 @@ function isBelowRequiredReadiness(current: ReadinessStatus | undefined, required
 
 export function TaskQueueCard({
   task,
+  indicators: { flags, loggedHours },
   context,
   actions,
 }: {
   task: Task;
+  indicators: ReturnType<TaskScreenProps["queue"]["indicatorsFor"]>;
   context: TaskQueueCardContext;
   actions: TaskQueueCardActions;
 }) {
   const {
     appResponsiveStyles,
-    canReassignTasks,
+    assignmentFor,
     canSubmitQa,
     claimTask,
     workTypesById,
@@ -73,14 +71,12 @@ export function TaskQueueCard({
     qaReports,
     releaseTask,
     requestTaskQa,
-    signedInMember,
     startTask,
     subsystemsById,
     taskById,
     taskDependencies,
     risks,
     setActiveTab,
-    taskLoggedHoursById,
     themeColors,
   } = context;
   const { onOpenHelpRequest, onOpenQaReview, onOpenReassign } = actions;
@@ -114,31 +110,25 @@ export function TaskQueueCard({
   const blockingRisks = risks.filter((risk) => risk.status !== "resolved" && risk.blocksWork && (
     matchesTaskOrDependency(risk.source) || risk.relatedTargets.some(matchesTaskOrDependency)
   ));
-  const loggedHours = taskLoggedHoursById[task.id] ?? task.actualHours;
-  const isOverEstimate = task.estimatedHours > 0 && loggedHours > task.estimatedHours;
-  const todayDate = localTodayDate();
-  const soonDate = shiftDateByDays(todayDate, 7);
-  const isOverdue = task.status !== "complete" && task.dueDate !== null && task.dueDate < todayDate;
-  const isDueSoon = task.status !== "complete" && task.dueDate !== null && task.dueDate >= todayDate && task.dueDate <= soonDate;
-  const assignmentState = getTaskAssignmentState({ canReassignTasks, membersById, signedInMember, task });
+  const assignmentState = assignmentFor(task);
   const pendingQaRequest = qaRequests.find((request) =>
     isActiveQaRequest(request) &&
     request.targetRefs.some((target) => target.kind === "task" && target.id === task.id));
   const hasPendingQaRequest = Boolean(pendingQaRequest);
   const canLogWork = task.status !== "complete";
-  const canRequestQa = task.status === "in-progress" && !isTaskBlocked(task) && !hasPendingQaRequest;
+  const canRequestQa = task.status === "in-progress" && !flags.blocked && !hasPendingQaRequest;
   const checklistItems = task.checklistItems ?? [];
   const hasQaReport = qaReports.some((review) => getQaReviewTaskId(review) === task.id);
   const exceptionPills = [
     openDependencies.length > 0 ? (
       <StatusPill key="dependencies" label={`${openDependencies.length} dependenc${openDependencies.length === 1 ? "y" : "ies"}`} value="waiting" />
     ) : null,
-    isTaskBlocked(task) ? <StatusPill key="blocked" label="Blocked" value="critical" /> : null,
-    isOverdue ? <StatusPill key="overdue" label="Overdue" value="critical" /> : null,
-    isDueSoon ? <StatusPill key="due-soon" label="Due soon" value="waiting" /> : null,
-    isOverEstimate ? <StatusPill key="over-estimate" label="Over estimate" value="critical" /> : null,
-    !task.ownerId ? <StatusPill key="unassigned" label="Unassigned" value="warning" /> : null,
-    task.manufacturingDetails ? <StatusPill key="fabrication" label="Manufacturing" value="waiting" /> : null,
+    flags.blocked ? <StatusPill key="blocked" label="Blocked" value="critical" /> : null,
+    flags.overdue ? <StatusPill key="overdue" label="Overdue" value="critical" /> : null,
+    flags["due-soon"] ? <StatusPill key="due-soon" label="Due soon" value="waiting" /> : null,
+    flags["over-estimate"] ? <StatusPill key="over-estimate" label="Over estimate" value="critical" /> : null,
+    flags.unassigned ? <StatusPill key="unassigned" label="Unassigned" value="warning" /> : null,
+    flags["needs-fabrication"] ? <StatusPill key="fabrication" label="Manufacturing" value="waiting" /> : null,
     assignmentState.isClaimedByCurrentMember ? <StatusPill key="claimed-you" label="Yours" value="in-progress" /> : null,
     assignmentState.isClaimedByOtherMember ? (
       <StatusPill key="claimed-other" label={`Claimed by ${assignmentState.ownerName}`} value="waiting" />
@@ -188,7 +178,7 @@ export function TaskQueueCard({
         ) : null}
       </View>
 
-      {isTaskBlocked(task) ? (
+      {flags.blocked ? (
         <View style={[styles.calloutBox, appResponsiveStyles.calloutBox]}>
           <Text style={[styles.calloutTitle, appResponsiveStyles.calloutTitle]}>Blocked by unresolved work</Text>
           {openDependencies.length > 0 ? (

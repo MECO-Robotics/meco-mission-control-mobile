@@ -102,7 +102,12 @@ test("refresh reconciles a timer's lost reply with the corrected server log afte
   try {
     await waitFor(() => expect(committed).toBe(true));
     await waitFor(() => expect(save).toHaveBeenLastCalledWith(ownerKey, []));
-    expect(screenProps().filteredWorkLogs.map((row) => row.notes)).toEqual(["Corrected by mentor"]);
+    expect(screenProps().workLogBrowse.rows.map((row) => row.notes)).toEqual(["Corrected by mentor"]);
+    expect(taskProps().queue.taskSummary).toContainEqual({ label: "Logged", value: "1.0h" });
+    act(() => screenProps().workLogBrowse.updateFilters({ search: "Timed work" }));
+    expect(screenProps().workLogBrowse.rows).toEqual([]);
+    expect(screenProps().workLogBrowse.summary).toContainEqual({ label: "Tracked hours", value: "0.0h" });
+    expect(taskProps().queue.taskSummary).toContainEqual({ label: "Logged", value: "1.0h" });
     expect(screenProps().syncError).toBeNull();
   } finally {
     await view.unmountAsync();
@@ -166,7 +171,7 @@ test.each(["accept", "reject"])("a replaced QA editor ignores the prior save's %
   await waitFor(() => expect(screenProps().qaReports.map((report) => report.notes)).toEqual(outcome === "accept" ? ["First inspection"] : []));
 });
 
-test("a student can retry a subject-only request and its mentor can review it without assigning an unrelated task", async () => {
+test("subject-only QA stays separate from task requests through retries and failed refreshes", async () => {
   const originalRequest = request.getMockImplementation()!;
   let rejectRequest = true;
   let acknowledge!: () => void;
@@ -177,9 +182,10 @@ test("a student can retry a subject-only request and its mentor can review it wi
       await waitingForResponse;
       const item = { ...JSON.parse(String(init.body)), id: "server-qa", status: "requested", createdAt: new Date().toISOString() };
       qaRequests = [item];
-      return { item };
+      return { item, task: item.targetRefs.length ? task : null };
     }
     const response = await originalRequest(base, path, init, ...rest);
+    if (path === "/api/bootstrap") return { ...response as object, tasks: [{ ...task, status: "in-progress" }] };
     if (path === "/api/qa-reports/submit") {
       const body = JSON.parse(String(init?.body));
       if (body.status === "reviewed") qaRequests = qaRequests.filter((row) => !body.targetRefs.some((ref: { kind: string; id: string }) => ref.kind === "qa-request" && ref.id === row.id));
@@ -255,6 +261,15 @@ test("a student can retry a subject-only request and its mentor can review it wi
     expect(reviewer.getByText("No QA requests are waiting yet.")).toBeTruthy();
     fireEvent.press(reviewer.getByText("Reports"));
     expect(reviewer.getByText("Inspect harness")).toBeTruthy();
+
+    failRefresh = true;
+    await act(async () => { await taskProps().requestTaskQa(taskProps().taskById[task.id]); });
+    expect(shell().syncError).toContain("Saved. Workspace refresh failed");
+    expect(taskProps().qaRequests).toEqual([expect.objectContaining({
+      projectId: task.projectId, requestedById: "jordan", subject: task.title,
+      targetRefs: [{ kind: "task", id: task.id }],
+    })]);
+    expect(taskProps().taskById[task.id].status).toBe("waiting-for-qa");
   } finally {
     workspace.mockImplementation(({ editorModals }) => createElement(Fragment, null, editorModals));
   }
@@ -277,6 +292,13 @@ test("a successful old-session bootstrap cannot overwrite the newly signed-in wo
   await signIn();
   let respond!: (payload: unknown) => void;
   const originalRequest = request.getMockImplementation()!;
+  act(() => {
+    taskProps().queue.setFilter("taskSearch", "old task");
+    screenProps().workLogBrowse.updateFilters({ search: "old work log" });
+    screenProps().materialsBrowse.updateFilters({ search: "old inventory" });
+    taskProps().setMilestoneSearch("old milestone");
+  });
+  expect(screenProps().workLogBrowse.filters.search).toBe("old work log");
   let delayNextBootstrap = true;
   request.mockImplementation((base, path, ...rest) => {
     if (path === "/api/bootstrap" && delayNextBootstrap) {
@@ -292,6 +314,10 @@ test("a successful old-session bootstrap cannot overwrite the newly signed-in wo
   await signIn();
   await act(async () => { respond({ ...mecoSnapshot, tasks: [{ ...task, id: "stale-task" }] }); await refreshing; });
   expect(screenProps().tasks).not.toEqual(expect.arrayContaining([expect.objectContaining({ id: "stale-task" })]));
+  expect(taskProps().queue.filters.taskSearch).toBe("");
+  expect(screenProps().workLogBrowse.filters.search).toBe("");
+  expect(screenProps().materialsBrowse.filters.search).toBe("");
+  expect(taskProps().milestoneSearch).toBe("");
 });
 
 test("successful mobile email sign-in durably saves its session and loads theme and bootstrap with its new token", async () => {
@@ -314,7 +340,10 @@ test("successful mobile email sign-in durably saves its session and loads theme 
   expect(savePersistedAuthSession).toHaveBeenCalledWith(expect.objectContaining({ token: "new-mobile-token", deviceNumber: "test" }));
   expect(request.mock.calls.find(([, path]) => path === "/api/users/me/preferences")?.[3]).toBe("new-mobile-token");
   expect(request.mock.calls.find(([, path]) => path === "/api/bootstrap")?.[3]).toBe("new-mobile-token");
-  expect(taskProps().signedInMember?.id).toBe("ava");
+  const available = { ...mecoSnapshot.tasks[0], ownerId: null, status: "not-started" as const };
+  expect(taskProps().assignmentFor({ ...available, ownerId: "ava" }).isClaimedByCurrentMember).toBe(true);
+  expect(taskProps().assignmentFor(available).canClaim).toBe(true);
+  expect(taskProps().assignmentFor({ ...available, projectId: "outside-roster" })).toMatchObject({ canClaim: false, canStartWork: false });
 });
 
 test("help requests persist mentor-owned task risk and survive workspace refresh", async () => {

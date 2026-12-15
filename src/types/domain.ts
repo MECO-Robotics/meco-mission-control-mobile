@@ -128,7 +128,8 @@ export interface MaterialTransaction {
   id: string;
   operationId: string;
   materialId: string;
-  movementType: "opening-balance" | "receipt" | "consumption" | "adjustment";
+  movementType: "opening-balance" | "receipt" | "consumption" | "adjustment" | "physical-count";
+  countedQuantity?: number;
   quantityDelta: number | null;
   reason: string;
   recordedAt: string;
@@ -427,7 +428,22 @@ export interface QaReport extends ReportBase {
   followUpTaskId?: string | null;
   followUpRiskId?: string | null;
 }
-export interface TeamReport extends ReportBase { reportType: "practice" | "competition" | "review"; result: string | null }
+export interface TeamReport extends ReportBase {
+  reportType: "practice" | "competition" | "review";
+  result: string | null;
+  practiceComparison?: {
+    drill: string;
+    metric: string;
+    unit: string;
+    setupA: string;
+    setupB: string;
+    trials: ({ setup: "A" | "B" } & (
+      { status: "measured"; value: number } | { status: "excluded"; reason: string }
+    ))[];
+    decision: "A" | "B" | "retest";
+    rationale: string;
+  };
+}
 export type Report = QaReport | TeamReport;
 
 export interface QaRequest {

@@ -4,7 +4,7 @@ import { useWindowDimensions, View } from "react-native";
 import type { Subsystem, Task } from "../../types/domain";
 import type { ScheduleEntry } from "../../app/appModel";
 import type { AppThemeColors } from "../../theme";
-import { getAppLocale, localTodayDate } from "../helpers";
+import { getDeviceLocale, localTodayDate } from "../helpers";
 import { LandscapeCalendarView } from "./LandscapeCalendarView";
 import { LandscapeTimelineBoard } from "./LandscapeTimelineBoard";
 import {
@@ -40,7 +40,7 @@ export function LandscapeSubsystemTimeline({
   subsystems,
   tasks,
 }: Props) {
-  const locale = getAppLocale();
+  const locale = getDeviceLocale();
   const todayKey = localTodayDate();
   const today = parseDate(todayKey);
   const [selectedMonthStart, setSelectedMonthStart] = useState(() =>

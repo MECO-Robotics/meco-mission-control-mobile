@@ -63,7 +63,7 @@ const MaterialCard = memo(function MaterialCard(props: CardProps) {
         .sort((left, right) => right.recordedAt.localeCompare(left.recordedAt))
         .map((entry) => (
           <Text key={entry.id} style={[styles.queueMetaLine, appResponsiveStyles.metaLine]}>
-            {entry.recordedAt} · {entry.movementType} · {entry.quantityDelta === null ? "Quantity unknown" : `${entry.quantityDelta > 0 ? "+" : ""}${entry.quantityDelta}`} · {entry.reason} · {entry.actorMemberId ? props.membersById[entry.actorMemberId]?.name ?? entry.actorMemberId : "Unknown actor"}
+            {entry.recordedAt} · {entry.movementType} · {entry.movementType === "physical-count" ? "Counted " + entry.countedQuantity : entry.quantityDelta === null ? "Quantity unknown" : `${entry.quantityDelta > 0 ? "+" : ""}${entry.quantityDelta}`} · {entry.reason} · {entry.actorMemberId ? props.membersById[entry.actorMemberId]?.name ?? entry.actorMemberId : "Unknown actor"}
             {entry.taskId ? ` · Task ${props.taskById[entry.taskId]?.title ?? entry.taskId}` : ""}
             {entry.projectId ? ` · Project ${props.projectsById[entry.projectId]?.name ?? entry.projectId}` : ""}
             {entry.purchaseItemId ? ` · Purchase ${props.purchaseItems.find((item) => item.id === entry.purchaseItemId)?.title ?? entry.purchaseItemId}` : ""}

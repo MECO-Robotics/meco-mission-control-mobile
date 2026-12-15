@@ -210,6 +210,13 @@ export function submittedByMember(workLogs: WorkLog[], actorId: string | undefin
   return actorId ? workLogs.filter((log) => log.createdById === actorId) : [];
 }
 
+export function isWorkLogDraftOwnedBy(
+  draft: PendingWorkLogDraft,
+  ownerKey: string | null,
+) {
+  return (draft.ownerKey ?? null) === ownerKey;
+}
+
 export function reconcilePendingWorkLogDrafts(
   drafts: PendingWorkLogDraft[],
   serverWorkLogs: WorkLog[],
@@ -218,7 +225,7 @@ export function reconcilePendingWorkLogDrafts(
   const submissions = new Set(serverWorkLogs.filter(isRecordedWorkLog).map((log) => log.submissionId));
 
   return drafts.filter((draft) => {
-    if ((draft.ownerKey ?? null) !== ownerKey) {
+    if (!isWorkLogDraftOwnedBy(draft, ownerKey)) {
       // Preserve drafts for other signed-in users on shared devices.
       return true;
     }

@@ -2,7 +2,7 @@ import type { ReactNode } from "react";
 import { createContext, useContext, useMemo } from "react";
 import { Text as NativeText, type TextProps } from "react-native";
 
-import { getDeviceLocale, setAppLocaleOverride } from "../ui/helpers";
+import { getDeviceLocale } from "../ui/helpers";
 import { rtlLanguages, translations, type LanguageCode } from "./translations";
 
 type I18nContextValue = {
@@ -19,23 +19,9 @@ const I18nContext = createContext<I18nContextValue>({
   t: (value) => value,
 });
 
-const supportedLanguages = new Set<LanguageCode>([
-  "en",
-  "tr",
-  "he",
-  "fr",
-  "zh",
-  "es",
-  "pt",
-  "nl",
-  "de",
-  "ar",
-]);
-
 function resolveLanguage(locale: string): LanguageCode {
-  const language = locale.split("-")[0]?.toLowerCase();
-
-  return supportedLanguages.has(language as LanguageCode) ? (language as LanguageCode) : "en";
+  const language = locale.split("-")[0].toLowerCase();
+  return Object.prototype.hasOwnProperty.call(translations, language) ? language as LanguageCode : "en";
 }
 
 function preserveWhitespace(source: string, translated: string) {
@@ -140,28 +126,9 @@ function translateNode(node: ReactNode, t: (value: string) => string): ReactNode
   return node;
 }
 
-export function LocalizationProvider({
-  children,
-  languageOverride,
-}: {
-  children: ReactNode;
-  languageOverride?: LanguageCode | null;
-}) {
+export function LocalizationProvider({ children }: { children: ReactNode }) {
   const locale = getDeviceLocale();
-  const language = languageOverride ?? resolveLanguage(locale);
-  setAppLocaleOverride(languageOverride ?? null);
-  return <ResolvedLocalizationProvider language={language} locale={locale}>{children}</ResolvedLocalizationProvider>;
-}
-
-export function ResolvedLocalizationProvider({
-  children,
-  language,
-  locale,
-}: {
-  children: ReactNode;
-  language: LanguageCode;
-  locale: string;
-}) {
+  const language = resolveLanguage(locale);
   const isRtl = rtlLanguages.has(language);
   const dictionary = language === "en" ? null : translations[language];
   const value = useMemo<I18nContextValue>(() => {
@@ -201,5 +168,3 @@ export function Text({ children, ...props }: TextProps) {
     </NativeText>
   );
 }
-
-export type { LanguageCode };
