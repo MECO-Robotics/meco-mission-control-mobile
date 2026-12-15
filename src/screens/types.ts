@@ -122,8 +122,9 @@ export interface AppScreenProps {
   tasks: Task[];
   themeColors: AppThemeColors;
   workLogs: WorkLog[];
-  workLogTimer: import("./worklogs/workLogTimer").WorkLogTimerState | null;
+  workLogTimer: import("../data/workLogTimer").WorkLogTimerState | null;
   startWorkLogTimer: () => void;
   pauseWorkLogTimer: () => void;
+  resumeWorkLogTimer: (timerId: string) => void;
   discardPausedWorkLogTimer: (timerId: string) => void;
 }

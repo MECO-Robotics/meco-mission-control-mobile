@@ -4,7 +4,8 @@ import { useMaterialsBrowse } from "./src/screens/inventory/useMaterialsBrowse";
 import { usePartsBrowse } from "./src/screens/inventory/usePartsBrowse";
 import { usePurchaseEditor } from "./src/app/editorModals/usePurchaseEditor";
 import { useMilestoneEditor, type MilestonePayload } from "./src/app/editorModals/useMilestoneEditor";
-import { formatHoursFromTimer, getWorkLogTimerElapsedMs, type WorkLogTimerState } from "./src/screens/worklogs/workLogTimer";
+import { formatHoursFromTimer } from "./src/data/workLogTimer";
+import { useWorkLogTimer } from "./src/screens/worklogs/useWorkLogTimer";
 import { getAutoTaskStatus, isTaskBlocked } from "./src/data/taskReadiness";
 import { useTaskEditor } from "./src/screens/tasks/useTaskEditor";
 import { canOwnTask, eligibleTaskMentors, eligibleTaskOwners } from "./src/data/taskPeople";
@@ -149,13 +150,6 @@ import {
 import { ActiveMobileSessionCoordinator } from "./src/services/activeMobileSession";
 import { MobileSessionClient, SessionChangedError } from "./src/services/mobileSessionClient";
 import { randomUUID } from "expo-crypto";
-import {
-  cancelWorkLogTimerReminders,
-  clearPersistedWorkLogTimerState,
-  persistWorkLogTimerState,
-  restorePersistedWorkLogTimerReminder,
-  schedulePersistedWorkLogTimerReminders,
-} from "./src/services/workLogTimerNotifications";
 
 class SupersededWorkspaceRefreshError extends Error {}
 
@@ -404,9 +398,7 @@ export default function App() {
     buildWorkLogDraft(),
   );
   const [workLogError, setWorkLogError] = useState<string | null>(null);
-  const [workLogTimer, setWorkLogTimer] = useState<WorkLogTimerState | null>(null);
-  const workLogTimerRef = useRef<WorkLogTimerState | null>(null);
-  const timerRestore = useRef<Promise<void> | null>(null);
+  const workTimer = useWorkLogTimer(hasAuthenticated ? activeWorkLogDraftOwnerKey : null, setSyncError);
 
   const refreshWorkspaceFromServer = useCallback(
     async (token: string | null, canPublish: () => boolean = () => true, version = activeSessionVersion) => {
@@ -1288,52 +1280,6 @@ export default function App() {
   }, []);
 
   useEffect(() => {
-    workLogTimerRef.current = workLogTimer;
-  }, [workLogTimer]);
-
-  useEffect(() => {
-    let didCancel = false;
-
-    if (!activeWorkLogDraftOwnerKey || !hasAuthenticated) return;
-    const owner = activeWorkLogDraftOwnerKey;
-    const restoring = restorePersistedWorkLogTimerReminder(owner).then((restoredTimer) => {
-      if (didCancel || workLogTimerRef.current) {
-        return;
-      }
-
-      if (!restoredTimer) {
-        return;
-      }
-
-      const restoredReminderNotificationIds =
-        restoredTimer.isPaused === true ? [] : restoredTimer.reminderNotificationIds;
-      const restoredWorkLogTimer = {
-        elapsedMs: restoredTimer.elapsedMs,
-        id: restoredTimer.id,
-        isPaused: restoredTimer.isPaused === true,
-        reminderNotificationIds: restoredReminderNotificationIds,
-        startedAt: restoredTimer.startedAt,
-      };
-      workLogTimerRef.current = restoredWorkLogTimer;
-      setWorkLogTimer(restoredWorkLogTimer);
-
-      if (restoredTimer.isPaused === true) {
-        void cancelWorkLogTimerReminders(owner, restoredTimer.reminderNotificationIds);
-        void persistWorkLogTimerState(owner, restoredWorkLogTimer);
-      }
-    });
-
-    timerRestore.current = restoring;
-    void restoring.catch((error: unknown) => {
-      if (!didCancel) setSyncError(getClientErrorMessage(error));
-    });
-    return () => {
-      didCancel = true;
-      timerRestore.current = null;
-    };
-  }, [activeWorkLogDraftOwnerKey, hasAuthenticated]);
-
-  useEffect(() => {
     setAttendanceStatusByMemberId((current) =>
       Object.fromEntries(
         members.map((member) => [member.id, current[member.id] ?? "maybe"]),
@@ -1521,113 +1467,19 @@ export default function App() {
     setWorkLogEditorMode("create");
   };
 
-  const startWorkLogTimer = async () => {
-    const version = authSessionVersionRef.current;
-    if (!timerRestore.current) return;
-    try {
-      await timerRestore.current;
-    } catch {
-      return;
-    }
-    if (version !== authSessionVersionRef.current || !activeWorkLogDraftOwnerKey || workLogTimerRef.current) {
-      return;
-    }
-
-    const timerId = randomUUID();
-    const nextTimer = {
-      id: timerId,
-      elapsedMs: 0,
-      isPaused: false,
-      reminderNotificationIds: [],
-      startedAt: Date.now(),
-    };
-
-    workLogTimerRef.current = nextTimer;
-    setWorkLogTimer(nextTimer);
-    void persistWorkLogTimerState(activeWorkLogDraftOwnerKey, nextTimer);
-    void cancelWorkLogTimerReminders(activeWorkLogDraftOwnerKey)
-      .then(() => schedulePersistedWorkLogTimerReminders(activeWorkLogDraftOwnerKey, nextTimer))
-      .then((notificationIds) => {
-        setWorkLogTimer((currentTimer) => {
-          if (
-            !currentTimer ||
-            currentTimer.id !== timerId ||
-            currentTimer.isPaused ||
-            currentTimer.startedAt === null
-          ) {
-            void cancelWorkLogTimerReminders(activeWorkLogDraftOwnerKey, notificationIds);
-            workLogTimerRef.current = currentTimer;
-            return currentTimer;
-          }
-
-          const timerWithReminders = {
-            ...currentTimer,
-            reminderNotificationIds: notificationIds,
-          };
-
-          void persistWorkLogTimerState(activeWorkLogDraftOwnerKey, {
-            elapsedMs: timerWithReminders.elapsedMs,
-            id: timerWithReminders.id,
-            isPaused: timerWithReminders.isPaused,
-            reminderNotificationIds: timerWithReminders.reminderNotificationIds,
-            startedAt: currentTimer.startedAt,
-          });
-          workLogTimerRef.current = timerWithReminders;
-          return timerWithReminders;
-        });
-      });
-  };
-
-  const pauseWorkLogTimer = () => {
-    if (!activeWorkLogDraftOwnerKey || !workLogTimer || workLogTimer.isPaused) {
-      return;
-    }
-
-    const elapsedMs = getWorkLogTimerElapsedMs(workLogTimer);
-    const nextTimer = {
-      id: workLogTimer.id,
-      elapsedMs,
-      isPaused: true,
-      reminderNotificationIds: [],
-      startedAt: null,
-    };
-
-    workLogTimerRef.current = nextTimer;
-    setWorkLogTimer(nextTimer);
-    void persistWorkLogTimerState(activeWorkLogDraftOwnerKey, nextTimer);
-    void cancelWorkLogTimerReminders(activeWorkLogDraftOwnerKey, workLogTimer.reminderNotificationIds);
-  };
-
   const openWorkLogFromTimer = () => {
-    if (!workLogTimer?.isPaused) {
-      return;
-    }
-
-    const elapsedMs = getWorkLogTimerElapsedMs(workLogTimer);
-
-    setActiveWorkLogId(workLogTimer.id);
+    if (!workTimer.timer?.isPaused) return;
+    setActiveWorkLogId(workTimer.timer.id);
     setWorkLogError(null);
     setWorkLogDraft(
       buildWorkLogDraft({
         taskId: "",
         date: localTodayDate(),
-        hours: Number(formatHoursFromTimer(elapsedMs)),
+        hours: Number(formatHoursFromTimer(workTimer.timer.elapsedMs)),
         participantIds: getDefaultWorkLogParticipantIds(signedInMember),
       }),
     );
     setWorkLogEditorMode("create");
-  };
-
-  const clearWorkLogTimer = () => {
-    workLogTimerRef.current = null;
-    setWorkLogTimer((currentTimer) => {
-      if (currentTimer && activeWorkLogDraftOwnerKey) {
-        void cancelWorkLogTimerReminders(activeWorkLogDraftOwnerKey, currentTimer.reminderNotificationIds);
-      }
-
-      return null;
-    });
-    if (activeWorkLogDraftOwnerKey) void clearPersistedWorkLogTimerState(activeWorkLogDraftOwnerKey);
   };
 
   const openEditWorkLogEditor = (workLog: WorkLog) => {
@@ -1721,7 +1573,7 @@ export default function App() {
       return;
     }
     if (!workLogQueue.isActive()) return;
-    if (workLogTimerRef.current?.id === activeWorkLogId) clearWorkLogTimer();
+    workTimer.discardPaused(activeWorkLogId);
     closeWorkLogEditor();
     if (backendStatus === "offline" && backendReachability === "unreachable") {
       setSyncError("Work log saved locally. It will sync when the backend is reachable.");
@@ -1873,7 +1725,7 @@ export default function App() {
     subsystemEditor.close();
     partDefinitionEditor.close();
     qaEditor.close();
-    clearWorkLogTimer();
+    workTimer.clearOnSignOut();
   };
   clearIdentityScopedStateRef.current = clearIdentityScopedState;
 
@@ -2092,7 +1944,6 @@ export default function App() {
     setActiveTab,
     setAttendanceStatusByMemberId,
     setSelectedMemberId,
-    startWorkLogTimer,
     subsystems,
     subsystemsById,
     syncFromBackend,
@@ -2102,12 +1953,11 @@ export default function App() {
     tasks,
     themeColors,
     workLogs,
-    workLogTimer,
-    pauseWorkLogTimer,
-    discardPausedWorkLogTimer: (timerId: string) => {
-      const timer = workLogTimerRef.current;
-      if (timer?.id === timerId && timer.isPaused) clearWorkLogTimer();
-    },
+    workLogTimer: workTimer.timer,
+    startWorkLogTimer: workTimer.start,
+    pauseWorkLogTimer: workTimer.pause,
+    resumeWorkLogTimer: workTimer.resume,
+    discardPausedWorkLogTimer: workTimer.discardPaused,
   };
   const renderEditorModals = () => {
     const taskOptions = tasks.map((task) => ({ id: task.id, name: task.title }));
