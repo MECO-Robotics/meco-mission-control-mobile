@@ -39,26 +39,23 @@ export function useTaskEditor({ mechanisms, partInstances, projects, workTypes, 
   const [taskEditorError, setTaskEditorError] = useState<string | null>(null);
   const [taskDependencySearch, setTaskDependencySearch] = useState("");
   const excluded = useMemo(() => hardDependentsOf(activeTaskId, taskDependencies), [activeTaskId, taskDependencies]);
-  const selectedTaskDependencyIds = useMemo(() => taskDraft.dependencies.filter((edge) => edge.kind === "task").map((edge) => edge.refId)
-    .filter((id) => taskById[id] && id !== activeTaskId), [activeTaskId, taskById, taskDraft.dependencies]);
-  const selectedTaskDependencies = useMemo(() => selectedTaskDependencyIds.map((id) => taskById[id]).filter((task): task is Task => Boolean(task)), [selectedTaskDependencyIds, taskById]);
-  const missingTaskDependencyIds = useMemo(() => [...new Set(taskDraft.dependencies
-    .filter((edge): edge is Extract<TaskDependencyDraft, { kind: "task" }> => edge.kind === "task" && !taskById[edge.refId])
-    .map((edge) => edge.refId))], [taskById, taskDraft.dependencies]);
+  const selectedTaskDependencies = useMemo(() => taskDraft.dependencies
+    .filter((edge) => edge.kind === "task")
+    .map((edge) => ({ edge, task: taskById[edge.refId] })), [taskById, taskDraft.dependencies]);
   const taskDependencyReadinessMessage = useMemo(() => {
-    const unresolved = taskDraft.dependencies.filter((edge): edge is Extract<TaskDependencyDraft, { kind: "task" }> => edge.kind === "task" && edge.dependencyType === "hard" && taskById[edge.refId]?.status !== edge.requiredState);
-    return unresolved.length ? `Waiting on: ${unresolved.map((edge) => `${taskById[edge.refId]?.title ?? `Missing task ${edge.refId}`} (${edge.requiredState} required)`).join(", ")}.` : null;
-  }, [taskDraft.dependencies, taskById]);
+    const unresolved = selectedTaskDependencies.filter(({ edge, task }) => edge.dependencyType === "hard" && task?.status !== edge.requiredState);
+    return unresolved.length ? `Waiting on: ${unresolved.map(({ edge, task }) => `${task?.title ?? `Missing task ${edge.refId}`} (${edge.requiredState} required)`).join(", ")}.` : null;
+  }, [selectedTaskDependencies]);
   const downstreamTaskDependencies = useMemo(() => !activeTaskId ? [] : tasks.filter((task) => task.id !== activeTaskId)
     .filter((task) => taskDependencies.some((edge) => edge.taskId === task.id && edge.kind === "task" && edge.refId === activeTaskId))
     .sort((a, b) => compareNullableDateStrings(a.dueDate, b.dueDate) || a.title.localeCompare(b.title)).slice(0, 6), [activeTaskId, tasks, taskDependencies]);
   const availableTaskDependencyOptions = useMemo(() => {
-    const selected = new Set(selectedTaskDependencyIds);
+    const selected = new Set(selectedTaskDependencies.map(({ edge }) => edge.refId));
     const search = taskDependencySearch.trim().toLowerCase();
     return tasks.filter((task) => !excluded.has(task.id) && !selected.has(task.id))
       .filter((task) => !search || `${task.id} ${task.title} ${task.summary} ${STATUS_LABELS[task.status]} ${task.subsystemIds.map((id) => subsystemsById[id]?.name ?? "").join(" ")} ${task.ownerId ? membersById[task.ownerId]?.name ?? "" : ""}`.toLowerCase().includes(search))
       .sort((a, b) => compareNullableDateStrings(a.dueDate, b.dueDate) || a.title.localeCompare(b.title)).slice(0, search ? 20 : 10);
-  }, [excluded, membersById, selectedTaskDependencyIds, subsystemsById, taskDependencySearch, tasks]);
+  }, [excluded, membersById, selectedTaskDependencies, subsystemsById, taskDependencySearch, tasks]);
 
   const subsystemsFor = (projectId: string) => Object.values(subsystemsById).filter((item) => item.projectId === projectId);
   const groupsFor = (project?: Project) => responsibleGroups.filter((group) =>
@@ -113,7 +110,6 @@ export function useTaskEditor({ mechanisms, partInstances, projects, workTypes, 
   const removeDependency = (edge: TaskDependencyDraft) => setTaskDraft(current => ({
     ...current, dependencies: current.dependencies.filter(item => item !== edge),
   }));
-  const removeTaskDependency = (id: string) => setTaskDraft((current) => ({ ...current, dependencies: current.dependencies.filter((edge) => edge.kind !== "task" || edge.refId !== id) }));
   const selectSubsystem = (id: string) => setTaskDraft((draft) => selectTaskSubsystem(draft, id, mechanisms, partInstances));
   const selectMechanism = (id: string) => setTaskDraft((draft) => selectTaskMechanism(draft, id, mechanisms, partInstances));
   const selectPart = (id: string) => setTaskDraft((draft) => selectTaskPart(draft, id, mechanisms, partInstances));
@@ -219,6 +215,6 @@ export function useTaskEditor({ mechanisms, partInstances, projects, workTypes, 
 
   return { targets: taskTargetSelection(taskDraft, mechanisms, partInstances), selectProject, subsystemOptions: subsystemsFor(taskDraft.projectId), responsibleGroupOptions: groupsFor(selectedProject),
     selectSubsystem, selectMechanism, selectPart, taskDraft, taskEditorError, taskEditorMode, taskDependencySearch, setTaskDependencySearch, setTaskDraft,
-    availableTaskDependencyOptions, downstreamTaskDependencies, selectedTaskDependencies, missingTaskDependencyIds, taskDependencyReadinessMessage, openCreateTaskEditor, openEditTaskEditor,
-    closeTaskEditor, addDependency, removeDependency, addTaskDependency, removeTaskDependency, saveTaskDraft, deleteTaskDraft };
+    availableTaskDependencyOptions, downstreamTaskDependencies, selectedTaskDependencies, taskDependencyReadinessMessage, openCreateTaskEditor, openEditTaskEditor,
+    closeTaskEditor, addDependency, removeDependency, addTaskDependency, saveTaskDraft, deleteTaskDraft };
 }

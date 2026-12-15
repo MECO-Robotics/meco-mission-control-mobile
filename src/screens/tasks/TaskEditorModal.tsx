@@ -66,7 +66,7 @@ export function TaskEditorModal({
   themeColors,
 }: TaskEditorModalProps) {
   const [partDependencyId, setPartDependencyId] = useState("");
-  const { selectSubsystem, selectMechanism, selectPart, addTaskDependency, availableTaskDependencyOptions, deleteTaskDraft, downstreamTaskDependencies, missingTaskDependencyIds, removeTaskDependency, selectedTaskDependencies, setTaskDependencySearch, setTaskDraft, taskDependencyReadinessMessage, taskDependencySearch, taskDraft, taskEditorError, taskEditorMode, closeTaskEditor: onCancel, saveTaskDraft: onSave } = editor;
+  const { selectSubsystem, selectMechanism, selectPart, addTaskDependency, availableTaskDependencyOptions, deleteTaskDraft, downstreamTaskDependencies, selectedTaskDependencies, setTaskDependencySearch, setTaskDraft, taskDependencyReadinessMessage, taskDependencySearch, taskDraft, taskEditorError, taskEditorMode, closeTaskEditor: onCancel, saveTaskDraft: onSave } = editor;
 
   const { mechanismOptions, mechanism, partOptions, part } = editor.targets;
   const statusOptions = taskEditorMode === "create"
@@ -265,8 +265,7 @@ export function TaskEditorModal({
               addTaskDependency={addTaskDependency}
               availableTaskDependencyOptions={availableTaskDependencyOptions}
               downstreamTaskDependencies={downstreamTaskDependencies}
-              missingTaskDependencyIds={missingTaskDependencyIds}
-              removeTaskDependency={removeTaskDependency}
+              removeDependency={editor.removeDependency}
               selectedTaskDependencies={selectedTaskDependencies}
               setTaskDependencySearch={setTaskDependencySearch}
               subsystemsById={subsystemsById}

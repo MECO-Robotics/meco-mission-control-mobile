@@ -25,7 +25,7 @@ function setup(members: Member[] = mecoSnapshot.members, projects: Project[] = [
   const inputs = {
     projects, workTypes: [workType],
     mechanisms: mecoSnapshot.mechanisms, partInstances: mecoSnapshot.partInstances,
-    tasks: [task], taskById: { [task.id]: task }, taskDependencies: [relation],
+    tasks: [task], taskById: { [task.id]: task }, taskDependencies: [relation] as TaskDependency[],
     members, membersById: Object.fromEntries(members.map((row) => [row.id, row])),
     subsystemsById: Object.fromEntries(mecoSnapshot.subsystems.map((row) => [row.id, row])), responsibleGroups: mecoSnapshot.responsibleGroups,
     activeResponsibleGroupId: "robot-build", setActiveResponsibleGroupId: jest.fn(), request, refresh: jest.fn(async () => undefined),
@@ -94,6 +94,11 @@ test("a lost PATCH keeps its opening baseline and replays before undoing fields 
   const spare = { ...inputs.partInstances.find(part => part.id === partInstanceIds[0])!, id: "spare" };
   const direct = { ...spare, id: "direct", location: { kind: "installed" as const, subsystemId: "drive", mechanismId: null } };
   inputs.partInstances = [...inputs.partInstances, spare, direct];
+  const advisory: TaskDependency = {
+    id: "advisory", taskId: task.id, kind: "task", refId: "shared", requiredState: "in-progress", dependencyType: "soft", createdAt: "2026-09-08",
+  };
+  inputs.taskDependencies.push(advisory, { ...advisory, id: "required", dependencyType: "hard", requiredState: "complete" });
+  inputs.taskById.shared = { ...task, id: "shared" };
   rerender(undefined);
   const original = {
     ...task, summary: "Original summary", subsystemIds: ["drive", "manipulator"], mechanismIds: ["intake-roller", "swerve-module"],
@@ -138,8 +143,11 @@ test("a lost PATCH keeps its opening baseline and replays before undoing fields 
   }
   expect(result.current.taskDraft.summary).toBe("Save from mobile");
   expect(result.current.taskEditorError).toContain("Lost response");
+  const selected = result.current.selectedTaskDependencies;
+  expect(selected.map(({ edge }) => edge.refId)).toEqual(["shared", "shared", "prerequisite"]);
   act(() => {
-    result.current.removeTaskDependency(dependency.refId);
+    result.current.removeDependency(selected[2].edge);
+    result.current.removeDependency(selected[1].edge);
     result.current.setTaskDraft(current => ({ ...current, summary: original.summary }));
   });
   const confirmed: RequestInit[] = [];
@@ -153,7 +161,7 @@ test("a lost PATCH keeps its opening baseline and replays before undoing fields 
   expect(confirmed[0]).toEqual((write.mock.calls as unknown as [string, RequestInit][])[0][1]);
   expect(JSON.parse(confirmed[1].body as string)).toEqual({
     summary: original.summary, expected: { summary: "Save from mobile" },
-    dependencyEdit: { before: [...existing, dependency], after: existing },
+    dependencyEdit: { before: [...existing, dependency], after: existing.filter(edge => edge.dependencyType === "soft") },
   });
   expect(result.current.taskEditorMode).toBeNull();
 });
