@@ -1,3 +1,4 @@
+import { stagePhoto, uploadPhoto, removePhoto, type UploadTicket, type LocalPhoto } from "./src/services/workLogPhoto";
 import { useWorkLogBrowse } from "./src/screens/worklogs/useWorkLogBrowse";
 import { useSubsystemBrowse } from "./src/screens/robot/useSubsystemBrowse";
 import { useMaterialsBrowse } from "./src/screens/inventory/useMaterialsBrowse";
@@ -8,7 +9,7 @@ import { useWorkLogTimer } from "./src/screens/worklogs/useWorkLogTimer";
 import { getAutoTaskStatus, isTaskBlocked } from "./src/data/taskReadiness";
 import { useTaskEditor } from "./src/screens/tasks/useTaskEditor";
 import { canOwnTask, eligibleTaskMentors, eligibleTaskOwners } from "./src/data/taskPeople";
-import { createWorkLogQueue } from "./src/services/workLogQueue";
+import { createWorkLogQueue, cleanWorkLogStorage } from "./src/services/workLogQueue";
 import { createWorkspaceState } from "./src/app/workspaceState";
 import { getSessionPermissions } from "./src/data/sessionPermissions";
 import * as ScreenOrientation from "expo-screen-orientation";
@@ -137,9 +138,6 @@ import {
   submittedByMember,
   removePendingWorkLogDraft,
 } from "./src/services/workLogDraftSync";
-import {
-  purgeExpiredWorkLogDrafts,
-} from "./src/services/workLogDraftStorage";
 import {
   clearPersistedAuthSession,
   getOrCreateAuthDeviceNumber,
@@ -363,6 +361,7 @@ export default function App() {
   const workLogQueue = workLogSession.queue;
   const pendingWorkLogDrafts = useSyncExternalStore(workLogQueue.subscribe, workLogQueue.getSnapshot);
   useEffect(() => {
+    void cleanWorkLogStorage().catch(() => undefined);
     workLogQueue.activate();
     void workLogQueue.ready().catch((error: unknown) => {
       if (workLogQueue.isActive()) setSyncError(getClientErrorMessage(error));
@@ -441,9 +440,16 @@ export default function App() {
       return receipt;
     }, async (draft) => {
       const task = workspace.getSnapshot().tasks.find((candidate) => candidate.id === draft.payload.taskId);
-      if (task) await startTaskRef.current(task, { openWorkLog: false });
+      if (task && draft.payload.date === localTodayDate()) await startTaskRef.current(task, { openWorkLog: false });
     }, (failure) => classifyMobileAuthError(failure, "authenticated") === "expired-session", getClientErrorMessage,
-    (error) => error instanceof ApiRequestError && error.status >= 400 && error.status < 500 && error.status !== 408 && error.status !== 409);
+    (error) => error instanceof ApiRequestError && error.status >= 400 && error.status < 500 && error.status !== 408 && error.status !== 409,
+    async (photo, taskId, isCurrent) => {
+      const task = workspace.getSnapshot().tasks.find(item => item.id === taskId);
+      if (!ownerKey || !task || task.projectId !== photo.projectId) throw new Error("Photo project changed.");
+      return uploadPhoto(ownerKey, photo, body => authenticatedRequestJson<UploadTicket>(
+        "/api/media/presign-upload", { method: "POST", body }, undefined, token,
+      ), isCurrent);
+    });
     if (!result || !workLogQueue.isActive()) return null;
     const payload = await refreshWorkspaceFromServer(token, workLogQueue.isActive);
     if (!workLogQueue.isActive()) return null;
@@ -1455,15 +1461,14 @@ export default function App() {
     });
   };
 
-  const openCreateWorkLogEditor = (taskId?: string) => {
-    const selectedTaskId = taskId && taskById[taskId] ? taskId : "";
-
-    setActiveWorkLogId(randomUUID());
+  const openCreateWorkLogEditor = (taskId?: string, timer?: { id: string; elapsedMs: number; workDate?: string }) => {
+    setActiveWorkLogId(timer?.id ?? randomUUID());
     setWorkLogError(null);
     setWorkLogDraft(
       buildWorkLogDraft({
-        taskId: selectedTaskId,
-        date: localTodayDate(),
+        taskId: taskId && taskById[taskId] ? taskId : "",
+        date: timer?.workDate ?? localTodayDate(),
+        hours: timer ? Math.floor(timer.elapsedMs / 60_000) / 60 : undefined,
         participantIds: getDefaultWorkLogParticipantIds(signedInMember),
       }),
     );
@@ -1471,18 +1476,20 @@ export default function App() {
   };
 
   const openWorkLogFromTimer = () => {
-    if (!workTimer.timer?.isPaused) return;
-    setActiveWorkLogId(workTimer.timer.id);
-    setWorkLogError(null);
-    setWorkLogDraft(
-      buildWorkLogDraft({
-        taskId: workTimer.timer.taskId ?? "",
-        date: localTodayDate(),
-        hours: Math.floor(workTimer.timer.elapsedMs / 60_000) / 60,
-        participantIds: getDefaultWorkLogParticipantIds(signedInMember),
-      }),
-    );
-    setWorkLogEditorMode("create");
+    const paused = workTimer.pause();
+    if (!paused) return;
+    const queued = workLogQueue.getSnapshot().find(item => item.id === paused.id);
+    if (queued) {
+      workTimer.discardPaused(paused.id);
+      openEditWorkLogEditor({ id: queued.id, ...queued.payload });
+      return;
+    }
+    if (submittedByMember(workspace.getSnapshot().workLogs, submissionActor).some(item => item.submissionId === paused.id)) {
+      workTimer.discardPaused(paused.id);
+      setSyncError("This timer was already logged. Find the saved log in Activity.");
+      return;
+    }
+    openCreateWorkLogEditor(paused.taskId, paused);
   };
 
   const openEditWorkLogEditor = (workLog: WorkLog) => {
@@ -1499,7 +1506,9 @@ export default function App() {
     setWorkLogError(null);
   };
 
-  const saveWorkLogDraft = async () => {
+  useEffect(() => { closeWorkLogEditor(); }, [workLogQueue]);
+
+  const saveWorkLogDraft = async (captureUri?: string, removeAttachment = false) => {
     const participants = splitList(workLogDraft.participantIdsText);
     if (participants.some((id) => !membersById[id])) {
       setWorkLogError("Choose participants from the current roster."); return;
@@ -1528,50 +1537,45 @@ export default function App() {
       notes,
     };
 
-    const isEdit = workLogEditorMode === "edit" && activeWorkLogId;
-    if (isEdit) {
-      const localDraft = workLogQueue.getSnapshot().find(
-        (draft) => draft.id === activeWorkLogId,
-      );
-
-      if (localDraft) {
-        try {
-          await workLogQueue.update((current) => {
-            const pending = current.find((draft) => draft.id === localDraft.id);
-            if (!pending || (pending.attemptCount > 0 && !pending.rejected)) {
-              throw new Error("Refresh to confirm this submission before editing it.");
-            }
-            return current.map((draft) => draft.id === localDraft.id ? { ...draft, payload, rejected: undefined, error: undefined, status: "pending", attemptCount: 0 } : draft);
-          });
-        } catch (error) { setWorkLogError(getClientErrorMessage(error)); return; }
-        closeWorkLogEditor();
-        return;
-      }
-
+    if (!activeWorkLogId || !activeWorkLogDraftOwnerKey) return;
+    const local = workLogQueue.getSnapshot().find(item => item.id === activeWorkLogId);
+    if (workLogEditorMode === "edit" && !local) {
       const ok = await runMutation(`/api/work-logs/${activeWorkLogId}`, {
-        method: "PATCH",
-        body: JSON.stringify(payload),
+        method: "PATCH", body: JSON.stringify(payload),
       });
-
-      if (ok) {
-        const loggedTask = taskById[payload.taskId];
-        if (loggedTask) {
-          await startTask(loggedTask, { openWorkLog: false });
-        }
-
-        closeWorkLogEditor();
-      }
-
+      if (ok) closeWorkLogEditor();
       return;
     }
 
-    if (!activeWorkLogId) return;
+    let staged: LocalPhoto | undefined;
     try {
-      await workLogQueue.update((current) => enqueuePendingWorkLogDraft(current, payload, new Date(), {
-        ownerKey: activeWorkLogDraftOwnerKey, submissionId: activeWorkLogId,
-      }).drafts);
+      await workLogQueue.update(async current => {
+        const pending = current.find(item => item.id === activeWorkLogId);
+        if (workLogEditorMode === "edit") {
+          if (!pending || (pending.attemptCount > 0 && !pending.rejected)) {
+            throw new Error("Refresh to confirm this submission before editing it.");
+          }
+          const localPhoto = removeAttachment ? undefined : pending.localPhoto;
+          const photoUrl = removeAttachment ? undefined : pending.payload.photoUrl;
+          if ((localPhoto || photoUrl) && pending.payload.taskId !== payload.taskId) {
+            throw new Error("Remove the photo before changing tasks.");
+          }
+          return current.map(item => item !== pending ? item : {
+            ...item, localPhoto, payload: { ...payload, photoUrl }, rejected: undefined,
+            error: undefined, status: "pending" as const, attemptCount: 0,
+          });
+        }
+        if (pending || submittedByMember(workspace.getSnapshot().workLogs, submissionActor).some(item => item.submissionId === activeWorkLogId)) {
+          throw new Error("This timer already has a log. Open it from Activity to make changes.");
+        }
+        if (captureUri) staged = await stagePhoto(activeWorkLogDraftOwnerKey, taskById[payload.taskId].projectId, captureUri);
+        return enqueuePendingWorkLogDraft(current, payload, new Date(), {
+          ownerKey: activeWorkLogDraftOwnerKey, submissionId: activeWorkLogId, localPhoto: staged,
+        }).drafts;
+      });
     } catch (error) {
-      setWorkLogError(getClientErrorMessage(error));
+      if (staged) await removePhoto(activeWorkLogDraftOwnerKey, staged);
+      if (workLogQueue.isActive()) setWorkLogError(getClientErrorMessage(error));
       return;
     }
     if (!workLogQueue.isActive()) return;
@@ -1749,7 +1753,6 @@ export default function App() {
     setHasRequestedEmailCode(false);
     setSyncError(null);
     clearIdentityScopedState();
-    void purgeExpiredWorkLogDrafts().catch(() => undefined);
     try {
       const [revoked] = await Promise.all([
         mobileSession && !alreadyRevoked ? requestJson(apiBaseUrl, "/api/auth/mobile/logout", {
@@ -1814,10 +1817,9 @@ export default function App() {
   };
 
   const taskScreenProps: TaskScreenProps = {
-    startTaskTimer: workTimer.timer || !activeWorkLogDraftOwnerKey ? undefined : (taskId) => {
-      void workTimer.start(taskId);
-      setActiveTab("work-activity");
-    },
+    startTaskTimer: workTimer.timer || !hasAuthenticated || !activeWorkLogDraftOwnerKey ? undefined : workTimer.start,
+    taskTimer: workTimer.timer,
+    openWorkLogFromTimer,
     queue: taskQueue,
     canSubmitQa,
     qaRequests,
@@ -2018,6 +2020,8 @@ export default function App() {
         />
 
         <WorkLogEditorModal
+          key={activeWorkLogId}
+          attachment={pendingWorkLogDrafts.find(item => item.id === activeWorkLogId)}
           memberOptions={memberOptions}
           appResponsiveStyles={appResponsiveStyles}
           deleteWorkLogDraft={deleteWorkLogDraft}

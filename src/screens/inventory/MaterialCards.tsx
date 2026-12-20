@@ -1,3 +1,4 @@
+import { ReceivePurchase } from "./ReceivePurchase";
 import { memo, useMemo, useState } from "react";
 import { Pressable, View } from "react-native";
 import { Text } from "../../i18n";
@@ -8,7 +9,7 @@ import type { MaterialRollup } from "../../ui/types";
 import { StatusPill } from "../../ui/ui";
 import type { AppScreenProps } from "../types";
 
-type Props = Pick<AppScreenProps, "materialTransactions" | "appResponsiveStyles" | "membersById" | "taskById" |
+type Props = Pick<AppScreenProps, "canMentorApprove" | "stockMovementOwner" | "mutate" | "materials" | "materialTransactions" | "appResponsiveStyles" | "membersById" | "taskById" |
   "projectsById" | "purchaseItems" | "openMaterialRestockEditor"> & {
   rows: MaterialRollup[];
   isToolsView: boolean;
@@ -53,6 +54,9 @@ const MaterialCard = memo(function MaterialCard(props: CardProps) {
       <Text style={[styles.queueMetaLine, appResponsiveStyles.metaLine]}>
         Open purchases {row.openPurchaseQuantity} across {row.openPurchaseCount} request{row.openPurchaseCount === 1 ? "" : "s"} | Suggested restock {row.suggestedOrderQuantity ?? "Unknown"}
       </Text>
+      {props.canMentorApprove && props.purchaseItems.filter(item => item.materialId === row.id && !item.partDefinitionId && item.kind !== "manufacturing-service").map(item =>
+        <ReceivePurchase key={item.id} item={item} owner={props.stockMovementOwner} mutate={props.mutate}
+          material={props.materials.find(material => material.id === row.id)} />)}
       <Pressable accessibilityRole="button" onPress={() => onShowHistory(expanded ? null : row.id)}>
         <Text style={[styles.queueMetaLine, appResponsiveStyles.metaLine]}>
           {expanded ? "Hide" : "View"} stock history ({history.length})

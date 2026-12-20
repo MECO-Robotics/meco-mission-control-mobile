@@ -93,11 +93,14 @@ describe("offline work log draft sync queue", () => {
   });
 
   it("uses fresh decryptable envelopes and rejects ciphertext tampering", async () => {
-    const { drafts } = enqueuePendingWorkLogDraft([], payload, new Date(), { ownerKey });
+    const localPhoto = { id: "1".repeat(36), projectId: "robot" };
+    const { drafts } = enqueuePendingWorkLogDraft([], payload, new Date(), { ownerKey, localPhoto });
     await savePendingWorkLogDrafts(ownerKey, drafts);
     const [key, first] = [...storage.__store.entries()][0];
     const persisted = [...storage.__store.values()].join(" ");
     expect(persisted).not.toContain(payload.notes);
+    expect(persisted).not.toContain(localPhoto.id);
+    await expect(loadPendingWorkLogDrafts("another@example.test")).resolves.toEqual([]);
     expect(persisted).not.toContain(payload.participantIds[0]);
     await expect(loadPendingWorkLogDrafts(ownerKey)).resolves.toEqual(drafts);
     await savePendingWorkLogDrafts(ownerKey, drafts);
@@ -105,6 +108,8 @@ describe("offline work log draft sync queue", () => {
     expect(JSON.parse(second).nonce).not.toBe(JSON.parse(first).nonce);
     expect(JSON.parse(second).ciphertext).not.toBe(JSON.parse(first).ciphertext);
     await expect(loadPendingWorkLogDrafts(ownerKey)).resolves.toEqual(drafts);
+    await savePendingWorkLogDrafts(ownerKey, [{ ...drafts[0], status: "syncing" }]);
+    expect((await loadPendingWorkLogDrafts(ownerKey))[0]).toMatchObject({ status: "failed", rejected: true, localPhoto });
     const envelope = JSON.parse(second);
     envelope.ciphertext = (envelope.ciphertext[0] === "0" ? "1" : "0") + envelope.ciphertext.slice(1);
     storage.__store.set(key, JSON.stringify(envelope));

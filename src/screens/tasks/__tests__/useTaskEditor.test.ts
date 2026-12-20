@@ -65,7 +65,7 @@ test("saving after a project change rejects stale people until eligible current-
   expect(result.current.subsystemOptions.map((item) => item.id)).toEqual(["past"]);
   act(() => result.current.selectSubsystem("past"));
   act(() => result.current.setTaskDraft((draft) => ({
-    ...draft, title: "Robot work", summary: "Existing summary",
+    ...draft, title: "Robot work", summary: "",
     ownerId: "current-owner", mentorId: "current-mentor",
   })));
 

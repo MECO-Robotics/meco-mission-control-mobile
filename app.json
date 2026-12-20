@@ -22,7 +22,7 @@
       [
         "expo-camera",
         {
-          "cameraPermission": "Scan Mission Control inventory labels.",
+          "cameraPermission": "Scan inventory labels or photograph task progress.",
           "microphonePermission": false,
           "recordAudioAndroid": false
         }

@@ -98,7 +98,8 @@ export function InventoryMaterialsScreen(props: AppScreenProps) {
         ]}
       />
 
-      <MaterialCards rows={pageRows} isToolsView={isToolsView} onRecordMovement={openMovement}
+      <MaterialCards canMentorApprove={props.canMentorApprove} stockMovementOwner={props.stockMovementOwner}
+        mutate={mutate} materials={props.materials} rows={pageRows} isToolsView={isToolsView} onRecordMovement={openMovement}
         materialTransactions={materialTransactions} appResponsiveStyles={appResponsiveStyles}
         membersById={props.membersById} taskById={props.taskById} projectsById={props.projectsById}
         purchaseItems={props.purchaseItems} openMaterialRestockEditor={openMaterialRestockEditor} />

@@ -1,7 +1,19 @@
+import { uploadPhoto } from "../workLogPhoto";
 import { createWorkLogQueue } from "../workLogQueue";
 import { enqueuePendingWorkLogDraft, type PendingWorkLogDraft } from "../workLogDraftSync";
 
 jest.mock("../workLogDraftStorage", () => ({ loadPendingWorkLogDrafts: jest.fn(), savePendingWorkLogDrafts: jest.fn() }));
+const mockUpload = jest.fn(async () => ({ status: 200 }));
+const mockDelete = jest.fn();
+jest.mock("expo-crypto", () => ({
+  CryptoDigestAlgorithm: { SHA256: "sha256" },
+  digestStringAsync: async () => "a".repeat(64),
+}));
+jest.mock("expo-file-system", () => ({
+  Paths: { document: "file:///docs" },
+  Directory: jest.fn(),
+  File: jest.fn(() => ({ exists: true, size: 12345, upload: mockUpload, delete: mockDelete })),
+}));
 const owner = "member@example.test";
 const payload = { taskId: "task", date: "2026-09-08", hours: 1, notes: "Original", participantIds: ["member"] };
 function setup() {
@@ -10,18 +22,42 @@ function setup() {
   return { storage, queue: createWorkLogQueue(owner, storage) };
 }
 
-test("a reopened queue acknowledges a replay without restarting the task", async () => {
+test("offline photo failure requires confirmation, then lost log response reuses the uploaded URL without restarting the task", async () => {
   const { queue, storage } = setup();
   const onUploaded = jest.fn(async () => undefined);
   await queue.ready();
   const id = queue.getSnapshot()[0].id;
-  await queue.sync([], async () => { throw new Error("Reply lost"); }, onUploaded, () => false, String);
+  const localPhoto = { id: "1".repeat(36), projectId: "robot" };
+  await queue.update(current => current.map(draft => ({ ...draft, localPhoto })));
+  const photoUrl = "https://photos.test/work.jpg";
+  const ticket = { method: "PUT", uploadUrl: "https://upload.test/signed", publicUrl: photoUrl };
+  const sign = jest.fn(async (_body: string) => ticket)
+    .mockRejectedValueOnce(new Error("Media storage is not configured."));
+  const post = jest.fn(async () => { throw new Error("Reply lost"); });
+  const sync = () => queue.sync([], post, onUploaded, () => false, String, undefined,
+    (photo, _task, active) => uploadPhoto(owner, photo, sign, active));
+  await sync();
+  expect(queue.getSnapshot()[0]).toMatchObject({ rejected: true, status: "failed", localPhoto });
+  await sync();
+  expect(sign).toHaveBeenCalledTimes(1);
+  expect(post).not.toHaveBeenCalled();
+  await queue.update(current => current.map(draft => ({ ...draft, status: "pending" })));
+  await sync();
+  expect(JSON.parse(sign.mock.calls[1][0])).toMatchObject({ sizeBytes: 12345, projectId: "robot", contentType: "image/jpeg" });
+  expect(mockUpload).toHaveBeenCalledWith(ticket.uploadUrl, {
+    httpMethod: "PUT", sessionType: "foreground", headers: { "Content-Type": "image/jpeg" },
+  });
+  expect(mockDelete).toHaveBeenCalledTimes(1);
+  expect(post).toHaveBeenCalledTimes(1);
+  expect(JSON.stringify(queue.getSnapshot())).not.toContain(ticket.uploadUrl);
   expect(queue.getSnapshot()[0]).toMatchObject({ id, status: "failed" });
   queue.dispose();
   const reopened = createWorkLogQueue(owner, storage);
   await reopened.ready();
   await reopened.sync([], async (draft) => {
     expect(draft.id).toBe(id);
+    expect(draft.payload.photoUrl).toBe(photoUrl);
+    expect(draft.localPhoto).toBeUndefined();
     return { replayed: true };
   }, onUploaded, () => false, String);
   expect(reopened.getSnapshot()).toEqual([]);

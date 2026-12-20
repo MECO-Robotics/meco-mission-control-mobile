@@ -1,3 +1,4 @@
+import { ReceivePurchase } from "./ReceivePurchase";
 import { usePagination } from "../../ui/usePagination";
 import { InventoryEmptyState } from "./InventoryEmptyState";
 import { ActionButton } from "../../ui/ActionButton";
@@ -34,6 +35,8 @@ export function InventoryPurchasesScreen(props: AppScreenProps) {
         <Text style={[styles.queueMetaLine, appResponsiveStyles.metaLine]}>Received {received} of {item.quantity ?? "unknown"} | {remaining === null ? "remaining unknown" : `${remaining} remaining`}</Text>
         {receipts.map((receipt) => <Text key={receipt.id} style={[styles.queueMetaLine, appResponsiveStyles.metaLine]}>{receipt.location} · {receipt.quantity} received · {receipt.receivedAt ?? "date not recorded"}</Text>)}
         <View style={styles.queuePillRow}><StatusPill label={item.approvalStatus} value={item.approvalStatus} /><StatusPill label={item.orderStatus} value={item.orderStatus} /></View>
+        {canMentorApprove && <ReceivePurchase item={item} owner={props.stockMovementOwner} mutate={props.mutate}
+          material={item.materialId ? props.materials.find(material => material.id === item.materialId) : undefined} />}
         {canMentorApprove && quote && item.orderStatus === "not-ordered" && item.approvalStatus === "pending" ? <View style={styles.quickActionRow}><Pressable onPress={() => approvePurchaseItem(item, true)} style={[styles.quickActionButton, styles.quickActionButtonPrimary]}><Text style={styles.quickActionButtonPrimaryLabel}>Approve</Text></Pressable></View> : null}
         {canMentorApprove && action && (action !== "ordered" || item.approvalStatus === "approved") ? <View style={styles.quickActionRow}><ActionButton onPress={() => transitionPurchaseItem(item, action)} variant="quick" responsiveStyles={appResponsiveStyles}>Mark {action}</ActionButton></View> : null}
       </Pressable>;

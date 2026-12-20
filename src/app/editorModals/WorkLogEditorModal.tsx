@@ -1,3 +1,7 @@
+import { useState } from "react";
+import { Text } from "../../i18n";
+import type { PendingWorkLogDraft } from "../../services/workLogDraftSync";
+import { WorkPhotoCapture } from "./WorkPhotoCapture";
 import { Callout } from "../../ui/Callout";
 import { ActionButton } from "../../ui/ActionButton";
 import { ParticipantField } from "../../ui/editorFieldWidgets";
@@ -17,7 +21,8 @@ type WorkLogEditorModalProps = {
   >;
   deleteWorkLogDraft: () => void;
   onCancel: () => void;
-  onSave: () => void;
+  onSave: (uri?: string, remove?: boolean) => Promise<void>;
+  attachment?: PendingWorkLogDraft;
   setWorkLogDraft: Dispatch<SetStateAction<WorkLogDraft>>;
   setWorkLogError: (value: string | null) => void;
   taskOptions: Option[];
@@ -29,6 +34,7 @@ type WorkLogEditorModalProps = {
 
 export function WorkLogEditorModal({
   appResponsiveStyles,
+  attachment,
   deleteWorkLogDraft,
   onCancel,
   onSave,
@@ -40,19 +46,22 @@ export function WorkLogEditorModal({
   workLogEditorMode,
   workLogError,
 }: WorkLogEditorModalProps) {
+  const [capture, setCapture] = useState<string>();
+  const [removed, setRemoved] = useState(false);
+  const uploading = capture || (!removed && attachment?.localPhoto);
   return (
     <EditorModal
       onCancel={onCancel}
       onDelete={workLogEditorMode === "edit" ? deleteWorkLogDraft : undefined}
-      onSave={onSave}
-      saveLabel={workLogEditorMode === "edit" ? "Update work log" : "Create work log"}
+      onSave={() => onSave(capture, removed)}
+      saveLabel={uploading ? "Save & upload photo" : workLogEditorMode === "edit" ? "Update work log" : "Create work log"}
       title={workLogEditorMode === "edit" ? "Edit work log" : "Create work log"}
       visible={Boolean(workLogEditorMode)}
     >
       {workLogError ? (
         <Callout
           body={workLogError}
-          title="Missing work log details"
+          title="Check this work log"
           responsiveStyles={appResponsiveStyles}
         />
       ) : null}
@@ -139,6 +148,14 @@ export function WorkLogEditorModal({
         placeholder="Optional · Type or dictate an update"
         value={workLogDraft.notes}
       />
+      {workLogEditorMode === "create" && <WorkPhotoCapture uri={capture} change={setCapture} />}
+      {!removed && (attachment?.localPhoto || attachment?.payload.photoUrl) && (
+        <ActionButton variant="quick" responsiveStyles={{}} onPress={() => setRemoved(true)}>
+          {attachment.localPhoto ? "Remove queued photo" : "Unlink uploaded photo"}
+        </ActionButton>
+      )}
+      {removed && attachment?.payload.photoUrl && <Text>Unlinking keeps the uploaded file in team storage.</Text>}
+      {uploading && <Text>Uploads when online. Anyone with the photo link can view it. Keep people and private details out of frame.</Text>}
     </EditorModal>
   );
 }

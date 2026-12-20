@@ -1,3 +1,4 @@
+import { WorkPhotoLink } from "./WorkPhotoLink";
 import { ActionButton } from "../../ui/ActionButton";
 import { WorkLogTimerDisplay } from "./WorkLogTimerDisplay";
 import { Modal, Pressable, View } from "react-native";
@@ -9,7 +10,7 @@ import {
   SUBVIEW_INTERACTION_GUIDANCE,
   WORKLOG_SORT_OPTIONS,
 } from "../../ui/constants";
-import { formatDate } from "../../ui/helpers";
+import { formatDate, formatLoggedTime } from "../../ui/helpers";
 import { styles } from "../../ui/styles";
 import {
   EmptyState,
@@ -108,6 +109,10 @@ export function WorkLogsScreen(props: AppScreenProps) {
             <Text style={editTagStyle}>{workLogTimer.isPaused ? "PAUSED" : "RUNNING"}</Text>
           </View>
           <View style={styles.quickActionRow}>
+            {discardTimerId !== workLogTimer.id &&
+              <ActionButton accessibilityRole="button" onPress={openWorkLogFromTimer} variant="quick" responsiveStyles={appResponsiveStyles}>
+                {workLogTimer.isPaused ? "Log Time" : "Stop & review"}
+              </ActionButton>}
             {workLogTimer.isPaused ? (
               discardTimerId === workLogTimer.id ? <View>
                 <Text accessibilityLiveRegion="polite" style={[styles.queueRowSubtitle, appResponsiveStyles.rowSubtitle]}>
@@ -122,9 +127,6 @@ export function WorkLogsScreen(props: AppScreenProps) {
                 </View>
               </View> : <>
                 <ActionButton accessibilityRole="button" onPress={() => resumeWorkLogTimer(workLogTimer.id)} variant="quick" responsiveStyles={appResponsiveStyles}>Resume</ActionButton>
-                <Pressable accessibilityRole="button" onPress={openWorkLogFromTimer} style={[styles.quickActionButton, styles.quickActionButtonPrimary]}>
-                  <Text style={styles.quickActionButtonPrimaryLabel}>Log Time</Text>
-                </Pressable>
                 <ActionButton accessibilityRole="button" onPress={() => setDiscardTimerId(workLogTimer.id)} variant="quick" responsiveStyles={appResponsiveStyles}>Discard timer</ActionButton>
               </>
             ) : (
@@ -169,7 +171,7 @@ export function WorkLogsScreen(props: AppScreenProps) {
             <View style={styles.queueRowHeader}>
               <View style={styles.queueRowPrimaryText}>
                 <Text style={[styles.queueRowTitle, appResponsiveStyles.rowTitle]}>{workLog.date ? formatDate(workLog.date) : "Date not recorded"}</Text>
-                <Text style={[styles.queueRowSubtitle, appResponsiveStyles.rowSubtitle]}>{workLog.recordType === "reconstructed" ? "Reconstructed coverage, no time recorded" : workLog.hours === null ? "Time not recorded" : `${Math.round(workLog.hours * 60)} min logged`}</Text>
+                <Text style={[styles.queueRowSubtitle, appResponsiveStyles.rowSubtitle]}>{workLog.recordType === "reconstructed" ? "Reconstructed coverage, no time recorded" : workLog.hours === null ? "Time not recorded" : `${formatLoggedTime(workLog.hours)} logged`}</Text>
               </View>
               <Text style={editTagStyle}>
                 {canEditWorkLog ? editLabel : "VIEW"}
@@ -182,6 +184,7 @@ export function WorkLogsScreen(props: AppScreenProps) {
             {workLog.recordType === "reconstructed" ? <Text style={[styles.queueMetaLine, appResponsiveStyles.metaLine]}>Not evidence of work. Date basis: {workLog.dateBasis ?? "unknown"}.</Text> : null}
             {workLog.recordType === "source-evidence" ? <Text style={[styles.queueMetaLine, appResponsiveStyles.metaLine]}>Source evidence. Date basis: {workLog.dateBasis ?? "unknown"}.</Text> : null}
             {workLog.sourceReference ? <Text style={[styles.queueMetaLine, appResponsiveStyles.metaLine]}>Source: {workLog.sourceReference}</Text> : null}
+            <WorkPhotoLink url={workLog.photoUrl} />
             {workLog.syncStatus === "failed" ? (
               <Text style={[styles.queueMetaLine, appResponsiveStyles.metaLine]}>
                 Sync issue: {workLog.syncError ?? "Retry sync to confirm this log."}

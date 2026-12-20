@@ -1,5 +1,6 @@
+import { removePhoto, type LocalPhoto } from "./workLogPhoto";
 import type { WorkLog } from "../types/domain";
-import { loadPendingWorkLogDrafts, savePendingWorkLogDrafts } from "./workLogDraftStorage";
+import { purgeExpiredWorkLogDrafts, loadPendingWorkLogDrafts, savePendingWorkLogDrafts } from "./workLogDraftStorage";
 import {
   markPendingWorkLogDraftFailed, markPendingWorkLogDraftSyncing,
   reconcilePendingWorkLogDrafts, removePendingWorkLogDraft, type PendingWorkLogDraft,
@@ -16,6 +17,10 @@ function accessStorage<T>(operation: () => Promise<T>): Promise<T> {
   const result = storageTail.then(operation);
   storageTail = result.catch(() => undefined);
   return result;
+}
+
+export function cleanWorkLogStorage() {
+  return accessStorage(() => purgeExpiredWorkLogDrafts());
 }
 
 // The collection is committed only after its serialized durable write succeeds.
@@ -46,14 +51,25 @@ export function createWorkLogQueue(owner: string | null, storage: Storage = {
     return loaded;
   };
   let writes: Promise<unknown> = Promise.resolve();
-  const update = (transform: (current: PendingWorkLogDraft[]) => PendingWorkLogDraft[]) => {
+  const update = (transform: (current: PendingWorkLogDraft[]) => PendingWorkLogDraft[] | Promise<PendingWorkLogDraft[]>) => {
     const operation = writes.then(async () => {
       await ready();
       if (!isActive() || !owner) throw new Error("The work-log queue session changed. Retry after signing in.");
-      const next = transform(drafts);
+      const next = await accessStorage(async () => {
+        if (!isActive()) throw new Error("Session changed.");
+        const updated = await transform(drafts);
+        if (!isActive()) throw new Error("Session changed.");
+        if (updated !== drafts) await storage.save(owner, updated);
+        return updated;
+      });
       if (next === drafts) return;
-      await accessStorage(() => storage.save(owner, next));
+      const previous = drafts;
       if (isActive()) publish(next);
+      for (const { localPhoto } of previous) {
+        if (localPhoto && !next.some(draft => draft.localPhoto?.id === localPhoto.id)) {
+          await removePhoto(owner, localPhoto);
+        }
+      }
     });
     // A failed write is reported to its caller, but cannot poison later retries.
     writes = operation.catch(() => undefined);
@@ -74,7 +90,8 @@ export function createWorkLogQueue(owner: string | null, storage: Storage = {
       onUploaded: (draft: PendingWorkLogDraft) => Promise<void>,
       isSessionError: (error: unknown) => boolean,
       message: (error: unknown) => string,
-      wasRejected: (error: unknown) => boolean = () => false) {
+      wasRejected: (error: unknown) => boolean = () => false,
+      attachPhoto?: (photo: LocalPhoto, taskId: string, isCurrent: () => boolean) => Promise<string>) {
       if (!isActive() || !owner) return null;
       if (syncIds) {
         // Set iteration includes IDs appended while an earlier upload awaits its response.
@@ -90,17 +107,32 @@ export function createWorkLogQueue(owner: string | null, storage: Storage = {
         for (const draft of drafts) ids.add(draft.id);
         for (const id of ids) {
           if (!canContinue()) break;
-          await update((current) => markPendingWorkLogDraftSyncing(current, id));
-          const draft = drafts.find((candidate) => candidate.id === id);
-          if (!draft || !canContinue()) continue;
+          await update((current) => {
+            const item = current.find(candidate => candidate.id === id);
+            return item?.localPhoto && item.status === "failed" ? current : markPendingWorkLogDraftSyncing(current, id);
+          });
+          let draft = drafts.find((candidate) => candidate.id === id);
+          if (!draft || draft.status !== "syncing" || !canContinue()) continue;
           let receipt;
           try {
+            if (draft.localPhoto) {
+              if (!attachPhoto || draft.ownerKey !== owner) throw new Error("Photo unavailable.");
+              const photoUrl = await attachPhoto(draft.localPhoto, draft.payload.taskId, canContinue);
+              if (!canContinue()) break;
+              await update(current => current.map(item => item.id === id
+                ? { ...item, localPhoto: undefined, payload: { ...item.payload, photoUrl } } : item));
+              draft = drafts.find(candidate => candidate.id === id);
+              if (!draft || !canContinue()) continue;
+            }
             receipt = await upload(draft);
           } catch (error) {
             if (!canContinue()) break;
             if (isSessionError(error)) throw error;
-            const failure = message(error);
-            await update((current) => markPendingWorkLogDraftFailed(current, id, failure, new Date(), wasRejected(error)));
+            const failure = draft?.localPhoto
+              ? `${message(error)} Open this draft to retry or remove the photo.`
+              : message(error);
+            const rejected = Boolean(draft?.localPhoto) || wasRejected(error);
+            await update((current) => markPendingWorkLogDraftFailed(current, id, failure, new Date(), rejected));
             continue;
           }
           if (!canContinue()) break;

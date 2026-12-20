@@ -1,7 +1,7 @@
 import { useCallback, useMemo, useState, type SetStateAction } from "react";
 import type { Member, Mechanism, Subsystem, Task, ResponsibleGroup } from "../../types/domain";
 import type { ArchiveFilterMode, BlockerFilterMode, SummaryChipData, ResponsibleGroupFilter } from "../../ui/types";
-import { localTodayDate, shiftDateByDays } from "../../ui/helpers";
+import { formatLoggedTime, localTodayDate, shiftDateByDays } from "../../ui/helpers";
 import { hasOpenTaskDependency, isTaskBlocked, isTaskOverdue, isTaskReadyForQaPass } from "../../data/taskReadiness";
 import { buildTaskQueueSections } from "../../data/taskQueueOrdering";
 
@@ -111,7 +111,7 @@ export function useTaskQueue({ tasks, taskLoggedHoursById, activeResponsibleGrou
       { label: "Ready QA", value: String(readyQa) },
       { label: "Blocked", value: String(blocked) },
       { label: "Waiting QA", value: String(waiting) },
-      { label: "Logged", value: `${loggedHours.toFixed(1)}h` },
+      { label: "Logged", value: formatLoggedTime(loggedHours) },
       { label: "Over est.", value: String(overEstimate) },
       { label: "Complete", value: String(complete) },
     ] satisfies SummaryChipData[];

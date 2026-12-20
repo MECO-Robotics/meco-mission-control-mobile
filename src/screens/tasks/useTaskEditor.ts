@@ -121,12 +121,12 @@ export function useTaskEditor({ mechanisms, partInstances, projects, workTypes, 
     const projectSeasonId = selectedProject?.seasonId;
     const taskOwners = eligibleTaskOwners(members, projectSeasonId);
     const taskMentors = eligibleTaskMentors(members, projectSeasonId);
-    const title = taskDraft.title.trim(); const summary = taskDraft.summary.trim(); const estimatedHours = Number(taskDraft.estimatedHours);
-    const missing = [!title ? "title" : null, !summary ? "summary" : null, !selectedProject ? "project" : null, !taskDraft.workTypeId ? "work type" : null,
+    const title = taskDraft.title.trim(); const estimatedHours = Number(taskDraft.estimatedHours);
+    const missing = [!title ? "title" : null, !selectedProject ? "project" : null, !taskDraft.workTypeId ? "work type" : null,
       !Number.isFinite(estimatedHours) || estimatedHours < 0 ? "estimated hours" : null].filter((field): field is string => Boolean(field));
     if (missing.length) { setTaskEditorError(`Add ${missing.join(", ")} before saving this work item.`); return; }
-    if (title.length < 3 || summary.length < 3) {
-      setTaskEditorError("Enter at least 3 characters each for the title and summary.");
+    if (title.length < 3) {
+      setTaskEditorError("Enter at least 3 characters for the title.");
       return;
     }
     if ((taskDraft.ownerId !== "" && !taskOwners.some((member) => member.id === taskDraft.ownerId)) ||
