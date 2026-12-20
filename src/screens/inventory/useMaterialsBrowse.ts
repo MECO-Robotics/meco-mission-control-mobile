@@ -68,6 +68,7 @@ export function useMaterialsBrowse({ materials, purchaseItems, kind = "materials
         return false;
       }
 
+      if (search.startsWith("#")) return row.id === filters.search.trim().slice(1);
       if (!search) {
         return true;
       }

@@ -47,6 +47,7 @@ export interface TaskScreenProps {
   milestonesById: Record<string, Milestone>;
   members: Member[];
   membersById: Record<string, Member>;
+  startTaskTimer?: (taskId: string) => void;
   openCreateWorkLogEditor: (taskId?: string) => void;
   partInstancesById: Record<string, PartInstance>;
   partDefinitionsById: Record<string, PartDefinition>;

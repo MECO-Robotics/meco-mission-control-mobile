@@ -65,7 +65,7 @@ export function useWorkLogTimer(owner: string | null, reportError: (message: str
     }).catch(onError);
   }
 
-  async function start() {
+  async function start(taskId?: string) {
     const account = session.current;
     if (!account || account.owner !== owner) return;
     try {
@@ -74,13 +74,13 @@ export function useWorkLogTimer(owner: string | null, reportError: (message: str
       return; // Restore already reported the failure. Don't overwrite a timer we couldn't read.
     }
     if (account !== session.current || timerRef.current) return;
-    save({ id: randomUUID(), elapsedMs: 0, startedAt: Date.now(), isPaused: false, reminderNotificationIds: [] });
+    save({ id: randomUUID(), taskId, elapsedMs: 0, startedAt: Date.now(), isPaused: false, reminderNotificationIds: [] });
   }
 
   function pause() {
     const running = timerRef.current;
     if (!running || running.isPaused) return;
-    save({ id: running.id, elapsedMs: getWorkLogTimerElapsedMs(running), startedAt: null, isPaused: true, reminderNotificationIds: [] });
+    save({ ...running, elapsedMs: getWorkLogTimerElapsedMs(running), startedAt: null, isPaused: true, reminderNotificationIds: [] });
   }
 
   function resume(id: string) {

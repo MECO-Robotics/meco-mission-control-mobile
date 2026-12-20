@@ -18,7 +18,7 @@ export function buildWorkLogDraft(seed?: Partial<WorkLog>): WorkLogDraft {
   return {
     taskId: seed?.taskId ?? "",
     date: seed?.date ?? localTodayDate(),
-    hours: typeof seed?.hours === "number" ? String(seed.hours) : "",
+    minutes: typeof seed?.hours === "number" ? String(Number((seed.hours * 60).toFixed(6))) : "",
     participantIdsText: seed?.participantIds?.join(",") ?? "",
     notes: seed?.notes ?? "",
   };

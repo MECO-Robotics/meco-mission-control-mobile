@@ -8,7 +8,8 @@ Expo/React Native mobile client for MECO Mission Control manufacturing, planning
 - Task workflow states: not started, in progress, waiting for QA, complete.
 - Task claiming, releasing, reassignment, blocker resolution, and QA handoff flows.
 - Meeting RSVP, attendance, and required work-log visibility.
-- Work-log entry, persisted work timers, reminder notifications, and offline draft retry.
+- In Materials or Tools, scan a web bin label or search manually by name or `#material-id`. Scans select local records only. Camera support requires a new native build.
+- Start a timer from a task card to carry that task through pause, resume and logging. Activity also supports unassigned timers. Enter minutes (minimum one) or tap a preset. Notes are optional. Logs retain decimal hours on the wire and support offline draft retry.
 - Manufacturing and purchase queues with mentor review checkpoints.
 - Inventory views for materials, part definitions, part instances, and purchase requests.
 - QA outcomes that separate minor rework from iteration-worthy failures.

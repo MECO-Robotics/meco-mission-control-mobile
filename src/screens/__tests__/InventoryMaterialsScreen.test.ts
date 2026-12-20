@@ -5,6 +5,10 @@ import type { Material, MaterialTransaction } from "../../types/domain";
 import type { AppScreenProps } from "../types";
 import { InventoryMaterialsScreen } from "../inventory/InventoryMaterialsScreen";
 
+jest.mock("expo-camera", () => ({
+  Camera: { requestCameraPermissionsAsync: async () => ({ granted: true }) },
+  CameraView: "View",
+}));
 jest.mock("expo-crypto", () => ({
   randomUUID: jest.fn(() => "operation-1"),
   CryptoDigestAlgorithm: { SHA256: "SHA-256" },
@@ -41,9 +45,19 @@ function screen(mutate: AppScreenProps["mutate"] = jest.fn(async () => true), ma
   return { view, mutate, props };
 }
 
-test("reopening an uncertain movement confirms it once and a later identical movement uses a new ID", async () => {
+test("bin scans select local inventory and uncertain movements replay only once", async () => {
   jest.mocked(randomUUID).mockReturnValueOnce("movement-a").mockReturnValueOnce("movement-b")
     .mockReturnValueOnce("reopen-a").mockReturnValueOnce("new-movement");
+  const scan = screen();
+  await act(async () => fireEvent.press(scan.view.getByText("Scan bin")));
+  fireEvent(scan.view.getByLabelText("Scan inventory QR code"), "barcodeScanned", { data: "https://shop/?view=resources-materials&material=unknown" });
+  expect(scan.view.getByText(/Unknown inventory label/)).toBeTruthy();
+  await act(async () => fireEvent.press(scan.view.getByText("Scan bin")));
+  fireEvent(scan.view.getByLabelText("Scan inventory QR code"), "barcodeScanned", { data: "https://shop/?view=resources-materials&material=steel" });
+  expect(scan.props.materialsBrowse.updateFilters).toHaveBeenCalledWith({ search: "#steel", category: "all", stock: "all" });
+  expect(scan.mutate).not.toHaveBeenCalled();
+  scan.view.unmount();
+
   const ledger = new Map<string, number>();
   let loseReply = true;
   const mutate = jest.fn(async (_path: string, init: RequestInit) => {

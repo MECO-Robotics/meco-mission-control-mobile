@@ -421,13 +421,13 @@ test("timer survives cancellation and local save failures until its own work log
       act(() => shell().onSelectTab("home"));
     }
     act(() => screenProps().openWorkLogFromTimer());
-    expect(view.getByLabelText("Hours").props.value).toBe("0.7");
+    expect(view.getByLabelText("Minutes").props.value).toBe("42");
     expect(view.getByRole("button", { name: "Task: No task" })).toBeTruthy();
     fireEvent.press(view.getByRole("button", { name: "Cancel" }));
     expect(screenProps().workLogTimer).toEqual(timer);
     act(() => screenProps().openCreateWorkLogEditor(task.id));
     expect(view.getByRole("button", { name: "Task: " + task.title })).toBeTruthy();
-    fireEvent.changeText(view.getByLabelText("Hours"), "1");
+    fireEvent.changeText(view.getByLabelText("Minutes"), "1");
     fireEvent.changeText(view.getByLabelText("Notes"), "Separate work");
     const participant = mecoSnapshot.members[1];
     expect(view.queryAllByRole("checkbox", { checked: true })).toHaveLength(0);
@@ -436,14 +436,14 @@ test("timer survives cancellation and local save failures until its own work log
     fireEvent.press(view.getByRole("checkbox", { name: participant.name }));
     await act(async () => { fireEvent.press(view.getByRole("button", { name: "Create work log" })); });
     expect(screenProps().workLogTimer).toEqual(timer);
-    expect(storage.mock.calls.some(([, drafts]) => drafts.some((draft) => draft.payload.notes === "Separate work" && draft.payload.participantIds.join() === participant.id))).toBe(true);
+    expect(storage.mock.calls.some(([, drafts]) => drafts.some((draft) => draft.payload.hours === 1 / 60 && draft.payload.notes === "Separate work" && draft.payload.participantIds.join() === participant.id))).toBe(true);
     act(() => screenProps().openWorkLogFromTimer());
     fireEvent.changeText(view.getByLabelText("Notes"), "Timed work");
     fireEvent.press(view.getByRole("checkbox", { name: participant.name }));
-    fireEvent.changeText(view.getByLabelText("Hours"), "0.1");
+    fireEvent.changeText(view.getByLabelText("Minutes"), "0.1");
     await act(async () => { fireEvent.press(view.getByRole("button", { name: "Create work log" })); });
-    expect(view.getByText(/at least 0.5 hours/)).toBeTruthy();
-    fireEvent.changeText(view.getByLabelText("Hours"), "0.7");
+    expect(view.getByText(/at least 1 minute/)).toBeTruthy();
+    fireEvent.changeText(view.getByLabelText("Minutes"), "42");
     await act(async () => { fireEvent.press(view.getByRole("button", { name: "Create work log" })); });
     expect(view.getByText(/Add task before saving/)).toBeTruthy();
     fireEvent.press(view.getByRole("button", { name: "Task: No task" }));
@@ -465,5 +465,14 @@ test("timer survives cancellation and local save failures until its own work log
     expect(timerStorage.clearPersistedWorkLogTimerState).toHaveBeenCalledTimes(1);
     expect(screenProps().workLogTimer).toBeNull();
     expect(storage.mock.calls.some(([, drafts]) => drafts.some((draft) => draft.id === timer.id && draft.payload.notes === "Timed work"))).toBe(true);
+
+    await act(async () => { taskProps().startTaskTimer!(task.id); });
+    expect(screenProps().workLogTimer?.taskId).toBe(task.id);
+    act(() => screenProps().pauseWorkLogTimer());
+    act(() => shell().onSelectTab("home"));
+    act(() => screenProps().openWorkLogFromTimer());
+    expect(view.getByRole("button", { name: "Task: " + task.title })).toBeTruthy();
+    fireEvent.press(view.getByText("15 min"));
+    expect(view.getByLabelText("Minutes").props.value).toBe("15");
   } finally { storage.mockRestore(); view.unmount(); }
 });

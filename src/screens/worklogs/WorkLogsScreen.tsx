@@ -100,7 +100,7 @@ export function WorkLogsScreen(props: AppScreenProps) {
         <View style={[styles.workTimerCard, appResponsiveStyles.rowCard]}>
           <View style={styles.queueRowHeader}>
             <View style={styles.queueRowPrimaryText}>
-              <Text style={[styles.queueRowTitle, appResponsiveStyles.rowTitle]}>Work timer</Text>
+              <Text style={[styles.queueRowTitle, appResponsiveStyles.rowTitle]}>{workLogTimer.taskId ? taskById[workLogTimer.taskId]?.title ?? "Missing task" : "Work timer"}</Text>
               <Text style={[styles.queueRowSubtitle, appResponsiveStyles.rowSubtitle]}>
                 <WorkLogTimerDisplay timer={workLogTimer} />
               </Text>
@@ -169,7 +169,7 @@ export function WorkLogsScreen(props: AppScreenProps) {
             <View style={styles.queueRowHeader}>
               <View style={styles.queueRowPrimaryText}>
                 <Text style={[styles.queueRowTitle, appResponsiveStyles.rowTitle]}>{workLog.date ? formatDate(workLog.date) : "Date not recorded"}</Text>
-                <Text style={[styles.queueRowSubtitle, appResponsiveStyles.rowSubtitle]}>{workLog.recordType === "reconstructed" ? "Reconstructed coverage, no time recorded" : workLog.hours === null ? "Time not recorded" : `${workLog.hours.toFixed(1)}h logged`}</Text>
+                <Text style={[styles.queueRowSubtitle, appResponsiveStyles.rowSubtitle]}>{workLog.recordType === "reconstructed" ? "Reconstructed coverage, no time recorded" : workLog.hours === null ? "Time not recorded" : `${Math.round(workLog.hours * 60)} min logged`}</Text>
               </View>
               <Text style={editTagStyle}>
                 {canEditWorkLog ? editLabel : "VIEW"}

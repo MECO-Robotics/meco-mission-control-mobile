@@ -19,6 +19,14 @@
           "initialOrientation": "DEFAULT"
         }
       ],
+      [
+        "expo-camera",
+        {
+          "cameraPermission": "Scan Mission Control inventory labels.",
+          "microphonePermission": false,
+          "recordAudioAndroid": false
+        }
+      ],
       "expo-localization",
       "expo-notifications",
       "expo-secure-store"
