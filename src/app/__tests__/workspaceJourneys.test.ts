@@ -118,11 +118,11 @@ test("refresh reconciles a timer's lost reply with the corrected server log afte
     await act(async () => release());
     await waitFor(() => expect(save).toHaveBeenLastCalledWith(ownerKey, []));
     expect(screenProps().workLogBrowse.rows.map((row) => row.notes)).toEqual(["Corrected by mentor"]);
-    expect(taskProps().queue.taskSummary).toContainEqual({ label: "Logged", value: "1.0h" });
+    expect(taskProps().queue.taskSummary).toContainEqual({ label: "Logged", value: "1h" });
     act(() => screenProps().workLogBrowse.updateFilters({ search: "Timed work" }));
     expect(screenProps().workLogBrowse.rows).toEqual([]);
-    expect(screenProps().workLogBrowse.summary).toContainEqual({ label: "Tracked hours", value: "0.0h" });
-    expect(taskProps().queue.taskSummary).toContainEqual({ label: "Logged", value: "1.0h" });
+    expect(screenProps().workLogBrowse.summary).toContainEqual({ label: "Tracked hours", value: "0h" });
+    expect(taskProps().queue.taskSummary).toContainEqual({ label: "Logged", value: "1h" });
     expect(screenProps().syncError).toBeNull();
   } finally {
     release();
@@ -392,7 +392,7 @@ test("help requests persist mentor-owned task risk and survive workspace refresh
 });
 
 test("timer survives cancellation and local save failures until its own work log is durable", async () => {
-  const timer = { id: "paused-timer", elapsedMs: 42 * 60_000, startedAt: null, isPaused: true, reminderNotificationIds: [] };
+  const timer = { id: "paused-timer", workDate: "2026-02-16", elapsedMs: 42 * 60_000, startedAt: null, isPaused: true, reminderNotificationIds: [] };
   jest.mocked(timerStorage.restorePersistedWorkLogTimerReminder).mockResolvedValueOnce({ ...timer, elapsedMs: 12 * 60_000 });
   let finishReminders!: (ids: string[]) => void;
   jest.mocked(timerStorage.schedulePersistedWorkLogTimerReminders)
@@ -464,13 +464,16 @@ test("timer survives cancellation and local save failures until its own work log
     await act(async () => finish());
     expect(timerStorage.clearPersistedWorkLogTimerState).toHaveBeenCalledTimes(1);
     expect(screenProps().workLogTimer).toBeNull();
-    expect(storage.mock.calls.some(([, drafts]) => drafts.some((draft) => draft.id === timer.id && draft.payload.notes === "Timed work"))).toBe(true);
+    expect(storage.mock.calls.some(([, drafts]) => drafts.some((draft) => draft.id === timer.id && draft.payload.date === timer.workDate && draft.payload.notes === "Timed work"))).toBe(true);
 
     await act(async () => { taskProps().startTaskTimer!(task.id); });
     expect(screenProps().workLogTimer?.taskId).toBe(task.id);
-    act(() => screenProps().pauseWorkLogTimer());
-    act(() => shell().onSelectTab("home"));
-    act(() => screenProps().openWorkLogFromTimer());
+    const started = screenProps().workLogTimer!.startedAt!;
+    const finishAt = jest.spyOn(Date, "now").mockReturnValue(started + 61_000);
+    try { act(() => taskProps().openWorkLogFromTimer()); }
+    finally { finishAt.mockRestore(); }
+    expect(screenProps().workLogTimer?.isPaused).toBe(true);
+    expect(view.getByLabelText("Minutes").props.value).toBe("1");
     expect(view.getByRole("button", { name: "Task: " + task.title })).toBeTruthy();
     fireEvent.press(view.getByText("15 min"));
     expect(view.getByLabelText("Minutes").props.value).toBe("15");

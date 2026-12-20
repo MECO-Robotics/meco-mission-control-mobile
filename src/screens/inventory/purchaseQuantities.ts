@@ -1,7 +1,7 @@
 import type { PurchaseItem } from "../../types/domain";
 
 export function normalizeQuantity(value: number) {
-  return Number(value.toPrecision(15));
+  return Math.round(value * 1e12) / 1e12;
 }
 
 export function purchaseQuantities(item: PurchaseItem) {

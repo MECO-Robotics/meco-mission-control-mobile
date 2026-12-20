@@ -513,7 +513,7 @@ export interface Artifact {
   photoUrl?: string;
 }
 
-export interface WorkLog { id: string; submissionId?: string; createdById?: string | null; taskId: string; date: string | null; hours: number | null; participantIds: string[]; notes: string; recordType?: "recorded" | "source-evidence" | "reconstructed"; dateBasis?: "source" | "planned-start" | "planned-due" | "meeting-date" | "created-at" | "unknown"; sourceReference?: string }
+export interface WorkLog { photoUrl?: string; id: string; submissionId?: string; createdById?: string | null; taskId: string; date: string | null; hours: number | null; participantIds: string[]; notes: string; recordType?: "recorded" | "source-evidence" | "reconstructed"; dateBasis?: "source" | "planned-start" | "planned-due" | "meeting-date" | "created-at" | "unknown"; sourceReference?: string }
 export interface AttendanceRecord { id: string; memberId: string; date: string; totalHours: number }
 export interface HelpRequest { id: string; taskId?: string | null; workLogId?: string | null; reason: string; mentorId: string; requestedById: string | null; createdAt: string; status: "requested" | RiskStatus }
 export interface DesignIteration {

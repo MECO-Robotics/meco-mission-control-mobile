@@ -1,3 +1,4 @@
+import { formatLoggedTime } from "../../ui/helpers";
 import { useBrowseFilters } from "../../ui/useBrowseFilters";
 import { useMemo } from "react";
 import {
@@ -75,7 +76,7 @@ export function useWorkLogBrowse({
     }
     const chips = [
       { label: "Entries", value: String(rows.length) },
-      { label: "Tracked hours", value: hours > 0 && hours < 1 ? `${Math.round(hours * 60)} min` : `${hours.toFixed(1)}h` },
+      { label: "Tracked hours", value: formatLoggedTime(hours) },
       { label: "People", value: String(people.size) },
       { label: "Tasks", value: String(tasks.size) },
     ];

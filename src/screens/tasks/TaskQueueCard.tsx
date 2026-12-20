@@ -1,9 +1,10 @@
 import { Pressable, View } from "react-native";
 
+import { WorkLogTimerDisplay } from "../worklogs/WorkLogTimerDisplay";
 import { ActionButton } from "../../ui/ActionButton";
 import { Text } from "../../i18n";
 import { STATUS_LABELS } from "../../ui/constants";
-import { formatDate } from "../../ui/helpers";
+import { formatDate, formatLoggedTime } from "../../ui/helpers";
 import { getTaskStartActionLabel } from "../../data/taskAssignment";
 import { styles } from "../../ui/styles";
 import { getQaReviewTaskId, isActiveQaRequest } from "../../app/appModel";
@@ -15,7 +16,7 @@ type TaskQueueCardContext = Pick<TaskScreenProps,
   | "appResponsiveStyles" | "assignmentFor" | "canSubmitQa"
   | "claimTask" | "workTypesById" | "editTagStyle" | "eventsById" | "workstreamsById"
   | "isLandscapeCardLayout" | "mechanismsById" | "milestonesById" | "membersById"
-  | "openCreateQaReportEditor" | "startTaskTimer" | "openCreateWorkLogEditor" | "openEditTaskEditor"
+  | "openCreateQaReportEditor" | "startTaskTimer" | "taskTimer" | "openWorkLogFromTimer" | "openCreateWorkLogEditor" | "openEditTaskEditor"
   | "partInstancesById" | "partDefinitionsById" | "qaRequests" | "qaReports" | "releaseTask"
   | "requestTaskQa" | "startTask" | "subsystemsById"
   | "taskById" | "taskDependencies" | "themeColors"
@@ -65,6 +66,8 @@ export function TaskQueueCard({
     membersById,
     openCreateQaReportEditor,
     startTaskTimer,
+    taskTimer,
+    openWorkLogFromTimer,
     openCreateWorkLogEditor,
     openEditTaskEditor,
     partInstancesById,
@@ -116,6 +119,7 @@ export function TaskQueueCard({
     isActiveQaRequest(request) &&
     request.targetRefs.some((target) => target.kind === "task" && target.id === task.id));
   const hasPendingQaRequest = Boolean(pendingQaRequest);
+  const timer = taskTimer?.taskId === task.id ? taskTimer : null;
   const canLogWork = task.status !== "complete";
   const canRequestQa = task.status === "in-progress" && !flags.blocked && !hasPendingQaRequest;
   const checklistItems = task.checklistItems ?? [];
@@ -155,7 +159,7 @@ export function TaskQueueCard({
             </View>
             <Text style={editTagStyle}>EDIT</Text>
           </View>
-          <Text numberOfLines={isLandscapeCardLayout ? 3 : 2} style={[styles.queueRowBody, appResponsiveStyles.rowBody]}>{task.summary}</Text>
+          {task.summary ? <Text numberOfLines={isLandscapeCardLayout ? 3 : 2} style={[styles.queueRowBody, appResponsiveStyles.rowBody]}>{task.summary}</Text> : null}
           <View style={styles.queuePillRow}>
             <StatusPill label={STATUS_LABELS[task.status]} value={task.status} />
             <StatusPill label={`${task.priority} priority`} value={task.priority} />
@@ -165,7 +169,7 @@ export function TaskQueueCard({
             {renderMetaItem("Owner", ownerName)}
             {task.workstreamIds.length ? renderMetaItem("Workstreams", task.workstreamIds.map((id) => workstreamsById[id]?.name ?? "Unknown workstream").join(", ")) : null}
             {renderMetaItem("Due", formatDate(task.dueDate))}
-            {renderMetaItem("Logged", `${loggedHours.toFixed(1)}h / Est ${task.estimatedHours.toFixed(1)}h`)}
+            {renderMetaItem("Logged", `${formatLoggedTime(loggedHours)} / Est ${task.estimatedHours.toFixed(1)}h`)}
           </View>
         </View>
         {isLandscapeCardLayout ? (
@@ -280,8 +284,16 @@ export function TaskQueueCard({
       ) : null}
 
       <View style={styles.quickActionRow}>
+        {timer ? <>
+          <ActionButton onPress={openWorkLogFromTimer} variant="quick" responsiveStyles={appResponsiveStyles}>
+            {timer.isPaused ? "Review time" : "Stop & review"}
+          </ActionButton>
+          <ActionButton onPress={() => setActiveTab("work-activity")} variant="quick" responsiveStyles={appResponsiveStyles}>
+            {timer.isPaused ? "Paused " : "Timer "}<WorkLogTimerDisplay timer={timer} />
+          </ActionButton>
+        </> : null}
         {assignmentState.canClaim ? <ActionButton onPress={() => { void claimTask(task); }} variant="quick" responsiveStyles={appResponsiveStyles}>Claim only</ActionButton> : null}
-        {assignmentState.canStartWork ? <ActionButton onPress={() => { void startTask(task); }} variant="quick" responsiveStyles={appResponsiveStyles}>{getTaskStartActionLabel(task)}</ActionButton> : null}
+        {assignmentState.canStartWork && (!task.ownerId || task.status === "not-started") ? <ActionButton onPress={() => { void startTask(task); }} variant="quick" responsiveStyles={appResponsiveStyles}>{getTaskStartActionLabel(task)}</ActionButton> : null}
         {assignmentState.canRelease ? <ActionButton onPress={() => { void releaseTask(task); }} variant="quick" responsiveStyles={appResponsiveStyles}>Release</ActionButton> : null}
         {assignmentState.canReassign ? <ActionButton onPress={() => onOpenReassign(task)} variant="quick" responsiveStyles={appResponsiveStyles}>Reassign</ActionButton> : null}
         {canLogWork && startTaskTimer ? <ActionButton onPress={() => startTaskTimer(task.id)} variant="quick" responsiveStyles={appResponsiveStyles}>Start timer</ActionButton> : null}

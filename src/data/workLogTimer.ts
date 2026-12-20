@@ -1,6 +1,7 @@
 export type WorkLogTimerState = {
   id: string;
   taskId?: string;
+  workDate?: string;
   elapsedMs: number;
   isPaused: boolean;
   reminderNotificationIds: string[];

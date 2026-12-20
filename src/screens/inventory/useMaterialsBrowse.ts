@@ -23,10 +23,12 @@ export function useMaterialsBrowse({ materials, purchaseItems, kind = "materials
     const rows: MaterialRollup[] = [];
     const incoming = new Map<string, { count: number; quantity: number }>();
     for (const item of purchaseItems) {
-      if (!item.materialId || item.approvalStatus === "rejected" || item.orderStatus === "delivered" || item.orderStatus === "cancelled") continue;
+      if (!item.materialId || item.approvalStatus === "rejected" || item.orderStatus === "cancelled") continue;
+      const { remaining } = purchaseQuantities(item);
+      if (remaining === 0 || (item.orderStatus === "delivered" && remaining === null)) continue;
       const totals = incoming.get(item.materialId) ?? { count: 0, quantity: 0 };
       totals.count += 1;
-      totals.quantity += purchaseQuantities(item).remaining ?? 0;
+      totals.quantity += remaining ?? 0;
       incoming.set(item.materialId, totals);
     }
 

@@ -114,7 +114,7 @@ export function TaskEditorModal({
             label="Summary"
             multiline
             onChangeText={(value) => setTaskDraft((current) => ({ ...current, summary: value }))}
-            placeholder="Task summary"
+            placeholder="Optional details"
             value={taskDraft.summary}
           />
           <ModalField

@@ -20,20 +20,30 @@ function ordered<T>(action: () => Promise<T>) {
 }
 
 export function stockMovementRetry(owner: string, materialId: string) {
-  const key = digestStringAsync(CryptoDigestAlgorithm.SHA256, JSON.stringify([owner, materialId]))
+  return stockRetry<StockMovement>([owner, materialId], movement => typeof movement.reason === "string");
+}
+
+export type PurchaseDelivery = { operationId: string; quantity: number; location: string };
+
+export function purchaseRetry(owner: string, purchaseId: string) {
+  return stockRetry<PurchaseDelivery>([owner, "purchase", purchaseId], delivery => typeof delivery.location === "string" && !!delivery.location.trim());
+}
+
+function stockRetry<T extends { operationId: string; quantity: number }>(scope: string[], valid: (movement: T) => boolean) {
+  const key = digestStringAsync(CryptoDigestAlgorithm.SHA256, JSON.stringify(scope))
     .then((digest) => "meco.stock-retry.v1." + digest);
-  const read = async (): Promise<StockMovement | null> => {
+  const read = async (): Promise<T | null> => {
     const raw = await SecureStore.getItemAsync(await key);
     if (raw === null) return null;
-    const movement = JSON.parse(raw) as StockMovement;
-    if (!movement?.operationId || !Number.isFinite(movement.quantity) || typeof movement.reason !== "string") {
+    const movement = JSON.parse(raw) as T;
+    if (!movement?.operationId || !Number.isFinite(movement.quantity) || !valid(movement)) {
       throw new Error("The saved stock movement could not be read.");
     }
     return movement;
   };
   return {
     read: () => ordered(read),
-    reserve: (movement: StockMovement) => ordered(async () => {
+    reserve: (movement: T) => ordered(async () => {
       const existing = await read();
       if (existing) return existing;
       await SecureStore.setItemAsync(await key, JSON.stringify(movement), { keychainAccessible: SecureStore.WHEN_UNLOCKED_THIS_DEVICE_ONLY });

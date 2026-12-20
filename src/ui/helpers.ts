@@ -14,6 +14,13 @@ import type {
   SubsystemDraft,
   WorkLogDraft,
 } from "./types";
+export function formatLoggedTime(hours: number) {
+  const minutes = Math.round(hours * 60);
+  const whole = Math.floor(minutes / 60);
+  if (minutes % 60 === 0) return `${whole}h`;
+  return whole ? `${whole}h ${minutes % 60} min` : `${minutes} min`;
+}
+
 export function buildWorkLogDraft(seed?: Partial<WorkLog>): WorkLogDraft {
   return {
     taskId: seed?.taskId ?? "",

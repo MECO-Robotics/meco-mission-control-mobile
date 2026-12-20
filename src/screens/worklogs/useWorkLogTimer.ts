@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { localTodayDate } from "../../ui/helpers";
 import { randomUUID } from "expo-crypto";
 import { getClientErrorMessage } from "../../app/appModel";
 import {
@@ -74,13 +75,16 @@ export function useWorkLogTimer(owner: string | null, reportError: (message: str
       return; // Restore already reported the failure. Don't overwrite a timer we couldn't read.
     }
     if (account !== session.current || timerRef.current) return;
-    save({ id: randomUUID(), taskId, elapsedMs: 0, startedAt: Date.now(), isPaused: false, reminderNotificationIds: [] });
+    save({ id: randomUUID(), taskId, workDate: localTodayDate(), elapsedMs: 0, startedAt: Date.now(), isPaused: false, reminderNotificationIds: [] });
   }
 
   function pause() {
     const running = timerRef.current;
-    if (!running || running.isPaused) return;
-    save({ ...running, elapsedMs: getWorkLogTimerElapsedMs(running), startedAt: null, isPaused: true, reminderNotificationIds: [] });
+    if (!running || running.id !== timer?.id || session.current?.owner !== owner) return;
+    if (running.isPaused) return running;
+    const paused = { ...running, elapsedMs: getWorkLogTimerElapsedMs(running), startedAt: null, isPaused: true, reminderNotificationIds: [] };
+    save(paused);
+    return paused;
   }
 
   function resume(id: string) {
