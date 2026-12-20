@@ -77,15 +77,30 @@ export function WorkLogEditorModal({
         value={workLogDraft.date}
       />
       <ModalField
-        label="Hours"
+        label="Minutes"
         keyboardType="decimal-pad"
         onChangeText={(value) => {
           setWorkLogError(null);
-          setWorkLogDraft((current) => ({ ...current, hours: value }));
+          setWorkLogDraft((current) => ({ ...current, minutes: value }));
         }}
-        placeholder="2.5"
-        value={workLogDraft.hours}
+        placeholder="15"
+        value={workLogDraft.minutes}
       />
+      <View style={styles.quickActionRow}>
+        {[5, 15, 30, 60].map(minutes => (
+          <ActionButton
+            key={minutes}
+            onPress={() => {
+              setWorkLogError(null);
+              setWorkLogDraft(current => ({ ...current, minutes: String(minutes) }));
+            }}
+            variant="quick"
+            responsiveStyles={appResponsiveStyles}
+          >
+            {`${minutes} min`}
+          </ActionButton>
+        ))}
+      </View>
       <ParticipantField
         options={memberOptions}
         value={workLogDraft.participantIdsText}
@@ -121,7 +136,7 @@ export function WorkLogEditorModal({
           setWorkLogError(null);
           setWorkLogDraft((current) => ({ ...current, notes: value }));
         }}
-        placeholder="What was completed"
+        placeholder="Optional · Type or dictate an update"
         value={workLogDraft.notes}
       />
     </EditorModal>

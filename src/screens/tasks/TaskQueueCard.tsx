@@ -15,7 +15,7 @@ type TaskQueueCardContext = Pick<TaskScreenProps,
   | "appResponsiveStyles" | "assignmentFor" | "canSubmitQa"
   | "claimTask" | "workTypesById" | "editTagStyle" | "eventsById" | "workstreamsById"
   | "isLandscapeCardLayout" | "mechanismsById" | "milestonesById" | "membersById"
-  | "openCreateQaReportEditor" | "openCreateWorkLogEditor" | "openEditTaskEditor"
+  | "openCreateQaReportEditor" | "startTaskTimer" | "openCreateWorkLogEditor" | "openEditTaskEditor"
   | "partInstancesById" | "partDefinitionsById" | "qaRequests" | "qaReports" | "releaseTask"
   | "requestTaskQa" | "startTask" | "subsystemsById"
   | "taskById" | "taskDependencies" | "themeColors"
@@ -64,6 +64,7 @@ export function TaskQueueCard({
     milestonesById,
     membersById,
     openCreateQaReportEditor,
+    startTaskTimer,
     openCreateWorkLogEditor,
     openEditTaskEditor,
     partInstancesById,
@@ -283,6 +284,7 @@ export function TaskQueueCard({
         {assignmentState.canStartWork ? <ActionButton onPress={() => { void startTask(task); }} variant="quick" responsiveStyles={appResponsiveStyles}>{getTaskStartActionLabel(task)}</ActionButton> : null}
         {assignmentState.canRelease ? <ActionButton onPress={() => { void releaseTask(task); }} variant="quick" responsiveStyles={appResponsiveStyles}>Release</ActionButton> : null}
         {assignmentState.canReassign ? <ActionButton onPress={() => onOpenReassign(task)} variant="quick" responsiveStyles={appResponsiveStyles}>Reassign</ActionButton> : null}
+        {canLogWork && startTaskTimer ? <ActionButton onPress={() => startTaskTimer(task.id)} variant="quick" responsiveStyles={appResponsiveStyles}>Start timer</ActionButton> : null}
         {canLogWork ? <ActionButton onPress={() => openCreateWorkLogEditor(task.id)} variant="quick" responsiveStyles={appResponsiveStyles}>Log work</ActionButton> : null}
         {canRequestQa ? <ActionButton onPress={() => { void requestTaskQa(task); }} variant="quick" responsiveStyles={appResponsiveStyles}>Request QA</ActionButton> : null}
         {canSubmitQa && task.status === "waiting-for-qa" ? (

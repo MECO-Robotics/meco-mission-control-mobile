@@ -33,7 +33,7 @@ type TaskQueueScreenProps = Pick<TaskScreenProps,
   | "workTypesById" | "editTagStyle" | "eventsById" | "workstreamsById"
   | "isCompactLayout" | "isLandscapeCardLayout"
   | "mechanismsById" | "milestonesById" | "members" | "membersById"
-  | "openCreateTaskEditor" | "openCreateWorkLogEditor" | "openEditTaskEditor"
+  | "openCreateTaskEditor" | "startTaskTimer" | "openCreateWorkLogEditor" | "openEditTaskEditor"
   | "partInstancesById" | "partDefinitionsById" | "requestHelp" | "requestTaskQa"
   | "reassignTask" | "releaseTask" | "projectsById"
   | "setActiveResponsibleGroupId"
@@ -64,6 +64,7 @@ export function TaskQueueScreen(props: TaskQueueScreenProps) {
     members,
     membersById,
     openCreateTaskEditor,
+    startTaskTimer,
     openCreateWorkLogEditor,
     openEditTaskEditor,
     partInstancesById,
@@ -151,6 +152,7 @@ export function TaskQueueScreen(props: TaskQueueScreenProps) {
     milestonesById,
     membersById,
     openCreateQaReportEditor,
+    startTaskTimer,
     openCreateWorkLogEditor,
     openEditTaskEditor,
     partInstancesById,

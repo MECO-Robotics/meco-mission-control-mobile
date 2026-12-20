@@ -4,6 +4,7 @@ import { randomUUID } from "expo-crypto";
 import { StockMovementEditor } from "./StockMovementEditor";
 import { InventoryEmptyState } from "./InventoryEmptyState";
 import { ActionButton } from "../../ui/ActionButton";
+import { BinScanner } from "./BinScanner";
 import { MaterialCards } from "./MaterialCards";
 
 import {
@@ -57,6 +58,12 @@ export function InventoryMaterialsScreen(props: AppScreenProps) {
         </ActionButton>
       }
     >
+      <BinScanner
+        key={materialsBrowse.kind}
+        tools={isToolsView}
+        materials={props.materials}
+        onMatch={id => updateFilters({ search: "#" + id, category: "all", stock: "all" })}
+      />
       <FilterToolbar>
         <SearchField
           onChangeText={(value) => updateFilters({ search: value })}

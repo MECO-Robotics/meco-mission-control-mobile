@@ -45,7 +45,7 @@ export type EditorMode = "create" | "edit";
 export type WorkLogDraft = {
   taskId: string;
   date: string;
-  hours: string;
+  minutes: string;
   participantIdsText: string;
   notes: string;
 };

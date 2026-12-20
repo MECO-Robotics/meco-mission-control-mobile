@@ -1,7 +1,6 @@
-const MS_PER_HOUR = 1000 * 60 * 60;
-
 export type WorkLogTimerState = {
   id: string;
+  taskId?: string;
   elapsedMs: number;
   isPaused: boolean;
   reminderNotificationIds: string[];
@@ -18,14 +17,6 @@ export function formatTimerElapsed(elapsedMs: number) {
   return hours > 0
     ? `${hours}:${paddedMinutes}:${paddedSeconds}`
     : `${minutes}:${paddedSeconds}`;
-}
-
-export function formatHoursFromTimer(elapsedMs: number) {
-  const roundedHours = Math.round((elapsedMs / MS_PER_HOUR) * 100) / 100;
-
-  return Number.isInteger(roundedHours)
-    ? String(roundedHours)
-    : String(roundedHours).replace(/0$/, "");
 }
 
 export function getWorkLogTimerElapsedMs(

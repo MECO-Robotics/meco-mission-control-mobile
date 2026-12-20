@@ -4,7 +4,6 @@ import { useMaterialsBrowse } from "./src/screens/inventory/useMaterialsBrowse";
 import { usePartsBrowse } from "./src/screens/inventory/usePartsBrowse";
 import { usePurchaseEditor } from "./src/app/editorModals/usePurchaseEditor";
 import { useMilestoneEditor, type MilestonePayload } from "./src/app/editorModals/useMilestoneEditor";
-import { formatHoursFromTimer } from "./src/data/workLogTimer";
 import { useWorkLogTimer } from "./src/screens/worklogs/useWorkLogTimer";
 import { getAutoTaskStatus, isTaskBlocked } from "./src/data/taskReadiness";
 import { useTaskEditor } from "./src/screens/tasks/useTaskEditor";
@@ -1457,7 +1456,7 @@ export default function App() {
   };
 
   const openCreateWorkLogEditor = (taskId?: string) => {
-    const selectedTaskId = taskId && taskById[taskId] ? taskId : tasks[0]?.id ?? "";
+    const selectedTaskId = taskId && taskById[taskId] ? taskId : "";
 
     setActiveWorkLogId(randomUUID());
     setWorkLogError(null);
@@ -1477,9 +1476,9 @@ export default function App() {
     setWorkLogError(null);
     setWorkLogDraft(
       buildWorkLogDraft({
-        taskId: "",
+        taskId: workTimer.timer.taskId ?? "",
         date: localTodayDate(),
-        hours: Number(formatHoursFromTimer(workTimer.timer.elapsedMs)),
+        hours: Math.floor(workTimer.timer.elapsedMs / 60_000) / 60,
         participantIds: getDefaultWorkLogParticipantIds(signedInMember),
       }),
     );
@@ -1505,14 +1504,13 @@ export default function App() {
     if (participants.some((id) => !membersById[id])) {
       setWorkLogError("Choose participants from the current roster."); return;
     }
-    const parsedHours = Number(workLogDraft.hours);
+    const parsedHours = Number(workLogDraft.minutes.replace(",", ".")) / 60;
     const notes = workLogDraft.notes.trim();
 
     const missingFields = [
       !workLogDraft.taskId || !taskById[workLogDraft.taskId] ? "task" : null,
-      !Number.isFinite(parsedHours) || parsedHours < 0.5 ? "at least 0.5 hours" : null,
+      !Number.isFinite(parsedHours) || parsedHours < 1 / 60 ? "at least 1 minute" : null,
       participants.length === 0 ? "participants" : null,
-      !notes ? "notes" : null,
     ].filter((field): field is string => Boolean(field));
 
     if (missingFields.length > 0) {
@@ -1816,6 +1814,10 @@ export default function App() {
   };
 
   const taskScreenProps: TaskScreenProps = {
+    startTaskTimer: workTimer.timer || !activeWorkLogDraftOwnerKey ? undefined : (taskId) => {
+      void workTimer.start(taskId);
+      setActiveTab("work-activity");
+    },
     queue: taskQueue,
     canSubmitQa,
     qaRequests,

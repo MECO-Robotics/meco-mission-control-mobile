@@ -124,6 +124,7 @@ function persistedTimerFromUnknown(value: unknown): WorkLogTimerState | null {
   }
 
   return {
+    taskId: stringFromNotificationData(timer.taskId) ?? undefined,
     elapsedMs: numberFromNotificationData(timer.elapsedMs) ?? 0,
     id,
     isPaused,
