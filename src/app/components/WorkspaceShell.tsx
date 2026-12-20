@@ -1,12 +1,13 @@
 import { useEffect, useRef } from "react";
 import type { ReactNode } from "react";
-import { BackHandler, Pressable, ScrollView, StyleSheet, View } from "react-native";
+import { BackHandler, Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { StatusBar } from "expo-status-bar";
 import { Text } from "../../i18n";
 import type { AppThemeColors, AppThemeName } from "../../theme";
 import type { MobileDeviceSessionSummary } from "../../types/domain";
 import type { ViewTab } from "../../ui/types";
+import { getResponsiveMetrics } from "../../ui/responsive";
 import { styles } from "../../ui/styles";
 import { SectionTabs } from "../../ui/ui";
 import { getNavigationSection, NAVIGATION } from "../navigation";
@@ -42,6 +43,11 @@ type WorkspaceShellProps = {
 export function WorkspaceShell(props: WorkspaceShellProps) {
   const { activeTab, onSelectTab, themeColors: colors } = props;
   const section = getNavigationSection(activeTab);
+  const { width } = useWindowDimensions();
+  const { isCompact } = getResponsiveMetrics(width);
+  const tabs = section.views.length > 1
+    ? <SectionTabs inline={isCompact} activeValue={activeTab} onChange={onSelectTab} options={section.views} />
+    : null;
   const previousViews = useRef<Record<string, ViewTab>>({});
   const scroll = useRef<ScrollView>(null);
   const scrollPositions = useRef<Partial<Record<ViewTab, number>>>({});
@@ -61,17 +67,17 @@ export function WorkspaceShell(props: WorkspaceShellProps) {
   return (
     <SafeAreaView style={[styles.safeArea, { backgroundColor: colors.canvas }]}>
       <StatusBar style={props.themeMode === "dark" ? "light" : "dark"} />
-      <View style={[local.header, { borderBottomColor: colors.border }]}>
-        <View style={local.title}>
-          <Text style={[local.eyebrow, { color: colors.subtleText }]}>MECO Mission Control</Text>
-          <Text accessibilityRole="header" style={[local.heading, { color: colors.ink }]}>{section.label}</Text>
-        </View>
+      <View style={[local.header, { borderBottomColor: colors.border }, isCompact && local.phoneHeader]}>
+        {isCompact && tabs ? tabs : <View style={[local.title, isCompact && { paddingLeft: 12 }]}>
+          {!isCompact && <Text style={[local.eyebrow, { color: colors.subtleText }]}>MECO Mission Control</Text>}
+          <Text accessibilityRole="header" style={[local.heading, { color: colors.ink }]}>{isCompact ? "Mission Control" : section.label}</Text>
+        </View>}
         <Pressable accessibilityRole="button" accessibilityLabel="Open account menu" onPress={props.onOpenPersonMenu}
           style={[local.account, { backgroundColor: colors.navySurface }]}>
           <Text style={{ color: colors.navyInk }}>{props.personInitial}</Text>
         </Pressable>
       </View>
-      {section.views.length > 1 ? <SectionTabs activeValue={activeTab} onChange={onSelectTab} options={section.views} /> : null}
+      {!isCompact && tabs}
       <ScrollView ref={scroll} keyboardShouldPersistTaps="handled" style={[styles.screen, { backgroundColor: colors.canvas }]}
         contentContainerStyle={styles.screenContent} scrollEventThrottle={100}
         onScroll={(event) => { scrollPositions.current[activeTab] = event.nativeEvent.contentOffset.y; }}>
@@ -88,7 +94,7 @@ export function WorkspaceShell(props: WorkspaceShellProps) {
           const selected = item.value === section.value;
           return <Pressable key={item.value} accessibilityRole="tab" accessibilityLabel={item.label}
             accessibilityState={{ selected }} onPress={() => onSelectTab(previousViews.current[item.value] ?? item.views[0].value)}
-            style={[local.tab, selected && { borderTopColor: colors.blue }]}>
+            style={[local.tab, isCompact && { minHeight: 48 }, selected && { borderTopColor: colors.blue }]}>
             <Text style={{ color: selected ? colors.navyInk : colors.subtleText, fontWeight: selected ? "700" : "400" }}>{item.label}</Text>
           </Pressable>;
         })}
@@ -108,6 +114,7 @@ export function WorkspaceShell(props: WorkspaceShellProps) {
 
 const local = StyleSheet.create({
   header: { flexDirection: "row", alignItems: "center", paddingHorizontal: 20, paddingVertical: 12, borderBottomWidth: 1 },
+  phoneHeader: { paddingLeft: 0, paddingRight: 8, paddingVertical: 3 },
   title: { flex: 1 }, eyebrow: { fontSize: 12 }, heading: { fontSize: 22, fontWeight: "700", marginTop: 4 },
   account: { minWidth: 48, minHeight: 48, borderRadius: 24, alignItems: "center", justifyContent: "center" },
   bottom: { flexDirection: "row", borderTopWidth: 1 },

@@ -21,16 +21,32 @@ function queueProps(count: number) {
 }
 
 test("search and owner filters reset pagination and both reset controls restore all owners", () => {
-  function Queue() {
+  function Queue({ compact = false }: { compact?: boolean }) {
     const props = queueProps(40);
-    const tasks = props.tasks;
+    const tasks = props.tasks.map(task => ({ ...task, isBlocked: true }));
     tasks.push({ ...tasks[0], id: "other", title: "Another person's task", ownerId: "other" });
+    tasks[0].checklistItems = ["Check belt tension"];
     const queue = useTaskQueue({ tasks, activeResponsibleGroupId: props.activeResponsibleGroupId,
       responsibleGroups: props.responsibleGroups, purchaseTaskIds: new Set(),
       canMentorApprove: false, taskLoggedHoursById: {}, membersById: {}, mechanismsById: {}, subsystemsById: {} });
-    return createElement(TaskQueueScreen, { ...props, queue });
+    return createElement(TaskQueueScreen, { ...props, queue, isCompactLayout: compact,
+      assignmentFor: task => ({ ...props.assignmentFor(task), canRelease: task.id === "task-0" }),
+    });
   }
-  const view = render(createElement(Queue));
+  const view = render(createElement(Queue, { compact: true }));
+  expect(view.getAllByText("Blocked by unresolved work").length).toBeGreaterThan(0);
+  expect(view.getAllByText("Log work").length).toBeGreaterThan(0);
+  expect(view.queryByText("Prepare robot hardware")).toBeNull();
+  expect(view.queryByText("Release")).toBeNull();
+  fireEvent.press(view.getByRole("button", { name: "Details and actions for Measured task 0", expanded: false }));
+  expect(view.getByText("Prepare robot hardware")).toBeTruthy();
+  expect(view.getByText("- Check belt tension")).toBeTruthy();
+  expect(view.getByText("Release")).toBeTruthy();
+  fireEvent.press(view.getByRole("button", { name: "Hide details for Measured task 0", expanded: true }));
+  expect(view.queryByText("- Check belt tension")).toBeNull();
+  view.rerender(createElement(Queue, { compact: false }));
+  expect(view.getByText("- Check belt tension")).toBeTruthy();
+  expect(view.queryByText("More")).toBeNull();
   fireEvent.press(view.getByRole("button", { name: "Next page" }));
   expect(view.queryByText("Measured task 0")).toBeNull();
   fireEvent.press(view.getByText("Filters"));

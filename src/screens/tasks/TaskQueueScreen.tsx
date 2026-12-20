@@ -141,6 +141,7 @@ export function TaskQueueScreen(props: TaskQueueScreenProps) {
   };
 
   const taskCardContext = {
+    isCompactLayout,
     appResponsiveStyles,
     assignmentFor,
     canSubmitQa,
@@ -182,7 +183,6 @@ export function TaskQueueScreen(props: TaskQueueScreenProps) {
 const renderScreen = () => {
   return (
     <WorkspacePanel
-      compactActionsInline
       title={`${activeResponsibleGroupLabel} Kanban`}
       subtitle="Search and filter executable work for the selected responsible group."
       actions={
@@ -236,7 +236,11 @@ const renderScreen = () => {
 
       {visibleSections.map((section) => (
         <View key={section.id}>
-          {section.tasks.length > 0 ? (
+          {section.tasks.length > 0 && isCompactLayout ? (
+            <Text accessibilityRole="header" style={[styles.queueRowTitle, appResponsiveStyles.rowTitle]}>
+              {section.title} · {section.totalTasks}
+            </Text>
+          ) : section.tasks.length > 0 ? (
             <Callout
               responsiveStyles={appResponsiveStyles}
               title={section.title}

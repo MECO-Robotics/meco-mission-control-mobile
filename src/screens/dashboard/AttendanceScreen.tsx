@@ -49,6 +49,7 @@ const renderScreen = () => {
   return (
     <WorkspacePanel
       title="Attendance"
+      keepSubtitleVisible
       subtitle="Session attendance. Changes stay on this device until the app closes."
       actions={
         <ActionButton

@@ -1,4 +1,5 @@
 import { act, fireEvent, render } from "@testing-library/react-native";
+import * as responsive from "../../ui/responsive";
 import { createElement } from "react";
 import { randomUUID } from "expo-crypto";
 import type { Material, MaterialTransaction } from "../../types/domain";
@@ -50,7 +51,18 @@ function screen(mutate: AppScreenProps["mutate"] = jest.fn(async () => true), ma
 test("bin scans select local inventory and uncertain movements replay only once", async () => {
   jest.mocked(randomUUID).mockReturnValueOnce("movement-a").mockReturnValueOnce("movement-b")
     .mockReturnValueOnce("reopen-a").mockReturnValueOnce("new-movement");
+  const phone = responsive.getResponsiveMetrics(390);
+  const metrics = jest.spyOn(responsive, "getResponsiveMetrics").mockReturnValue(phone);
   const scan = screen();
+  expect(scan.view.getByText(/On hand 5 sheet · Rack A/)).toBeTruthy();
+  expect(scan.view.queryByText(/vendor Vendor/)).toBeNull();
+  expect(scan.view.queryByText("All stock")).toBeNull();
+  fireEvent.press(scan.view.getByText("Filters"));
+  expect(scan.view.getByText("All stock")).toBeTruthy();
+  fireEvent.press(scan.view.getByText("Details"));
+  expect(scan.view.getByText(/vendor Vendor/)).toBeTruthy();
+  fireEvent.press(scan.view.getByText("Hide"));
+  expect(scan.view.queryByText(/vendor Vendor/)).toBeNull();
   await act(async () => fireEvent.press(scan.view.getByText("Scan bin")));
   fireEvent(scan.view.getByLabelText("Scan inventory QR code"), "barcodeScanned", { data: "https://shop/?view=resources-materials&material=unknown" });
   expect(scan.view.getByText(/Unknown inventory label/)).toBeTruthy();
@@ -59,7 +71,13 @@ test("bin scans select local inventory and uncertain movements replay only once"
   expect(scan.props.materialsBrowse.updateFilters).toHaveBeenCalledWith({ search: "#steel", category: "all", stock: "all" });
   expect(scan.mutate).not.toHaveBeenCalled();
   expect(scan.view.queryByText(/Receive · Sheet/)).toBeNull();
+  expect(scan.view.queryByText("All stock")).toBeNull();
   scan.view.unmount();
+  const noThreshold = screen(undefined, [], { ...material, reorderPoint: null });
+  expect(noThreshold.view.getByText("No reorder point")).toBeTruthy();
+  expect(noThreshold.view.queryByText("Quantity unknown")).toBeNull();
+  noThreshold.view.unmount();
+  metrics.mockRestore();
 
   const ledger = new Map<string, number>();
   let loseReply = true;

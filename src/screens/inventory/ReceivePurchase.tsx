@@ -12,6 +12,7 @@ type Props = Pick<AppScreenProps, "mutate"> & {
   item: PurchaseItem;
   material?: Material;
   owner: string;
+  compact?: boolean;
 };
 
 export function ReceivePurchase(props: Props) {
@@ -20,9 +21,10 @@ export function ReceivePurchase(props: Props) {
   const { remaining } = purchaseQuantities(item);
   if (!remaining || item.sourceReference || item.approvalStatus !== "approved" ||
       !["ordered", "shipped", "delivered"].includes(item.orderStatus)) return null;
+  const label = `Receive · ${item.title} · ${item.purchaseOrderNumber || item.trackingNumber || item.id} · ${remaining} remaining`;
   return <>
-    <ActionButton accessibilityRole="button" variant="quick" responsiveStyles={{}} onPress={() => setEditing(true)}>
-      {`Receive · ${item.title} · ${item.purchaseOrderNumber || item.trackingNumber || item.id} · ${remaining} remaining`}
+    <ActionButton accessibilityRole="button" accessibilityLabel={label} variant="quick" responsiveStyles={{}} onPress={() => setEditing(true)}>
+      {props.compact ? `Receive ${remaining}` : label}
     </ActionButton>
     {editing && <ReceiptEditor key={JSON.stringify([owner, item.id])} {...props} remaining={remaining} close={() => setEditing(false)} />}
   </>;

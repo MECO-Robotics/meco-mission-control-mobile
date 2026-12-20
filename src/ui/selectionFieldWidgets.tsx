@@ -127,10 +127,10 @@ export function SummaryRow({ chips }: { chips: SummaryChipData[] }) {
   const { width } = useWindowDimensions();
   const metrics = getResponsiveMetrics(width);
   const { colors: themeColors } = useAppTheme();
-  const minChipWidth = metrics.isVeryCompact ? 92 : 104;
+  const compact = metrics.isCompact;
 
   return (
-    <View style={styles.summaryRow}>
+    <View style={[styles.summaryRow, compact && { gap: 5 }]}>
       {chips.map((chip) => (
         <View
           key={chip.label}
@@ -139,15 +139,16 @@ export function SummaryRow({ chips }: { chips: SummaryChipData[] }) {
             {
               backgroundColor: themeColors.canvas,
               borderColor: themeColors.border,
-              minWidth: minChipWidth,
-              paddingVertical: metrics.isVeryCompact ? 7 : 8,
+              minWidth: compact ? 86 : 104,
+              paddingVertical: compact ? 4 : 8,
+              paddingHorizontal: compact ? 6 : 10,
             },
           ]}
         >
           <Text
             style={[
               styles.summaryChipLabel,
-              { color: themeColors.subtleText, fontSize: scaleFont(10, metrics) },
+              { color: themeColors.subtleText, fontSize: compact ? 11 : scaleFont(10, metrics) },
             ]}
           >
             {chip.label}
@@ -156,6 +157,7 @@ export function SummaryRow({ chips }: { chips: SummaryChipData[] }) {
             style={[
               styles.summaryChipValue,
               { color: themeColors.ink, fontSize: scaleFont(18, metrics) },
+              compact && { marginTop: 0, fontSize: 16 },
             ]}
           >
             {chip.value}

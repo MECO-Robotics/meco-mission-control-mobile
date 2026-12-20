@@ -1,7 +1,7 @@
 import { WorkPhotoLink } from "./WorkPhotoLink";
 import { ActionButton } from "../../ui/ActionButton";
 import { WorkLogTimerDisplay } from "./WorkLogTimerDisplay";
-import { Modal, Pressable, View } from "react-native";
+import { Modal, Pressable, useWindowDimensions, View } from "react-native";
 import { useState } from "react";
 
 import { Text } from "../../i18n";
@@ -11,6 +11,7 @@ import {
   WORKLOG_SORT_OPTIONS,
 } from "../../ui/constants";
 import { formatDate, formatLoggedTime } from "../../ui/helpers";
+import { getResponsiveMetrics } from "../../ui/responsive";
 import { styles } from "../../ui/styles";
 import {
   EmptyState,
@@ -49,6 +50,8 @@ export function WorkLogsScreen(props: AppScreenProps) {
     themeColors,
     workLogTimer,
   } = props;
+  const { width } = useWindowDimensions();
+  const { isCompact } = getResponsiveMetrics(width);
   const [showFailures, setShowFailures] = useState(false);
   const visibleRows = showFailures ? failedRows : rows;
   const [discardTimerId, setDiscardTimerId] = useState<string | null>(null);
@@ -68,6 +71,7 @@ export function WorkLogsScreen(props: AppScreenProps) {
   return (
     <WorkspacePanel
       title="Work logs"
+      keepSubtitleVisible={showFailures}
       subtitle={showFailures ? "Failed drafts from all work logs. Your filters are saved." : "Search by task or notes, then verify hours, participants, and linked subsystem impact."}
       actions={showFailures ? (
         <View style={styles.taskQueueHeaderActions}>
@@ -150,6 +154,9 @@ export function WorkLogsScreen(props: AppScreenProps) {
       {visibleRows.map((workLog) => {
         const task = taskById[workLog.taskId];
         const subsystemName = task ? (subsystemsById[(task.subsystemIds[0] ?? "")]?.name ?? "Unknown") : "Unknown";
+        const date = workLog.date ? formatDate(workLog.date) : "Date not recorded";
+        const time = workLog.recordType === "reconstructed" ? "Reconstructed coverage, no time recorded"
+          : workLog.hours === null ? "Time not recorded" : `${formatLoggedTime(workLog.hours)} logged`;
         const editLabel = workLog.syncStatus ? syncLabels[workLog.syncStatus] : "OPEN";
         const canEditWorkLog = isRecordedWorkLog(workLog) && (workLog.syncStatus
           ? workLog.syncStatus !== "syncing"
@@ -170,17 +177,23 @@ export function WorkLogsScreen(props: AppScreenProps) {
           >
             <View style={styles.queueRowHeader}>
               <View style={styles.queueRowPrimaryText}>
-                <Text style={[styles.queueRowTitle, appResponsiveStyles.rowTitle]}>{workLog.date ? formatDate(workLog.date) : "Date not recorded"}</Text>
-                <Text style={[styles.queueRowSubtitle, appResponsiveStyles.rowSubtitle]}>{workLog.recordType === "reconstructed" ? "Reconstructed coverage, no time recorded" : workLog.hours === null ? "Time not recorded" : `${formatLoggedTime(workLog.hours)} logged`}</Text>
+                <Text style={[styles.queueRowTitle, appResponsiveStyles.rowTitle]}>{isCompact ? task?.title ?? "Missing task" : date}</Text>
+                <Text style={[styles.queueRowSubtitle, appResponsiveStyles.rowSubtitle]}>{isCompact ? date + " · " + time : time}</Text>
               </View>
               <Text style={editTagStyle}>
                 {canEditWorkLog ? editLabel : "VIEW"}
               </Text>
             </View>
 
-            <Text style={[styles.queueMetaLine, appResponsiveStyles.metaLine]}>Task: {task?.title ?? "Missing task"}</Text>
-            <Text style={[styles.queueMetaLine, appResponsiveStyles.metaLine]}>Subsystem: {subsystemName}</Text>
-            <Text style={[styles.queueMetaLine, appResponsiveStyles.metaLine]}>People: {people.join(", ") || "Unassigned"}</Text>
+            {isCompact ? (
+              <Text style={[styles.queueMetaLine, appResponsiveStyles.metaLine]}>
+                {subsystemName} · {people.join(", ") || "Unassigned"}
+              </Text>
+            ) : <>
+              <Text style={[styles.queueMetaLine, appResponsiveStyles.metaLine]}>Task: {task?.title ?? "Missing task"}</Text>
+              <Text style={[styles.queueMetaLine, appResponsiveStyles.metaLine]}>Subsystem: {subsystemName}</Text>
+              <Text style={[styles.queueMetaLine, appResponsiveStyles.metaLine]}>People: {people.join(", ") || "Unassigned"}</Text>
+            </>}
             {workLog.recordType === "reconstructed" ? <Text style={[styles.queueMetaLine, appResponsiveStyles.metaLine]}>Not evidence of work. Date basis: {workLog.dateBasis ?? "unknown"}.</Text> : null}
             {workLog.recordType === "source-evidence" ? <Text style={[styles.queueMetaLine, appResponsiveStyles.metaLine]}>Source evidence. Date basis: {workLog.dateBasis ?? "unknown"}.</Text> : null}
             {workLog.sourceReference ? <Text style={[styles.queueMetaLine, appResponsiveStyles.metaLine]}>Source: {workLog.sourceReference}</Text> : null}
@@ -190,7 +203,7 @@ export function WorkLogsScreen(props: AppScreenProps) {
                 Sync issue: {workLog.syncError ?? "Retry sync to confirm this log."}
               </Text>
             ) : null}
-            <Text style={[styles.queueRowBody, appResponsiveStyles.rowBody]}>{workLog.notes || "No notes recorded."}</Text>
+            {(!isCompact || Boolean(workLog.notes)) && <Text style={[styles.queueRowBody, appResponsiveStyles.rowBody]}>{workLog.notes || "No notes recorded."}</Text>}
           </Pressable>
         );
       })}
