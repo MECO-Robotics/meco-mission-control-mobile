@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { Pressable, View } from "react-native";
 
+import { WorkPhotoLink } from "../worklogs/WorkPhotoLink";
 import { WorkLogTimerDisplay } from "../worklogs/WorkLogTimerDisplay";
 import { ActionButton } from "../../ui/ActionButton";
 import { Text } from "../../i18n";
@@ -43,7 +44,7 @@ function isBelowRequiredReadiness(current: ReadinessStatus | undefined, required
 
 export function TaskQueueCard({
   task,
-  indicators: { flags, loggedHours },
+  indicators: { flags, loggedHours, latest, openFindings },
   context,
   actions,
 }: {
@@ -115,9 +116,18 @@ export function TaskQueueCard({
     if (reference.kind === "task") return reference.id === task.id;
     return reference.kind === "task-dependency" && taskDependencyIds.has(reference.id);
   };
-  const blockingRisks = risks.filter((risk) => risk.status !== "resolved" && risk.blocksWork && (
-    matchesTaskOrDependency(risk.source) || risk.relatedTargets.some(matchesTaskOrDependency)
-  ));
+  const linkedRisks = risks.filter(risk => risk.mitigationTaskId === task.id ||
+    matchesTaskOrDependency(risk.source) || risk.relatedTargets.some(matchesTaskOrDependency));
+  const blockingRisks = linkedRisks.filter(risk => risk.status !== "resolved" && risk.blocksWork &&
+    risk.relatedTargets.some(ref => ref.kind === "task" && ref.id === task.id));
+  const mitigations = linkedRisks.filter(risk => risk.status !== "resolved" &&
+    risk.mitigationTaskId === task.id && !blockingRisks.includes(risk));
+  const findings = openFindings.filter(finding => finding.correctiveTaskId === task.id ||
+    finding.targetRefs.some(matchesTaskOrDependency) || linkedRisks.some(risk =>
+      finding.riskId === risk.id || (risk.source.kind === "report" && risk.source.id === finding.reportId) ||
+      (risk.source.kind === "qa-finding" && risk.source.id === finding.id)));
+  const ref = task.manufacturingDetails?.part;
+  const part = ref?.kind === "part-definition" ? context.partDefinitionsById[ref.partDefinitionId] : ref;
   const assignmentState = assignmentFor(task);
   const pendingQaRequest = qaRequests.find((request) =>
     isActiveQaRequest(request) &&
@@ -190,6 +200,23 @@ export function TaskQueueCard({
           </View>
         ) : null}
       </View>
+
+      {latest && <Text style={[styles.queueMetaLine, appResponsiveStyles.metaLine]} numberOfLines={showDetails ? undefined : 1}>
+        Latest work note · {formatDate(latest.date)}{showDetails ? " · " + latest.notes : ""}
+      </Text>}
+      {showDetails && <>
+        <WorkPhotoLink url={latest?.photoUrl} />
+        {part && <Text style={[styles.queueMetaLine, appResponsiveStyles.metaLine]}>
+          Part {part.partNumber}{part.revision && " · Rev " + part.revision}
+        </Text>}
+        {mitigations.map(risk => <View key={risk.id}>
+          <Text style={[styles.queueRowTitle, appResponsiveStyles.rowTitle]}>This task addresses · {risk.title}</Text>
+          <Text style={[styles.queueMetaLine, appResponsiveStyles.metaLine]}>{risk.detail}</Text>
+        </View>)}
+        {findings.map(finding => <Text key={finding.id} style={[styles.queueMetaLine, appResponsiveStyles.metaLine]}>
+          Linked QA · {finding.status} · {finding.title}
+        </Text>)}
+      </>}
 
       {flags.blocked ? (
         <View style={[styles.calloutBox, appResponsiveStyles.calloutBox]}>

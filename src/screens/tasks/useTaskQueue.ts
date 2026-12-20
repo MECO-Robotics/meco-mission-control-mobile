@@ -1,5 +1,6 @@
 import { useCallback, useMemo, useState, type SetStateAction } from "react";
-import type { Member, Mechanism, Subsystem, Task, ResponsibleGroup } from "../../types/domain";
+import { isRecordedWorkLog } from "../../services/workLogDraftSync";
+import type { WorkLog, QaFinding, Member, Mechanism, Subsystem, Task, ResponsibleGroup } from "../../types/domain";
 import type { ArchiveFilterMode, BlockerFilterMode, SummaryChipData, ResponsibleGroupFilter } from "../../ui/types";
 import { formatLoggedTime, localTodayDate, shiftDateByDays } from "../../ui/helpers";
 import { hasOpenTaskDependency, isTaskBlocked, isTaskOverdue, isTaskReadyForQaPass } from "../../data/taskReadiness";
@@ -7,6 +8,8 @@ import { buildTaskQueueSections } from "../../data/taskQueueOrdering";
 
 type QueueInputs = {
   tasks: Task[];
+  workLogs: WorkLog[];
+  qaFindings: QaFinding[];
   taskLoggedHoursById: Record<string, number>;
   activeResponsibleGroupId: ResponsibleGroupFilter;
   responsibleGroups: ResponsibleGroup[];
@@ -28,7 +31,7 @@ export function matchesTaskArchive(task: Task, mode: ArchiveFilterMode) {
   return mode === "all" || (mode === "archived") === (task.status === "complete");
 }
 
-export function useTaskQueue({ tasks, taskLoggedHoursById, activeResponsibleGroupId, responsibleGroups, purchaseTaskIds,
+export function useTaskQueue({ tasks, workLogs, qaFindings, taskLoggedHoursById, activeResponsibleGroupId, responsibleGroups, purchaseTaskIds,
   canMentorApprove, membersById, mechanismsById, subsystemsById }: QueueInputs) {
   const [filters, setFilters] = useState(initialFilters);
   const { taskSearch, taskStatusFilter, taskSubsystemFilter, taskOwnerFilter,
@@ -39,6 +42,17 @@ export function useTaskQueue({ tasks, taskLoggedHoursById, activeResponsibleGrou
     }));
   };
   const today = localTodayDate();
+  const latestNotes = useMemo(() => {
+    const byTask = new Map<string, WorkLog>();
+    // Server rows are appended in submission order, including same-day updates.
+    for (const log of workLogs) {
+      if (log.date && isRecordedWorkLog(log) && log.notes.trim() &&
+          log.date >= (byTask.get(log.taskId)?.date ?? "")) byTask.set(log.taskId, log);
+    }
+    return byTask;
+  }, [workLogs]);
+  const openFindings = useMemo(() => qaFindings.filter(finding => finding.status !== "resolved"), [qaFindings]);
+
   const indicatorsFor = useMemo(() => {
     const dueSoonThrough = shiftDateByDays(today, 7);
     return (task: Task) => {
@@ -57,9 +71,9 @@ export function useTaskQueue({ tasks, taskLoggedHoursById, activeResponsibleGrou
         "needs-purchase": purchaseTaskIds.has(task.id),
         unassigned: !task.ownerId,
       } satisfies Record<Exclude<BlockerFilterMode, "all">, boolean>;
-      return { loggedHours, flags };
+      return { loggedHours, flags, latest: latestNotes.get(task.id), openFindings };
     };
-  }, [purchaseTaskIds, taskLoggedHoursById, today]);
+  }, [latestNotes, openFindings, purchaseTaskIds, taskLoggedHoursById, today]);
 
   const taskQueueSections = useMemo(() => {
     const search = taskSearch.trim().toLowerCase();

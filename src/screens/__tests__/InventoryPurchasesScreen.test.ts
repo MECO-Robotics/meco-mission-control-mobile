@@ -1,3 +1,4 @@
+import { receiptPreview } from "../inventory/purchaseQuantities";
 import { fireEvent, render } from "@testing-library/react-native";
 import * as responsive from "../../ui/responsive";
 import { createElement } from "react";
@@ -29,6 +30,15 @@ function screen(item: PurchaseItem, canMentorApprove: boolean, extra: PurchaseIt
 
 test("mentors can approve, order and locate a purchase by PO or tracking number", () => {
   const item = { ...basePurchase, orderStatus: "not-ordered", approvalStatus: "pending" } as const;
+  const long = { id: "mat-socket-1032", name: "10-32 x 2 in socket head screw", unit: "each", onHandQuantity: 68,
+    category: "hardware", reorderPoint: 25, location: "Fastener drawers", preferredVendorId: null, notes: "" } as const;
+  const stockOrder = { ...basePurchase, materialId: long.id, quantity: 50 };
+  const pack = receiptPreview(stockOrder, long, "1", "25");
+  expect(pack).toMatchObject({ quantity: 25, after: 93, outstanding: 25, valid: true });
+  expect(pack).toEqual(receiptPreview(stockOrder, long, "25", null));
+  expect(receiptPreview(stockOrder, { ...long, id: "mat-button-1032" }, "1", "25").valid).toBe(false);
+  expect(receiptPreview(stockOrder, long, "3", "25").valid).toBe(false);
+  expect(receiptPreview(stockOrder, long, "1.5", "25").valid).toBe(false);
   const phone = responsive.getResponsiveMetrics(390);
   const metrics = jest.spyOn(responsive, "getResponsiveMetrics").mockReturnValue(phone);
   const unquoted = screen(item, true);

@@ -16,7 +16,10 @@ function queueProps(count: number) {
     assignmentFor: () => ({}), projectsById: {}, subsystems: [], subsystemsById: {},
     workTypesById: {}, mechanismsById: {}, milestonesById: {}, partInstancesById: {}, eventsById: {},
     tasks,
-    taskDependencies: [], taskById: {}, qaRequests: [], qaReports: [], risks: [], setActiveTab: jest.fn(),
+    taskDependencies: [], taskById: {}, qaRequests: [], qaReports: [], risks: [{
+      id: "router", title: "Router queue", detail: "Check sample", blocksWork: true, status: "open",
+      source: { kind: "report", id: "inspection" }, relatedTargets: [{ kind: "task", id: "other" }], mitigationTaskId: "task-0",
+    }], setActiveTab: jest.fn(),
   } as unknown as TaskScreenProps;
 }
 
@@ -26,7 +29,12 @@ test("search and owner filters reset pagination and both reset controls restore 
     const tasks = props.tasks.map(task => ({ ...task, isBlocked: true }));
     tasks.push({ ...tasks[0], id: "other", title: "Another person's task", ownerId: "other" });
     tasks[0].checklistItems = ["Check belt tension"];
-    const queue = useTaskQueue({ tasks, activeResponsibleGroupId: props.activeResponsibleGroupId,
+    const log = { id: "log", taskId: "task-0", date: "2026-09-01", participantIds: [], hours: 1, notes: "First slot fits", photoUrl: "https://example.org/photo" };
+    const queue = useTaskQueue({ tasks,
+      workLogs: [log, { ...log, id: "later", notes: "Estimated work", recordType: "reconstructed", date: "2026-09-02" }],
+      qaFindings: [{ id: "cut", title: "Slot quality", detail: "", projectId: "robot-project", targetRefs: [],
+        createdAt: "", updatedAt: "", reportId: "inspection", severity: "high", status: "open" }],
+      activeResponsibleGroupId: props.activeResponsibleGroupId,
       responsibleGroups: props.responsibleGroups, purchaseTaskIds: new Set(),
       canMentorApprove: false, taskLoggedHoursById: {}, membersById: {}, mechanismsById: {}, subsystemsById: {} });
     return createElement(TaskQueueScreen, { ...props, queue, isCompactLayout: compact,
@@ -40,6 +48,10 @@ test("search and owner filters reset pagination and both reset controls restore 
   expect(view.queryByText("Release")).toBeNull();
   fireEvent.press(view.getByRole("button", { name: "Details and actions for Measured task 0", expanded: false }));
   expect(view.getByText("Prepare robot hardware")).toBeTruthy();
+  expect(view.getByText(/First slot fits/)).toBeTruthy();
+  expect(view.getByText("View work photo")).toBeTruthy();
+  expect(view.getByText(/This task addresses · Router queue/)).toBeTruthy();
+  expect(view.getByText(/Linked QA · open · Slot quality/)).toBeTruthy();
   expect(view.getByText("- Check belt tension")).toBeTruthy();
   expect(view.getByText("Release")).toBeTruthy();
   fireEvent.press(view.getByRole("button", { name: "Hide details for Measured task 0", expanded: true }));
