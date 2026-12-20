@@ -11,6 +11,7 @@ import type { AppScreenProps } from "../types";
 
 type Props = Pick<AppScreenProps, "canMentorApprove" | "stockMovementOwner" | "mutate" | "materials" | "materialTransactions" | "appResponsiveStyles" | "membersById" | "taskById" |
   "projectsById" | "purchaseItems" | "openMaterialRestockEditor"> & {
+  compact: boolean;
   rows: MaterialRollup[];
   isToolsView: boolean;
   onRecordMovement: (id: string) => void;
@@ -25,43 +26,66 @@ type CardProps = Omit<Props, "rows" | "materialTransactions"> & {
 };
 
 const MaterialCard = memo(function MaterialCard(props: CardProps) {
-  const { row, history, expanded, onShowHistory, isToolsView, appResponsiveStyles, openMaterialRestockEditor, onRecordMovement } = props;
+  const { compact, row, history, expanded, onShowHistory, isToolsView, appResponsiveStyles, openMaterialRestockEditor, onRecordMovement } = props;
+  const material = props.materials.find(item => item.id === row.id);
+  const actions = (
+    <View style={styles.quickActionRow}>
+      <Pressable
+        accessibilityRole="button"
+        onPress={() => onRecordMovement(row.id)}
+        style={[styles.quickActionButton, appResponsiveStyles.quickActionButton, styles.quickActionButtonPrimary]}
+      >
+        <Text style={styles.quickActionButtonPrimaryLabel}>{isToolsView ? "Record adjustment" : "Record movement"}</Text>
+      </Pressable>
+      <Pressable accessibilityRole="button" onPress={() => openMaterialRestockEditor(row)} style={[styles.quickActionButton, appResponsiveStyles.quickActionButton]}>
+        <Text style={styles.quickActionButtonLabel}>{compact ? (row.suggestedOrderQuantity ? `Restock ${row.suggestedOrderQuantity}` : "Restock") : "Create purchase"}</Text>
+      </Pressable>
+      {compact && <Pressable accessibilityRole="button" accessibilityState={{ expanded }}
+        onPress={() => onShowHistory(expanded ? null : row.id)}
+        style={[styles.quickActionButton, appResponsiveStyles.quickActionButton]}>
+        <Text style={styles.quickActionButtonLabel}>{expanded ? "Hide" : "Details"}</Text>
+      </Pressable>}
+    </View>
+  );
+  const stock = (
+    <StatusPill
+      label={row.onHand === null ? "Quantity unknown" : row.reorderPoint === null ? "No reorder point" : row.stock === "low" ? "Low stock" : "Stock OK"}
+      value={row.stock === "low" ? "critical" : row.stock === "unknown" ? "pending" : "complete"}
+    />
+  );
   return (
     <View style={[styles.queueRowCard, appResponsiveStyles.rowCard]}>
-      <View style={styles.queueRowHeader}>
-        <View style={styles.queueRowPrimaryText}>
+      <View style={[styles.queueRowHeader, compact && styles.compactStockRow]}>
+        <View style={compact ? styles.compactStockPrimary : styles.queueRowPrimaryText}>
           <Text style={[styles.queueRowTitle, appResponsiveStyles.rowTitle]}>{row.name}</Text>
-          <Text style={[styles.queueRowSubtitle, appResponsiveStyles.rowSubtitle]}>
+          {compact && <Text style={[styles.queueMetaLine, appResponsiveStyles.metaLine]}>
+            On hand {row.onHand ?? "Unknown"} {material?.unit}{material?.location ? ` · ${material.location}` : ""}
+            {row.openPurchaseCount > 0 ? ` · Open purchases ${row.openPurchaseCount}` : ""}
+          </Text>}
+          {(!compact || expanded) && <Text style={[styles.queueRowSubtitle, appResponsiveStyles.rowSubtitle]}>
             {capitalize(row.category)} - vendor {row.vendor}
-          </Text>
+          </Text>}
         </View>
-        <View style={styles.quickActionRow}>
-          <Pressable
-            onPress={() => onRecordMovement(row.id)}
-            style={[styles.quickActionButton, appResponsiveStyles.quickActionButton, styles.quickActionButtonPrimary]}
-          >
-            <Text style={styles.quickActionButtonPrimaryLabel}>{isToolsView ? "Record adjustment" : "Record movement"}</Text>
-          </Pressable>
-          <Pressable onPress={() => openMaterialRestockEditor(row)} style={[styles.quickActionButton, appResponsiveStyles.quickActionButton]}>
-            <Text style={styles.quickActionButtonLabel}>Create purchase</Text>
-          </Pressable>
-        </View>
+        {compact ? stock : actions}
       </View>
-
-      <Text style={[styles.queueMetaLine, appResponsiveStyles.metaLine]}>
-        On hand {row.onHand ?? "Unknown"} | Reorder {row.reorderPoint ?? "Not set"} | Open demand {row.openDemand}
-      </Text>
-      <Text style={[styles.queueMetaLine, appResponsiveStyles.metaLine]}>
-        Open purchases {row.openPurchaseQuantity} across {row.openPurchaseCount} request{row.openPurchaseCount === 1 ? "" : "s"} | Suggested restock {row.suggestedOrderQuantity ?? "Unknown"}
-      </Text>
+      {compact && actions}
+      {(!compact || expanded) && <>
+        <Text style={[styles.queueMetaLine, appResponsiveStyles.metaLine]}>
+          {!compact && `On hand ${row.onHand ?? "Unknown"} | `}Reorder {row.reorderPoint ?? "Not set"} | Open demand {row.openDemand}
+        </Text>
+        <Text style={[styles.queueMetaLine, appResponsiveStyles.metaLine]}>
+          Open purchases {row.openPurchaseQuantity} across {row.openPurchaseCount} request{row.openPurchaseCount === 1 ? "" : "s"} | Suggested restock {row.suggestedOrderQuantity ?? "Unknown"}
+        </Text>
+      </>}
       {props.canMentorApprove && props.purchaseItems.filter(item => item.materialId === row.id && !item.partDefinitionId && item.kind !== "manufacturing-service").map(item =>
         <ReceivePurchase key={item.id} item={item} owner={props.stockMovementOwner} mutate={props.mutate}
-          material={props.materials.find(material => material.id === row.id)} />)}
-      <Pressable accessibilityRole="button" onPress={() => onShowHistory(expanded ? null : row.id)}>
+          material={material} />)}
+      {compact && expanded && <Text style={[styles.queueMetaLine, appResponsiveStyles.metaLine]}>Stock history ({history.length})</Text>}
+      {!compact && <Pressable accessibilityRole="button" onPress={() => onShowHistory(expanded ? null : row.id)}>
         <Text style={[styles.queueMetaLine, appResponsiveStyles.metaLine]}>
           {expanded ? "Hide" : "View"} stock history ({history.length})
         </Text>
-      </Pressable>
+      </Pressable>}
       {expanded ? history
         .slice()
         .sort((left, right) => right.recordedAt.localeCompare(left.recordedAt))
@@ -75,15 +99,12 @@ const MaterialCard = memo(function MaterialCard(props: CardProps) {
           </Text>
         )) : null}
 
-      <View style={styles.queuePillRow}>
-        <StatusPill
-          label={row.stock === "unknown" ? "Quantity unknown" : row.stock === "low" ? "Low stock" : "Stock OK"}
-          value={row.stock === "low" ? "critical" : "complete"}
-        />
+      {!compact && <View style={styles.queuePillRow}>
+        {stock}
         {row.suggestedOrderQuantity !== null && row.suggestedOrderQuantity > 0 ? (
           <StatusPill label={`Order ${row.suggestedOrderQuantity}`} value="requested" />
         ) : null}
-      </View>
+      </View>}
     </View>
   );
 });

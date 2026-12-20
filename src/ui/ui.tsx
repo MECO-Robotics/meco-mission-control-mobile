@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { Pressable, ScrollView, useWindowDimensions, View } from "react-native";
 
 import { Text } from "../i18n";
@@ -11,78 +11,46 @@ export function WorkspacePanel({
   subtitle,
   actions,
   children,
-  compactActionsInline = false,
+  keepSubtitleVisible = false,
 }: {
   title: string;
   subtitle: string;
   actions?: ReactNode;
   children: ReactNode;
-  compactActionsInline?: boolean;
+  keepSubtitleVisible?: boolean;
 }) {
   const { width } = useWindowDimensions();
   const metrics = getResponsiveMetrics(width);
   const { colors: themeColors } = useAppTheme();
 
+  const [expanded, setExpanded] = useState(false);
+  const heading = (
+    <Text accessibilityRole="header" style={[styles.panelTitle, {
+      color: themeColors.ink, fontSize: scaleFont(18, metrics), flexShrink: 1,
+    }]}>{title}</Text>
+  );
+  const description = (
+    <Text style={[styles.panelSubtitle, {
+      color: themeColors.subtleText, fontSize: scaleFont(13, metrics), lineHeight: scaleFont(18, metrics),
+    }]}>{subtitle}</Text>
+  );
   return (
-    <View
-      style={[
-        styles.panel,
-        {
-          backgroundColor: themeColors.surface,
-          borderColor: themeColors.border,
-        },
-        {
-          marginHorizontal: metrics.gutter,
-          padding: metrics.panelPadding,
-        },
-      ]}
-    >
-      <View
-        style={[
-          styles.panelHeader,
-          metrics.isCompact &&
-            (compactActionsInline
-              ? styles.panelHeaderCompactInline
-              : styles.panelHeaderCompact),
-        ]}
-      >
-        <View style={styles.panelHeaderCopy}>
-          <Text
-            style={[
-              styles.panelTitle,
-              { color: themeColors.ink, fontSize: scaleFont(18, metrics) },
-            ]}
-          >
-            {title}
-          </Text>
-          <Text
-            style={[
-              styles.panelSubtitle,
-              {
-                color: themeColors.subtleText,
-                fontSize: scaleFont(13, metrics),
-                lineHeight: scaleFont(18, metrics),
-              },
-            ]}
-          >
-            {subtitle}
-          </Text>
-        </View>
-        {actions ? (
-          <View
-            style={[
-              styles.panelActions,
-              metrics.isCompact &&
-                !compactActionsInline &&
-                styles.panelActionsCompact,
-            ]}
-          >
-            {actions}
-          </View>
-        ) : null}
+    <View style={[styles.panel, {
+      backgroundColor: themeColors.surface, borderColor: themeColors.border,
+      marginHorizontal: metrics.gutter, padding: metrics.panelPadding,
+    }]}>
+      <View style={[styles.panelHeader, metrics.isCompact && styles.panelHeaderCompact]}>
+        {!metrics.isCompact ? <View style={styles.panelHeaderCopy}>{heading}{description}</View>
+          : keepSubtitleVisible ? <View style={styles.panelDisclosure}>{heading}</View>
+          : <Pressable accessibilityRole="button" accessibilityLabel={title} accessibilityState={{ expanded }}
+              onPress={() => setExpanded(value => !value)} style={styles.panelDisclosure}>
+              {heading}
+              <Text style={{ color: themeColors.subtleText }}>{expanded ? "▴" : "▾"}</Text>
+            </Pressable>}
+        {actions ? <View style={[styles.panelActions, metrics.isCompact && styles.panelActionsCompact]}>{actions}</View> : null}
       </View>
-
-      <View style={styles.panelContent}>{children}</View>
+      {metrics.isCompact && (keepSubtitleVisible || expanded) && description}
+      <View style={[styles.panelContent, metrics.isCompact && { marginTop: 6, gap: 6 }]}>{children}</View>
     </View>
   );
 }
@@ -91,7 +59,9 @@ export function SectionTabs<T extends string>({
   activeValue,
   onChange,
   options,
+  inline = false,
 }: {
+  inline?: boolean;
   activeValue: T;
   onChange: (value: T) => void;
   options: { value: T; label: string }[];
@@ -99,12 +69,21 @@ export function SectionTabs<T extends string>({
   const { width } = useWindowDimensions();
   const metrics = getResponsiveMetrics(width);
   const { colors: themeColors } = useAppTheme();
+  const scroll = useRef<ScrollView>(null);
+  const frames = useRef(new Map<T, number>());
+  const reveal = useCallback(() => {
+    const x = frames.current.get(activeValue);
+    if (x !== undefined) scroll.current?.scrollTo({ x: Math.max(0, x - width / 5), animated: false });
+  }, [activeValue, width]);
+  useEffect(reveal, [reveal]);
   return (
-    <View accessibilityRole="tablist">
+    <View accessibilityRole="tablist" style={inline && { flex: 1, minWidth: 0 }}>
       <ScrollView
+        ref={scroll}
+        onContentSizeChange={reveal}
         horizontal
         showsHorizontalScrollIndicator={false}
-        contentContainerStyle={[styles.sectionTabsRow, { paddingHorizontal: metrics.gutter }]}
+        contentContainerStyle={[styles.sectionTabsRow, { paddingHorizontal: metrics.gutter }, inline && { paddingTop: 0, gap: 5 }]}
       >
         {options.map((option) => {
           const isActive = option.value === activeValue;
@@ -112,6 +91,10 @@ export function SectionTabs<T extends string>({
           return (
             <Pressable
               key={option.value}
+              onLayout={({ nativeEvent }) => {
+                frames.current.set(option.value, nativeEvent.layout.x);
+                if (isActive) reveal();
+              }}
               accessibilityRole="tab"
               accessibilityState={{ selected: isActive }}
               onPress={() => onChange(option.value)}
@@ -120,7 +103,7 @@ export function SectionTabs<T extends string>({
                 {
                   backgroundColor: themeColors.surface,
                   borderColor: themeColors.border,
-                  paddingHorizontal: metrics.chipPaddingHorizontal + 4,
+                  paddingHorizontal: metrics.chipPaddingHorizontal + (inline ? 0 : 4),
                   paddingVertical: metrics.chipPaddingVertical,
                   minHeight: 44,
                   justifyContent: "center",

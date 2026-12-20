@@ -11,6 +11,7 @@ import {
 } from "react-native";
 
 import { Text } from "../i18n";
+import { getResponsiveMetrics } from "./responsive";
 import { styles } from "./styles";
 import { useAppTheme } from "./themeContext";
 
@@ -184,7 +185,7 @@ export function EditorModal({
   };
   const cancel = () => { if (!savingRef.current) onCancel(); };
   const { height, width } = useWindowDimensions();
-  const isCompactLayout = width < 430;
+  const { isCompact: isCompactLayout } = getResponsiveMetrics(width);
   const isLandscapeLayout = width > height;
   const { colors: themeColors } = useAppTheme();
 

@@ -1,5 +1,7 @@
 # Feature Guide
 
+On screens up to 480 logical pixels wide, swipe the tabs next to the account button to reach more views. Tap a title marked ▾ for guidance. Sync issues and attendance storage notices remain visible. Kanban keeps blockers and frequent actions up front. Use **More** for the checklist and secondary actions. Work logs lead with the task, date and duration.
+
 This guide describes the mobile domain views. Home provides cross-project triage; Kanban is the single human execution workflow. Schedule presents meetings, events, and milestones together while retaining their distinct records.
 
 ## Home and Kanban

@@ -1,4 +1,5 @@
 import { fireEvent, render } from "@testing-library/react-native";
+import * as responsive from "../../ui/responsive";
 import { createElement } from "react";
 import type { PurchaseItem } from "../../types/domain";
 import type { AppScreenProps } from "../types";
@@ -28,6 +29,8 @@ function screen(item: PurchaseItem, canMentorApprove: boolean, extra: PurchaseIt
 
 test("mentors can approve, order and locate a purchase by PO or tracking number", () => {
   const item = { ...basePurchase, orderStatus: "not-ordered", approvalStatus: "pending" } as const;
+  const phone = responsive.getResponsiveMetrics(390);
+  const metrics = jest.spyOn(responsive, "getResponsiveMetrics").mockReturnValue(phone);
   const unquoted = screen(item, true);
   expect(unquoted.queryByText("Approve")).toBeNull();
   expect(unquoted.queryByText("Mark ordered")).toBeNull();
@@ -51,6 +54,16 @@ test("mentors can approve, order and locate a purchase by PO or tracking number"
   const approved = screen({ ...quoted, approvalStatus: "approved" }, true);
   expect(approved.queryByText("Approve")).toBeNull();
   expect(approved.getByText("Mark ordered")).toBeTruthy();
+  expect(pending.getByText(/Qty 4 · Motor Supply/)).toBeTruthy();
+  const phoneOrder = screen({ ...basePurchase, trackingNumber: "BOX-901" }, true);
+  expect(phoneOrder.getByText("Received 0 of 4 · PO-42")).toBeTruthy();
+  expect(phoneOrder.getByText("Receive 4")).toBeTruthy();
+  expect(phoneOrder.queryByText("Tracking BOX-901")).toBeNull();
+  fireEvent.press(phoneOrder.getByText("Details"));
+  expect(phoneOrder.getByText("Tracking BOX-901")).toBeTruthy();
+  fireEvent.press(phoneOrder.getByText("Hide"));
+  expect(phoneOrder.queryByText("Tracking BOX-901")).toBeNull();
+  metrics.mockRestore();
   const spares: PurchaseItem[] = Array.from({ length: 30 }, (_, index) => ({
     ...basePurchase, id: `spare-${index}`, title: `Spare motor ${index}`, orderStatus: "shipped", purchaseOrderNumber: null,
   }));

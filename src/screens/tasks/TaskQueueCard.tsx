@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { Pressable, View } from "react-native";
 
 import { WorkLogTimerDisplay } from "../worklogs/WorkLogTimerDisplay";
@@ -15,7 +16,7 @@ import type { TaskScreenProps } from "./taskScreenTypes";
 type TaskQueueCardContext = Pick<TaskScreenProps,
   | "appResponsiveStyles" | "assignmentFor" | "canSubmitQa"
   | "claimTask" | "workTypesById" | "editTagStyle" | "eventsById" | "workstreamsById"
-  | "isLandscapeCardLayout" | "mechanismsById" | "milestonesById" | "membersById"
+  | "isCompactLayout" | "isLandscapeCardLayout" | "mechanismsById" | "milestonesById" | "membersById"
   | "openCreateQaReportEditor" | "startTaskTimer" | "taskTimer" | "openWorkLogFromTimer" | "openCreateWorkLogEditor" | "openEditTaskEditor"
   | "partInstancesById" | "partDefinitionsById" | "qaRequests" | "qaReports" | "releaseTask"
   | "requestTaskQa" | "startTask" | "subsystemsById"
@@ -60,6 +61,7 @@ export function TaskQueueCard({
     workstreamsById,
     editTagStyle,
     eventsById,
+    isCompactLayout,
     isLandscapeCardLayout,
     mechanismsById,
     milestonesById,
@@ -83,6 +85,8 @@ export function TaskQueueCard({
     setActiveTab,
     themeColors,
   } = context;
+  const [expanded, setExpanded] = useState(false);
+  const showDetails = !isCompactLayout || expanded;
   const { onOpenHelpRequest, onOpenQaReview, onOpenReassign } = actions;
   const subsystemName = subsystemsById[(task.subsystemIds[0] ?? "")]?.name ?? "Unknown";
   const ownerName = task.ownerId ? (membersById[task.ownerId]?.name ?? "Unassigned") : "Unassigned";
@@ -132,10 +136,10 @@ export function TaskQueueCard({
     flags.overdue ? <StatusPill key="overdue" label="Overdue" value="critical" /> : null,
     flags["due-soon"] ? <StatusPill key="due-soon" label="Due soon" value="waiting" /> : null,
     flags["over-estimate"] ? <StatusPill key="over-estimate" label="Over estimate" value="critical" /> : null,
-    flags.unassigned ? <StatusPill key="unassigned" label="Unassigned" value="warning" /> : null,
+    !isCompactLayout && flags.unassigned ? <StatusPill key="unassigned" label="Unassigned" value="warning" /> : null,
     flags["needs-fabrication"] ? <StatusPill key="fabrication" label="Manufacturing" value="waiting" /> : null,
     assignmentState.isClaimedByCurrentMember ? <StatusPill key="claimed-you" label="Yours" value="in-progress" /> : null,
-    assignmentState.isClaimedByOtherMember ? (
+    !isCompactLayout && assignmentState.isClaimedByOtherMember ? (
       <StatusPill key="claimed-other" label={`Claimed by ${assignmentState.ownerName}`} value="waiting" />
     ) : null,
   ].filter(Boolean);
@@ -147,32 +151,36 @@ export function TaskQueueCard({
 
   return (
     <Pressable
+      accessible={false}
       onPress={() => openEditTaskEditor(task)}
       style={[styles.queueRowCard, appResponsiveStyles.rowCard, isLandscapeCardLayout && styles.queueRowCardLandscape]}
     >
       <View style={isLandscapeCardLayout && styles.taskCardLandscapeContent}>
         <View style={isLandscapeCardLayout && styles.taskCardLandscapeMain}>
-          <View style={styles.queueRowHeader}>
+          <Pressable accessibilityRole="button" onPress={() => openEditTaskEditor(task)} style={styles.queueRowHeader}>
             <View style={styles.queueRowPrimaryText}>
               <Text style={[styles.queueRowTitle, appResponsiveStyles.rowTitle]}>{task.title}</Text>
-              <Text style={[styles.queueRowSubtitle, appResponsiveStyles.rowSubtitle]}>{subsystemName} - {workTypeName}</Text>
+              <Text style={[styles.queueRowSubtitle, appResponsiveStyles.rowSubtitle]}>
+                {isCompactLayout ? `${ownerName} · Due ${formatDate(task.dueDate)}` : `${subsystemName} - ${workTypeName}`}
+              </Text>
             </View>
             <Text style={editTagStyle}>EDIT</Text>
-          </View>
-          {task.summary ? <Text numberOfLines={isLandscapeCardLayout ? 3 : 2} style={[styles.queueRowBody, appResponsiveStyles.rowBody]}>{task.summary}</Text> : null}
+          </Pressable>
+          {showDetails && task.summary ? <Text numberOfLines={isLandscapeCardLayout ? 3 : 2} style={[styles.queueRowBody, appResponsiveStyles.rowBody]}>{task.summary}</Text> : null}
           <View style={styles.queuePillRow}>
             <StatusPill label={STATUS_LABELS[task.status]} value={task.status} />
             <StatusPill label={`${task.priority} priority`} value={task.priority} />
+            {isCompactLayout && exceptionPills}
           </View>
-          {exceptionPills.length > 0 ? <View style={styles.queuePillRow}>{exceptionPills}</View> : null}
-          <View style={styles.compactMetaGrid}>
-            {renderMetaItem("Owner", ownerName)}
+          {!isCompactLayout && exceptionPills.length > 0 ? <View style={styles.queuePillRow}>{exceptionPills}</View> : null}
+          {showDetails && <View style={styles.compactMetaGrid}>
+            {isCompactLayout ? renderMetaItem(subsystemName, `· ${workTypeName}`) : renderMetaItem("Owner", ownerName)}
             {task.workstreamIds.length ? renderMetaItem("Workstreams", task.workstreamIds.map((id) => workstreamsById[id]?.name ?? "Unknown workstream").join(", ")) : null}
-            {renderMetaItem("Due", formatDate(task.dueDate))}
+            {!isCompactLayout && renderMetaItem("Due", formatDate(task.dueDate))}
             {renderMetaItem("Logged", `${formatLoggedTime(loggedHours)} / Est ${task.estimatedHours.toFixed(1)}h`)}
-          </View>
+          </View>}
         </View>
-        {isLandscapeCardLayout ? (
+        {isLandscapeCardLayout && showDetails ? (
           <View style={styles.taskCardLandscapeAside}>
             <View style={styles.compactMetaGrid}>
               {renderMetaItem("Milestone", targetEvent)}
@@ -186,13 +194,13 @@ export function TaskQueueCard({
       {flags.blocked ? (
         <View style={[styles.calloutBox, appResponsiveStyles.calloutBox]}>
           <Text style={[styles.calloutTitle, appResponsiveStyles.calloutTitle]}>Blocked by unresolved work</Text>
-          {openDependencies.length > 0 ? (
+          {showDetails && openDependencies.length > 0 ? (
             <Text style={[styles.calloutBody, appResponsiveStyles.calloutBody]}>Review the unresolved hard dependency.</Text>
           ) : null}
           {blockingRisks.length > 0 ? blockingRisks.map((risk) => (
             <View key={risk.id}>
               <Text style={[styles.calloutTitle, appResponsiveStyles.calloutTitle]}>{risk.title}</Text>
-              <Text style={[styles.calloutBody, appResponsiveStyles.calloutBody]}>{risk.detail}</Text>
+              {showDetails && <Text style={[styles.calloutBody, appResponsiveStyles.calloutBody]}>{risk.detail}</Text>}
             </View>
           )) : openDependencies.length === 0 ? (
             <Text style={[styles.calloutBody, appResponsiveStyles.calloutBody]}>No linked blocker details are available.</Text>
@@ -216,14 +224,14 @@ export function TaskQueueCard({
         </View>
       ) : null}
 
-      {checklistItems.length > 0 ? (
+      {showDetails && checklistItems.length > 0 ? (
         <View style={[styles.calloutBox, appResponsiveStyles.calloutBox]}>
           <Text style={[styles.calloutTitle, appResponsiveStyles.calloutTitle]}>Checklist</Text>
           {checklistItems.map((item) => <Text key={item} style={[styles.calloutBody, appResponsiveStyles.calloutBody]}>- {item}</Text>)}
         </View>
       ) : null}
 
-      {openDependencies.length > 0 ? (
+      {(showDetails || !flags.blocked) && openDependencies.length > 0 ? (
         <View style={[styles.calloutBox, appResponsiveStyles.calloutBox]}>
           <Text style={[styles.calloutTitle, appResponsiveStyles.calloutTitle]}>Waiting on dependencies</Text>
           <View style={styles.quickActionRow}>
@@ -292,10 +300,10 @@ export function TaskQueueCard({
             {timer.isPaused ? "Paused " : "Timer "}<WorkLogTimerDisplay timer={timer} />
           </ActionButton>
         </> : null}
-        {assignmentState.canClaim ? <ActionButton onPress={() => { void claimTask(task); }} variant="quick" responsiveStyles={appResponsiveStyles}>Claim only</ActionButton> : null}
+        {showDetails && assignmentState.canClaim ? <ActionButton onPress={() => { void claimTask(task); }} variant="quick" responsiveStyles={appResponsiveStyles}>Claim only</ActionButton> : null}
         {assignmentState.canStartWork && (!task.ownerId || task.status === "not-started") ? <ActionButton onPress={() => { void startTask(task); }} variant="quick" responsiveStyles={appResponsiveStyles}>{getTaskStartActionLabel(task)}</ActionButton> : null}
-        {assignmentState.canRelease ? <ActionButton onPress={() => { void releaseTask(task); }} variant="quick" responsiveStyles={appResponsiveStyles}>Release</ActionButton> : null}
-        {assignmentState.canReassign ? <ActionButton onPress={() => onOpenReassign(task)} variant="quick" responsiveStyles={appResponsiveStyles}>Reassign</ActionButton> : null}
+        {showDetails && assignmentState.canRelease ? <ActionButton onPress={() => { void releaseTask(task); }} variant="quick" responsiveStyles={appResponsiveStyles}>Release</ActionButton> : null}
+        {showDetails && assignmentState.canReassign ? <ActionButton onPress={() => onOpenReassign(task)} variant="quick" responsiveStyles={appResponsiveStyles}>Reassign</ActionButton> : null}
         {canLogWork && startTaskTimer ? <ActionButton onPress={() => startTaskTimer(task.id)} variant="quick" responsiveStyles={appResponsiveStyles}>Start timer</ActionButton> : null}
         {canLogWork ? <ActionButton onPress={() => openCreateWorkLogEditor(task.id)} variant="quick" responsiveStyles={appResponsiveStyles}>Log work</ActionButton> : null}
         {canRequestQa ? <ActionButton onPress={() => { void requestTaskQa(task); }} variant="quick" responsiveStyles={appResponsiveStyles}>Request QA</ActionButton> : null}
@@ -305,7 +313,15 @@ export function TaskQueueCard({
             variant="quick" responsiveStyles={appResponsiveStyles}>Write QA report</ActionButton>
         ) : null}
         {task.status === "in-progress" ? <ActionButton onPress={() => onOpenHelpRequest(task)} variant="quick" responsiveStyles={appResponsiveStyles}>Need help</ActionButton> : null}
-        {hasQaReport ? <ActionButton onPress={() => onOpenQaReview(task)} variant="quick" responsiveStyles={appResponsiveStyles}>QA report</ActionButton> : null}
+        {showDetails && hasQaReport ? <ActionButton onPress={() => onOpenQaReview(task)} variant="quick" responsiveStyles={appResponsiveStyles}>QA report</ActionButton> : null}
+        {isCompactLayout && (
+          <ActionButton variant="quick" responsiveStyles={appResponsiveStyles}
+            accessibilityRole="button" accessibilityState={{ expanded }}
+            accessibilityLabel={`${expanded ? "Hide details" : "Details and actions"} for ${task.title}`}
+            onPress={() => setExpanded(current => !current)}>
+            {expanded ? "Less" : "More"}
+          </ActionButton>
+        )}
       </View>
     </Pressable>
   );

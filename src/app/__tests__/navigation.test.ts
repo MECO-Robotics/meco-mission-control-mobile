@@ -1,6 +1,7 @@
 import { createElement, useState } from "react";
 import { fireEvent, render } from "@testing-library/react-native";
-import { Text } from "react-native";
+import { WorkspacePanel } from "../../ui/ui";
+import { Dimensions, Text } from "react-native";
 import { WorkspaceShell } from "../components/WorkspaceShell";
 import { appThemes } from "../../theme";
 import type { ViewTab } from "../../ui/types";
@@ -23,14 +24,33 @@ function Workspace() {
   });
 }
 
-test("all supported destinations are reachable using labeled controls without gestures", () => {
-  const view = render(createElement(Workspace));
-  expect(view.getAllByRole("tab")).toHaveLength(NAVIGATION.length);
-  for (const section of NAVIGATION) {
-    fireEvent.press(view.getByRole("tab", { name: section.label }));
-    for (const child of section.views) {
-      if (section.views.length > 1) fireEvent.press(view.getByRole("tab", { name: child.label }));
-      expect(view.getByText(`Current: ${child.value}`)).toBeTruthy();
+test("all destinations, guidance and notices remain accessible on narrow phones", () => {
+  const original = Dimensions.get("window");
+  const dimensions = jest.spyOn(Dimensions, "get").mockReturnValue({ ...original, width: 320, height: 640 });
+  try {
+    const shell = render(createElement(Workspace));
+    expect(shell.getAllByRole("tab")).toHaveLength(NAVIGATION.length);
+    for (const section of NAVIGATION) {
+      fireEvent.press(shell.getByRole("tab", { name: section.label }));
+      for (const child of section.views) {
+        if (section.views.length > 1) fireEvent.press(shell.getByRole("tab", { name: child.label }));
+        expect(shell.getByRole("tab", { name: child.label, selected: true })).toBeTruthy();
+        expect(shell.getByText(`Current: ${child.value}`)).toBeTruthy();
+      }
     }
+    expect(shell.getByRole("button", { name: "Open account menu" })).toBeTruthy();
+    shell.unmount();
+
+    const props = { title: "Activity", subtitle: "How to log", children: createElement(Text, null, "Entry") };
+    const panel = render(createElement(WorkspacePanel, props));
+    expect(panel.queryByText(props.subtitle)).toBeNull();
+    fireEvent.press(panel.getByRole("button", { name: props.title, expanded: false }));
+    expect(panel.getByText(props.subtitle)).toBeTruthy();
+    fireEvent.press(panel.getByRole("button", { name: props.title, expanded: true }));
+    panel.rerender(createElement(WorkspacePanel, { ...props, keepSubtitleVisible: true, subtitle: "Failed drafts" }));
+    expect(panel.getByText("Failed drafts")).toBeTruthy();
+    expect(panel.getByText("Entry")).toBeTruthy();
+  } finally {
+    dimensions.mockRestore();
   }
 });
