@@ -6,6 +6,10 @@ This guide describes the mobile domain views. Home provides cross-project triage
 
 ## Home and Kanban
 
+Task cards reuse the latest dated work note and distinguish risks you can mitigate from those blocking the task. Open QA stays visible without entering a second handoff.
+
+When receiving a linked stock order, enter inventory units or count full packs and supply the units per pack. Review the stock and order balances. Retries reuse the original unit quantity.
+
 Home highlights attention across the season's Robot, Media, Outreach, Operations, Strategy, and Training projects. Kanban presents executable work as Tasks with project-specific work types, responsible groups, and workstreams as separate dimensions.
 
 Kanban cards, filters and summary counts share readiness and logged-hour rules. The queue marks unfinished tasks due today through seven days from today as due soon. Home uses a three-day window for its action list and counts dependency waits as blocked work. Procurement cards open the named purchase, or Purchasing for historical records. All order states includes delivered and cancelled purchases. Counts cover all visible sections before pagination. Queue and Timeline show up to 30 tasks per page. Timeline uses the same summary rules for its own filtered rows. Schedule filters distinguish meetings, events and milestones even when their IDs match. Replacing the first schedule link retains secondary links. The task editor also supports removing a part or milestone prerequisite.

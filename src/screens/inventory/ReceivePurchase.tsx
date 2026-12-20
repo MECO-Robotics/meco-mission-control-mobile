@@ -6,7 +6,7 @@ import type { Material, PurchaseItem, PurchaseReceipt } from "../../types/domain
 import { ActionButton } from "../../ui/ActionButton";
 import { EditorModal, ModalField } from "../../ui/ui";
 import type { AppScreenProps } from "../types";
-import { normalizeQuantity, purchaseQuantities } from "./purchaseQuantities";
+import { purchaseQuantities, receiptPreview } from "./purchaseQuantities";
 
 type Props = Pick<AppScreenProps, "mutate"> & {
   item: PurchaseItem;
@@ -34,8 +34,10 @@ function ReceiptEditor({ item, owner, mutate, material, remaining, close }: Prop
   const journal = useMemo(() => purchaseRetry(owner, item.id), [owner, item.id]);
   const [previous, setPrevious] = useState<PurchaseDelivery | null>();
   const [quantity, setQuantity] = useState(String(Math.min(1000, remaining)));
-  const fixedLocation = material?.onHandQuantity ? material.location.trim() : "";
-  const [place, setPlace] = useState(material?.location ?? "");
+  const [packSize, setPackSize] = useState<string | null>(null);
+  const { stock, quantity: amount, valid, after, outstanding } = receiptPreview(item, material, quantity, packSize);
+  const fixedLocation = stock?.onHandQuantity ? stock.location.trim() : "";
+  const [place, setPlace] = useState(stock?.location ?? "");
   const location = fixedLocation || place.trim();
   const [error, setError] = useState("");
   useEffect(() => {
@@ -53,11 +55,7 @@ function ReceiptEditor({ item, owner, mutate, material, remaining, close }: Prop
 
   async function save() {
     if (previous === undefined) return;
-    const amount = Number(quantity.replace(",", "."));
-    const discrete = item.kind !== "manufacturing-service" && !!item.partDefinitionId;
-    if (!previous && (!location || location.length > 200 || !Number.isFinite(amount) ||
-        amount <= 0 || amount > Math.min(remaining, 1000) || normalizeQuantity(amount) !== amount ||
-        (discrete && !Number.isInteger(amount)))) {
+    if (!previous && (!location || location.length > 200 || !valid)) {
       setError("Check the quantity and location against this shipment.");
       return;
     }
@@ -92,7 +90,22 @@ function ReceiptEditor({ item, owner, mutate, material, remaining, close }: Prop
         catch { setError("Could not remove the saved receipt."); }
       }}>I checked history · Discard retry</ActionButton>
     </> : previous === null ? <>
-      <ModalField label="Quantity received" placeholder="Actual delivery" keyboardType="decimal-pad" value={quantity} onChangeText={setQuantity} />
+      {stock && <>
+        <Text>{stock.name} · {remaining} {stock.unit} remaining on order</Text>
+        <ActionButton variant="quick" responsiveStyles={{}} onPress={() => {
+          setQuantity("");
+          setPackSize(packSize === null ? "" : null);
+          setError("");
+        }}>{packSize === null ? "Count full packs" : "Enter units instead"}</ActionButton>
+      </>}
+      <ModalField label={packSize === null ? "Quantity received" : "Packs received"} placeholder="Actual delivery"
+        keyboardType={packSize === null ? "decimal-pad" : "number-pad"} value={quantity} onChangeText={setQuantity} />
+      {packSize !== null && <ModalField label="Units per pack" placeholder="Check package label"
+        keyboardType="number-pad" value={packSize} onChangeText={setPackSize} />}
+      {stock && valid && <>
+        <Text accessibilityLiveRegion="polite">Receive {amount} {stock.unit} · {outstanding} remaining after receipt</Text>
+        <Text>{after === null ? "On-hand count unknown" : `On hand ${stock.onHandQuantity} → ${after} ${stock.unit}`}</Text>
+      </>}
       {fixedLocation ? <Text>Storage location · {fixedLocation}</Text> :
         <ModalField label="Storage location" placeholder="Shelf or bin" value={place} onChangeText={setPlace} />}
     </> : !error && <Text>Checking previous delivery…</Text>}
