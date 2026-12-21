@@ -47,7 +47,7 @@ export function HomeScreen(props: AppScreenProps) {
       subtitle="Priority tasks and workspace status for the next execution window."
       actions={
         <ActionButton
-          onPress={syncFromBackend}
+          onPress={() => syncFromBackend()}
           variant="primary"
           responsiveStyles={appResponsiveStyles}
         >

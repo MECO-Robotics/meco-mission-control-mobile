@@ -20,8 +20,8 @@ type Inputs = {
   taskById: Record<string, Task>;
 };
 
-function trackedHours(log: WorkLog) {
-  return log.recordType === "reconstructed" ? null : log.hours;
+function trackedHours(log: WorkLogRow) {
+  return log.syncStatus || log.recordType === "reconstructed" ? null : log.hours;
 }
 
 export function useWorkLogBrowse({
@@ -29,7 +29,7 @@ export function useWorkLogBrowse({
 }: Inputs) {
   const { filters, updateFilters, resetFilters } = useBrowseFilters<Filters>({ search: "", subsystemId: "all", sort: "recent" });
 
-  const { entries, draftCount, failedRows, taskLoggedHoursById } = useMemo(() => {
+  const { entries, failedRows, taskLoggedHoursById } = useMemo(() => {
     const owned = drafts.filter((draft) => isWorkLogDraftOwnedBy(draft, ownerKey));
     const pending = reconcilePendingWorkLogDrafts(owned, submittedByMember(workLogs, submissionActor), ownerKey);
     const localRows: WorkLogRow[] = pending.map((draft) => ({
@@ -42,7 +42,7 @@ export function useWorkLogBrowse({
       if (hours !== null) taskLoggedHoursById[entry.taskId] = (taskLoggedHoursById[entry.taskId] ?? 0) + hours;
     }
     return {
-      entries, taskLoggedHoursById, draftCount: pending.length,
+      entries, taskLoggedHoursById,
       failedRows: localRows.filter(row => row.syncStatus === "failed"),
     };
   }, [drafts, ownerKey, submissionActor, workLogs]);
@@ -69,20 +69,28 @@ export function useWorkLogBrowse({
     const people = new Set<string>();
     const tasks = new Set<string>();
     let hours = 0;
+    let pending = 0;
+    let failed = 0;
     for (const row of rows) {
+      if (row.syncStatus) {
+        if (row.syncStatus === "failed") failed++;
+        else pending++;
+        continue;
+      }
       tasks.add(row.taskId);
       row.participantIds.forEach((id) => people.add(id));
       hours += trackedHours(row) ?? 0;
     }
     const chips = [
-      { label: "Entries", value: String(rows.length) },
+      { label: "Entries", value: String(rows.length - pending - failed) },
       { label: "Tracked hours", value: formatLoggedTime(hours) },
       { label: "People", value: String(people.size) },
       { label: "Tasks", value: String(tasks.size) },
     ];
-    if (draftCount) chips.push({ label: "Drafts", value: String(draftCount) });
+    if (pending) chips.push({ label: "Pending", value: String(pending) });
+    if (failed) chips.push({ label: "Failed", value: String(failed) });
     return chips;
-  }, [draftCount, rows]);
+  }, [rows]);
 
   return { browse: { filters, updateFilters, resetFilters, rows, failedRows, summary }, taskLoggedHoursById };
 }

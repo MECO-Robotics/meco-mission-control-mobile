@@ -33,7 +33,7 @@ Work logs capture hours, participants, task linkage, and notes. The screen suppo
 When the backend is unreachable, newly created work logs are saved as
 XChaCha20-Poly1305 encrypted, account-bound local drafts. Same-account drafts are
 retained for seven days across logout and retry during normal workspace sync.
-Choose **Review failed drafts** to inspect failures across the account even when search or subsystem filters hide them. **Retry sync** refreshes the workspace and retries queued work logs. **Back to logs** restores the previous list, including its search, subsystem, and sort settings.
+Choose **Review failed drafts** to inspect failures across the account even when search or subsystem filters hide them. **Retry sync** also retries failed photo uploads. Background refresh skips those photos. Drafts sync oldest first per task and date. Only confirmed work contributes to logged hours. **Back to logs** restores the previous list, including its search, subsystem, and sort settings.
 Only mentors/admins may edit or delete a work log after it reaches the server.
 
 Start the work timer from **Work logs → Add**. Pause for a break, then choose **Resume** to continue the same timer or **Log Time** to record the accumulated hours. The timer survives an app restart. Pauses do not count toward logged time or the 30, 60, and 90 minute reminders, which require notification permission.
@@ -50,7 +50,7 @@ Purchasing, Materials, Tools and Parts show up to 30 records per page. Part defi
 
 Use **Reset filters** after an empty search in Purchasing, Materials, Tools, or Parts to clear search and selections in that view. Materials and Tools keep separate filters.
 
-In **Purchasing → Filters**, search by item, procurement task, vendor, PO number, or tracking number. The result count updates as you type. Purchase cards show the selected vendor and any tracking number.
+In **Purchasing → Filters**, search by item, procurement task, vendor, PO number, or tracking number. The result count updates as you type. Purchase cards show the selected vendor and any tracking number. Mentors and admins can open an approved order to update tracking and the expected delivery date without editing the purchase terms.
 
 Inventory covers physical stock, not documents or procurement workflows:
 

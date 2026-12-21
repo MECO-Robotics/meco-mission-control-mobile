@@ -53,7 +53,7 @@ const renderScreen = () => {
       subtitle="Session attendance. Changes stay on this device until the app closes."
       actions={
         <ActionButton
-          onPress={syncFromBackend}
+          onPress={() => syncFromBackend()}
           variant="primary"
           responsiveStyles={appResponsiveStyles}
         >

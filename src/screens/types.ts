@@ -116,7 +116,7 @@ export interface AppScreenProps {
   setSelectedMemberId: StateSetter<string | null>;
   subsystems: Subsystem[];
   subsystemsById: Record<string, Subsystem>;
-  syncFromBackend: () => Promise<void>;
+  syncFromBackend: (mode?: "retry-drafts") => Promise<void>;
   taskById: Record<string, Task>;
   taskDependencies: import("../types/domain").TaskDependency[];
   tasks: Task[];

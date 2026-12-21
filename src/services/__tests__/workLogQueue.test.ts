@@ -41,7 +41,10 @@ test("offline photo failure requires confirmation, then lost log response reuses
   await sync();
   expect(sign).toHaveBeenCalledTimes(1);
   expect(post).not.toHaveBeenCalled();
-  await queue.update(current => current.map(draft => ({ ...draft, status: "pending" })));
+  await queue.update(current => enqueuePendingWorkLogDraft(current, { ...payload, notes: "Repaired" }, new Date(), { ownerKey: owner }).drafts);
+  await sync();
+  expect(post).not.toHaveBeenCalled();
+  await queue.retryFailedPhotos();
   await sync();
   expect(JSON.parse(sign.mock.calls[1][0])).toMatchObject({ sizeBytes: 12345, projectId: "robot", contentType: "image/jpeg" });
   expect(mockUpload).toHaveBeenCalledWith(ticket.uploadUrl, {
@@ -50,16 +53,20 @@ test("offline photo failure requires confirmation, then lost log response reuses
   expect(mockDelete).toHaveBeenCalledTimes(1);
   expect(post).toHaveBeenCalledTimes(1);
   expect(JSON.stringify(queue.getSnapshot())).not.toContain(ticket.uploadUrl);
-  expect(queue.getSnapshot()[0]).toMatchObject({ id, status: "failed" });
+  expect(queue.getSnapshot()[1]).toMatchObject({ id, status: "failed" });
   queue.dispose();
   const reopened = createWorkLogQueue(owner, storage);
   await reopened.ready();
+  const sent: string[] = [];
   await reopened.sync([], async (draft) => {
+    sent.push(draft.payload.notes);
+    if (draft.id !== id) return { replayed: false };
     expect(draft.id).toBe(id);
     expect(draft.payload.photoUrl).toBe(photoUrl);
     expect(draft.localPhoto).toBeUndefined();
     return { replayed: true };
   }, onUploaded, () => false, String);
   expect(reopened.getSnapshot()).toEqual([]);
-  expect(onUploaded).not.toHaveBeenCalled();
+  expect(sent).toEqual(["Original", "Repaired"]);
+  expect(onUploaded).toHaveBeenCalledTimes(1);
 });

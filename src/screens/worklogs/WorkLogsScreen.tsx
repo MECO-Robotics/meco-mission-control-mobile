@@ -72,13 +72,13 @@ export function WorkLogsScreen(props: AppScreenProps) {
     <WorkspacePanel
       title="Work logs"
       keepSubtitleVisible={showFailures}
-      subtitle={showFailures ? "Failed drafts from all work logs. Your filters are saved." : "Search by task or notes, then verify hours, participants, and linked subsystem impact."}
+      subtitle={showFailures ? "Retry sync includes failed photos from all work logs." : "Search by task or notes, then verify hours, participants, and linked subsystem impact."}
       actions={showFailures ? (
         <View style={styles.taskQueueHeaderActions}>
           <ActionButton accessibilityRole="button" onPress={() => setShowFailures(false)} variant="quick" responsiveStyles={appResponsiveStyles}>
             Back to logs
           </ActionButton>
-          <ActionButton accessibilityRole="button" disabled={isSyncing} onPress={syncFromBackend} variant="primary" responsiveStyles={appResponsiveStyles}>
+          <ActionButton accessibilityRole="button" disabled={isSyncing} onPress={() => syncFromBackend("retry-drafts")} variant="primary" responsiveStyles={appResponsiveStyles}>
             {isSyncing ? "Syncing…" : "Retry sync"}
           </ActionButton>
         </View>

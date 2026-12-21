@@ -101,6 +101,12 @@ sessions restore only on the installation that created them.
 
 ## Offline And No-Auth Assumptions
 
+Upload drafts oldest first. If a draft fails, keep later entries for that task
+and day pending so the handoff remains chronological. Other tasks can sync.
+Only confirmed entries count toward tracked time and budget flags.
+Background refresh skips failed photo transfers. Retry sync from the failed
+drafts list explicitly includes those transfers.
+
 The app remains usable from last fetched data when the backend is offline.
 
 If auth config cannot load, the app treats auth as unavailable and keeps the
