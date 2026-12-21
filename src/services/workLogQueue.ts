@@ -11,6 +11,15 @@ type Storage = {
   save: (owner: string, drafts: PendingWorkLogDraft[]) => Promise<void>;
 };
 
+// An unconfirmed earlier note must settle before a later same-day handoff.
+export function readyToUpload(drafts: PendingWorkLogDraft[], index: number, owner: string) {
+  const item = drafts[index];
+  return !!item && item.ownerKey === owner && item.status !== "syncing" &&
+    !(item.status === "failed" && (item.localPhoto || item.rejected)) &&
+    !drafts.some((older, i) => i > index && older.ownerKey === owner &&
+      older.payload.taskId === item.payload.taskId && older.payload.date === item.payload.date);
+}
+
 // Serialize installation-key creation and cross-session loads/writes as well.
 let storageTail: Promise<unknown> = Promise.resolve();
 function accessStorage<T>(operation: () => Promise<T>): Promise<T> {
@@ -139,11 +148,7 @@ export function createWorkLogQueue(owner: string | null, storage: Storage = {
           ids.delete(id);
           await update((current) => {
             const index = current.findIndex(candidate => candidate.id === id);
-            const item = current[index];
-            if (!item || (item.status === "failed" && (item.localPhoto || item.rejected))) return current;
-            // A failed earlier note must not overwrite a newer one on its eventual retry.
-            if (current.some((older, i) => i > index && older.ownerKey === owner &&
-              older.payload.taskId === item.payload.taskId && older.payload.date === item.payload.date)) return current;
+            if (!readyToUpload(current, index, owner)) return current;
             return markPendingWorkLogDraftSyncing(current, id);
           });
           let draft = drafts.find((candidate) => candidate.id === id);

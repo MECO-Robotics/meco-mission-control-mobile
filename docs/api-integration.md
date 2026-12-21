@@ -146,6 +146,7 @@ The mobile app writes to these resource paths (manufacturing technical details a
 - `POST /api/tasks/:id/reassign`
 - `PATCH /api/tasks/:id`
 - `DELETE /api/tasks/:id`
+- `POST /api/meetings/:id/attendance` confirms reviewed daily totals for the selected members. On a conflict, refresh and review the changed totals before resubmitting.
 - `POST /api/milestones`
 - `PATCH /api/milestones/:id`
 - `DELETE /api/milestones/:id`

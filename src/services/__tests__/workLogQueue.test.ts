@@ -1,3 +1,6 @@
+import { AppState } from "react-native";
+import { act, renderHook } from "@testing-library/react-native";
+import { useWorkLogRetry } from "../../screens/worklogs/useWorkLogRetry";
 import { uploadPhoto } from "../workLogPhoto";
 import { createWorkLogQueue } from "../workLogQueue";
 import { enqueuePendingWorkLogDraft, type PendingWorkLogDraft } from "../workLogDraftSync";
@@ -26,7 +29,8 @@ test("offline photo failure requires confirmation, then lost log response reuses
   const { queue, storage } = setup();
   const onUploaded = jest.fn(async () => undefined);
   await queue.ready();
-  const id = queue.getSnapshot()[0].id;
+  const queued = queue.getSnapshot();
+  const id = queued[0].id;
   const localPhoto = { id: "1".repeat(36), projectId: "robot" };
   await queue.update(current => current.map(draft => ({ ...draft, localPhoto })));
   const photoUrl = "https://photos.test/work.jpg";
@@ -45,6 +49,24 @@ test("offline photo failure requires confirmation, then lost log response reuses
   await queue.update(current => enqueuePendingWorkLogDraft(current, { ...payload, notes: "Repaired" }, new Date(), { ownerKey: owner }).drafts);
   await sync();
   expect(post).not.toHaveBeenCalled();
+  const state = AppState.currentState;
+  Object.assign(AppState, { currentState: "active" });
+  const listener = jest.spyOn(AppState, "addEventListener").mockReturnValue({ remove: jest.fn() });
+  jest.useFakeTimers();
+  try {
+    const retry = jest.fn(async () => undefined);
+    const view = renderHook((drafts: PendingWorkLogDraft[]) => useWorkLogRetry(drafts, owner, false, retry), { initialProps: queued });
+    act(() => { jest.advanceTimersByTime(15000); });
+    expect(retry).toHaveBeenCalledTimes(1);
+    view.rerender(queue.getSnapshot());
+    act(() => { jest.advanceTimersByTime(120000); });
+    expect(retry).toHaveBeenCalledTimes(1);
+    view.unmount();
+  } finally {
+    listener.mockRestore();
+    Object.assign(AppState, { currentState: state });
+    jest.useRealTimers();
+  }
   // Retry while an independent task is uploading after the photo failed again.
   await queue.update(current => enqueuePendingWorkLogDraft(current, { ...payload, taskId: "other" }, new Date(), { ownerKey: owner }).drafts);
   post.mockImplementationOnce(async () => {

@@ -7,16 +7,8 @@ import type { StyleProp, TextStyle, ViewStyle } from "react-native";
 
 import type { AppThemeColors } from "../theme";
 import type { useWorkLogBrowse } from "./worklogs/useWorkLogBrowse";
-import type { Artifact, HelpRequest, Material, MaterialTransaction, Mechanism, Member, PartDefinition, PartInstance, Project, PurchaseItem, QaRequest, QaReport, ResponsibleGroup, Risk, RiskMutationPayload, RiskSeverity, Season, Subsystem, Task, WorkLog } from "../types/domain";
+import type { AttendanceRecord, Meeting, Artifact, HelpRequest, Material, MaterialTransaction, Mechanism, Member, PartDefinition, PartInstance, Project, PurchaseItem, QaRequest, QaReport, ResponsibleGroup, Risk, RiskMutationPayload, RiskSeverity, Season, Subsystem, Task, WorkLog } from "../types/domain";
 import type { MaterialRollup, SummaryChipData, ViewTab } from "../ui/types";
-import type { AttendanceStatus } from "../types/status";
-export type { AttendanceStatus } from "../types/status";
-
-export type AttendanceRow = {
-  member: Member;
-  status: AttendanceStatus;
-};
-
 export type RiskRow = {
   detail: string;
   id: string;
@@ -61,8 +53,8 @@ export interface AppScreenProps {
   appResponsiveStyles: ResponsiveScreenStyles;
   artifacts: Artifact[];
   projectsById: Record<string, Project>;
-  attendancePreview: AttendanceRow[];
-  attendanceSummary: SummaryChipData[];
+  attendanceRecords: AttendanceRecord[];
+  meetings: Meeting[];
   canMentorApprove: boolean;
   canSubmitQa: boolean;
   editTagStyle: StyleProp<TextStyle>;
@@ -71,7 +63,6 @@ export interface AppScreenProps {
   isLandscapeCardLayout: boolean;
   isSyncing: boolean;
   mechanismsById: Record<string, Mechanism>;
-  meetingAttendance: AttendanceRow[];
   members: Member[];
   membersById: Record<string, Member>;
   openCreateMemberEditor: (role?: Member["role"]) => void;
@@ -112,7 +103,6 @@ export interface AppScreenProps {
   rosterStudents: Member[];
   selectedMemberId: string | null;
   setActiveTab: StateSetter<ViewTab>;
-  setAttendanceStatusByMemberId: StateSetter<Record<string, AttendanceStatus>>;
   setSelectedMemberId: StateSetter<string | null>;
   subsystems: Subsystem[];
   subsystemsById: Record<string, Subsystem>;
