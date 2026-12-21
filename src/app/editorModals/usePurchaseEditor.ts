@@ -1,13 +1,16 @@
+import { isValidDateInput } from "../appModel";
 import { isCountable } from "../../screens/inventory/purchaseQuantities";
 import { randomUUID } from "expo-crypto";
 import { useEditorDraft } from "./useEditorDraft";
 import type { Material, Project, PurchaseItem, Task, Vendor, WorkType } from "../../types/domain";
 import type { MaterialRollup } from "../../ui/types";
 
-type Draft = { title: string; taskId: string; kind: "cots-goods" | "manufacturing-service"; quantity: string; vendorId: string; amount: string; materialId: string };
+type Shipping = Pick<PurchaseItem, "trackingNumber" | "trackingUrl" | "expectedDeliveryDate">;
+type Draft = { original?: Shipping; trackingNumber: string; trackingUrl: string; expectedDeliveryDate: string; title: string; taskId: string; kind: "cots-goods" | "manufacturing-service"; quantity: string; vendorId: string; amount: string; materialId: string };
 function buildDraft(seed?: PurchaseItem): Draft {
   const quote = seed?.quotes.find((item) => item.id === seed.selectedQuoteId);
-  return { title: seed?.title ?? "", taskId: seed?.taskId ?? "", kind: seed?.kind ?? "cots-goods", quantity: String(seed?.quantity ?? 1), vendorId: quote?.vendorId ?? "", amount: quote?.amount ? String(quote.amount.amount) : "", materialId: seed?.materialId ?? "" };
+  return { original: seed, trackingNumber: seed?.trackingNumber ?? "", trackingUrl: seed?.trackingUrl ?? "", expectedDeliveryDate: seed?.expectedDeliveryDate ?? "",
+    title: seed?.title ?? "", taskId: seed?.taskId ?? "", kind: seed?.kind ?? "cots-goods", quantity: String(seed?.quantity ?? 1), vendorId: quote?.vendorId ?? "", amount: quote?.amount ? String(quote.amount.amount) : "", materialId: seed?.materialId ?? "" };
 }
 type Inputs = { tasks: Task[]; projects: Project[]; workTypes: WorkType[]; materials: Material[]; vendors: Vendor[]; purchaseItems: PurchaseItem[]; canMentorApprove: boolean; mutate: (path: string, init: RequestInit) => Promise<boolean> };
 export function usePurchaseEditor({ tasks, projects, workTypes, materials, vendors, purchaseItems, canMentorApprove, mutate }: Inputs) {
@@ -28,6 +31,7 @@ export function usePurchaseEditor({ tasks, projects, workTypes, materials, vendo
   const receivesParts = editor.draft.kind !== "manufacturing-service" && Boolean(existing?.partDefinitionId);
   const wholeQuantity = receivesParts || isCountable(material);
   const locked = existing && (existing.approvalStatus !== "pending" || existing.orderStatus !== "not-ordered" || existing.receipts?.length) ? existing : null;
+  const canTrack = canMentorApprove && locked?.approvalStatus === "approved" && locked.orderStatus !== "cancelled";
   const previousQuote = existing?.quotes.find((quote) => quote.id === existing.selectedQuoteId);
   const quoteForVendor = (vendorId: string) => previousQuote?.vendorId === vendorId ? previousQuote : existing?.quotes.find((quote) => quote.vendorId === vendorId);
   const selectVendor = (vendorId: string) => {
@@ -36,7 +40,25 @@ export function usePurchaseEditor({ tasks, projects, workTypes, materials, vendo
     editor.updateDraft({ vendorId, amount: quote?.amount ? String(quote.amount.amount) : "" });
   };
   const save = async () => {
-    if (locked) return;
+    if (locked) {
+      if (!canTrack) return;
+      const changes: Partial<Shipping> = {};
+      for (const key of ["trackingNumber", "trackingUrl", "expectedDeliveryDate"] as const) {
+        const value = editor.draft[key].trim() || null;
+        if (value !== editor.draft.original?.[key] && value !== locked[key]) changes[key] = value;
+      }
+      if (changes.expectedDeliveryDate && !isValidDateInput(changes.expectedDeliveryDate)) {
+        setError("Enter the delivery date as YYYY-MM-DD."); return;
+      }
+      if (changes.trackingUrl && !/^https?:\/\/\S+$/i.test(changes.trackingUrl)) {
+        setError("Enter an HTTP or HTTPS tracking URL."); return;
+      }
+      if (!Object.keys(changes).length) { editor.close(); return; }
+      const ok = await mutate("/api/purchases/" + encodeURIComponent(locked.id) + "/transition",
+        { method: "POST", body: JSON.stringify(changes) });
+      complete(ok, "Could not confirm shipping changes. Review the order and try again.");
+      return;
+    }
     const quantity = Number(editor.draft.quantity);
     const amount = editor.draft.amount.trim() ? Number(editor.draft.amount) : null;
     if (!eligibleTasks.some((task) => task.id === editor.draft.taskId)) { setError("Choose an eligible procurement task for this purchase kind."); return; }
@@ -70,7 +92,7 @@ export function usePurchaseEditor({ tasks, projects, workTypes, materials, vendo
   const deletePurchase = async () => { if (!editor.id || !canMentorApprove) return; const ok = await mutate(`/api/purchases/${editor.id}`, { method: "DELETE" }); complete(ok, "Could not confirm the purchase item was deleted."); };
   return {
     ...editor, open, restock, selectVendor, save, deletePurchase, wholeQuantity,
-    receivesParts, locked, materialName: material?.name,
+    receivesParts, locked, canTrack, materialName: material?.name,
     linkedTaskTitle: tasks.find((task) => task.id === editor.draft.taskId)?.title,
     canManageProtectedFields: canMentorApprove,
     taskOptions: eligibleTasks.map((task) => ({ id: task.id, name: task.title })),

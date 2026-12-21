@@ -813,7 +813,7 @@ export default function App() {
     requiredEmailDomain,
   ]);
 
-  const syncFromBackend = useCallback(async () => {
+  const syncFromBackend = useCallback(async (mode?: "retry-drafts") => {
     const version = authSessionVersionRef.current;
     setIsSyncing(true);
     setBackendStatus("connecting");
@@ -822,6 +822,7 @@ export default function App() {
 
     try {
       const payload = await refreshWorkspaceFromServer(apiToken);
+      if (mode === "retry-drafts" && workLogQueue.isActive()) await workLogQueue.retryFailedPhotos();
       const draftSyncError = await syncPendingWorkLogDrafts(apiToken, payload.workLogs);
       if (authSessionVersionRef.current !== version) return;
       setBackendStatus(draftSyncError ? "offline" : "connected");
@@ -845,6 +846,7 @@ export default function App() {
     endSessionForAuthFailure,
     refreshWorkspaceFromServer,
     syncPendingWorkLogDrafts,
+    workLogQueue,
   ]);
 
   // An accepted write remains successful even when subsequent reconciliation fails.
@@ -1586,8 +1588,16 @@ export default function App() {
     if (!workLogQueue.isActive()) return;
     workTimer.discardPaused(activeWorkLogId);
     closeWorkLogEditor();
+    await syncAfterDraftChange();
+  };
+
+  const syncAfterDraftChange = async () => {
+    if (!workLogQueue.getSnapshot().length) {
+      setSyncError(null);
+      return;
+    }
     if (backendStatus === "offline" && backendReachability === "unreachable") {
-      setSyncError("Work log saved locally. It will sync when the backend is reachable.");
+      setSyncError("Queued work logs will sync when the backend is reachable.");
       return;
     }
     try {
@@ -1608,8 +1618,15 @@ export default function App() {
     );
 
     if (localDraft) {
-      await workLogQueue.update((current) => removePendingWorkLogDraft(current, localDraft.id));
+      try {
+        await workLogQueue.update((current) => removePendingWorkLogDraft(current, localDraft.id));
+      } catch (error) {
+        if (workLogQueue.isActive()) setWorkLogError(getClientErrorMessage(error));
+        return;
+      }
+      if (!workLogQueue.isActive()) return;
       closeWorkLogEditor();
+      await syncAfterDraftChange();
       return;
     }
 

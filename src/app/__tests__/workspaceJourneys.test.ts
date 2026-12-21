@@ -104,6 +104,8 @@ test("refresh reconciles a timer's lost reply with the corrected server log afte
   const view = await renderAsync(createElement(App));
   try {
     await waitFor(() => expect(screenProps().workLogBrowse.failedRows).toHaveLength(1));
+    expect(screenProps().workLogBrowse.summary).toContainEqual({ label: "Failed", value: "1" });
+    expect(screenProps().workLogBrowse.summary).toContainEqual({ label: "Tracked hours", value: "0h" });
     const filters = { search: "hidden", subsystemId: "unrelated", sort: "oldest" } as const;
     act(() => screenProps().workLogBrowse.updateFilters(filters));
     act(() => shell().onSelectTab("work-activity"));

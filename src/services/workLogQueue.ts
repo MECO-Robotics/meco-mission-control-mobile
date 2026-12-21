@@ -75,6 +75,12 @@ export function createWorkLogQueue(owner: string | null, storage: Storage = {
     writes = operation.catch(() => undefined);
     return operation;
   };
+  // Drafts are newest first for display. The last server append wins same-day handoffs.
+  function schedule(ids: Set<string>) {
+    for (const draft of [...drafts].reverse()) {
+      if (draft.ownerKey === owner) ids.add(draft.id);
+    }
+  }
   return {
     getSnapshot: () => drafts,
     subscribe: (listener: () => void) => {
@@ -86,6 +92,10 @@ export function createWorkLogQueue(owner: string | null, storage: Storage = {
     activate: () => { active = true; },
     dispose: () => { active = false; generation += 1; listeners.clear(); },
     update,
+    retryFailedPhotos: () => update(current => current.map(draft => {
+      if (draft.ownerKey !== owner || !draft.localPhoto || draft.status !== "failed") return draft;
+      return { ...draft, status: "pending" as const, error: undefined, rejected: undefined };
+    })),
     async sync(serverLogs: WorkLog[], upload: (draft: PendingWorkLogDraft) => Promise<{ replayed?: boolean } | void>,
       onUploaded: (draft: PendingWorkLogDraft) => Promise<void>,
       isSessionError: (error: unknown) => boolean,
@@ -95,7 +105,7 @@ export function createWorkLogQueue(owner: string | null, storage: Storage = {
       if (!isActive() || !owner) return null;
       if (syncIds) {
         // Set iteration includes IDs appended while an earlier upload awaits its response.
-        for (const draft of drafts) syncIds.add(draft.id);
+        schedule(syncIds);
         return null;
       }
       const ids = new Set<string>();
@@ -104,15 +114,25 @@ export function createWorkLogQueue(owner: string | null, storage: Storage = {
       const canContinue = () => isActive() && generation === currentGeneration;
       try {
         await update((current) => reconcilePendingWorkLogDrafts(current, serverLogs, owner));
-        for (const draft of drafts) ids.add(draft.id);
+        schedule(ids);
         for (const id of ids) {
           if (!canContinue()) break;
           await update((current) => {
-            const item = current.find(candidate => candidate.id === id);
-            return item?.localPhoto && item.status === "failed" ? current : markPendingWorkLogDraftSyncing(current, id);
+            const index = current.findIndex(candidate => candidate.id === id);
+            const item = current[index];
+            if (!item || (item.localPhoto && item.status === "failed")) return current;
+            // A failed earlier note must not overwrite a newer one on its eventual retry.
+            if (current.some((older, i) => i > index && older.ownerKey === owner &&
+              older.payload.taskId === item.payload.taskId && older.payload.date === item.payload.date)) return current;
+            return markPendingWorkLogDraftSyncing(current, id);
           });
           let draft = drafts.find((candidate) => candidate.id === id);
-          if (!draft || draft.status !== "syncing" || !canContinue()) continue;
+          if (!draft || draft.status !== "syncing" || !canContinue()) {
+            // An explicit retry can reschedule a skipped photo and its waiting notes
+            // while this pass is still uploading other tasks.
+            ids.delete(id);
+            continue;
+          }
           let receipt;
           try {
             if (draft.localPhoto) {

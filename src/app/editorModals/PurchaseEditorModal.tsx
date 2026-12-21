@@ -9,12 +9,21 @@ export function PurchaseEditorModal({ editor, appResponsiveStyles }: Props) {
   const { draft, id, visible, error, close, save, deletePurchase, updateDraft, taskOptions, vendorOptions, materialOptions, canManageProtectedFields } = editor;
   const { locked } = editor;
   if (locked) return <EditorModal onCancel={close} onDelete={canManageProtectedFields && !locked.receipts?.length ? deletePurchase : undefined}
-    onSave={close} saveLabel="Done" title={locked.title} visible={visible}>
+    onSave={editor.canTrack ? save : close} saveLabel={editor.canTrack ? "Save shipping" : "Done"} title={locked.title} visible={visible}>
     {error && <Text>{error}</Text>}
     <Text>{locked.approvalStatus} · {locked.orderStatus}</Text>
     <Text>Procurement task · {editor.linkedTaskTitle}</Text>
     <Text>Quantity · {locked.quantity ?? "Not listed"}</Text>
     <Text>Receipt destination · {editor.receivesParts ? "Individual parts" : locked.materialId ? editor.materialName ?? "Unavailable material" : "No stock update"}</Text>
+    {editor.canTrack ? <>
+      <ModalField label="Expected delivery" placeholder="YYYY-MM-DD" value={draft.expectedDeliveryDate} onChangeText={expectedDeliveryDate => updateDraft({ expectedDeliveryDate })} />
+      <ModalField label="Tracking number" placeholder="Carrier reference" value={draft.trackingNumber} onChangeText={trackingNumber => updateDraft({ trackingNumber })} />
+      <ModalField label="Tracking URL" placeholder="https://" keyboardType="url" value={draft.trackingUrl} onChangeText={trackingUrl => updateDraft({ trackingUrl })} />
+    </> : <>
+      {locked.expectedDeliveryDate && <Text>Expected delivery · {locked.expectedDeliveryDate}</Text>}
+      {locked.trackingNumber && <Text selectable>Tracking · {locked.trackingNumber}</Text>}
+      {locked.trackingUrl && <Text selectable>{locked.trackingUrl}</Text>}
+    </>}
   </EditorModal>;
   return <EditorModal onCancel={close} onDelete={id && canManageProtectedFields ? deletePurchase : undefined} onSave={save} saveLabel={id ? "Update commercial record" : "Create commercial record"} title={id ? "Edit purchase" : "Add purchase"} visible={visible}>
     {error ? <Callout body={error} title="Purchase needs attention" responsiveStyles={appResponsiveStyles} /> : null}

@@ -29,7 +29,7 @@ function screen(item: PurchaseItem, canMentorApprove: boolean, extra: PurchaseIt
   return render(createElement(Purchasing));
 }
 
-test("mentors can approve, order and locate a purchase by PO or tracking number", () => {
+test("mentors can approve, order and locate a purchase by PO or tracking number", async () => {
   const item = { ...basePurchase, orderStatus: "not-ordered", approvalStatus: "pending" } as const;
   const long = { id: "mat-socket-1032", name: "10-32 x 2 in socket head screw", unit: "each", onHandQuantity: 68,
     category: "hardware", reorderPoint: 25, location: "Fastener drawers", preferredVendorId: null, notes: "" } as const;
@@ -43,13 +43,20 @@ test("mentors can approve, order and locate a purchase by PO or tracking number"
   expect(receiptPreview(stockOrder, long, "0.5", null).valid).toBe(false);
   expect(receiptPreview(stockOrder, { ...long, unit: "m" }, "0.5", null).valid).toBe(true);
   const partial = { ...stockOrder, receipts: [{ id: "receipt", quantity: 25, location: long.location, receivedAt: null, partInstanceIds: [] }] };
-  const { result } = renderHook(() => usePurchaseEditor({
-    purchaseItems: [partial], materials: [long], vendors: [], tasks: [], projects: [], workTypes: [], canMentorApprove: true, mutate: jest.fn(),
-  }));
+  const ship = jest.fn().mockResolvedValue(true);
+  const { result, rerender } = renderHook((order: PurchaseItem) => usePurchaseEditor({
+    purchaseItems: [order], materials: [long], vendors: [], tasks: [], projects: [], workTypes: [], canMentorApprove: true, mutate: ship,
+  }), { initialProps: partial as PurchaseItem });
   act(() => result.current.open(partial));
   expect(result.current.locked).toBe(partial);
   expect(result.current.materialName).toBe(long.name);
   expect(result.current.wholeQuantity).toBe(true);
+  rerender({ ...partial, expectedDeliveryDate: "2026-05-01" });
+  act(() => result.current.updateDraft({ trackingNumber: "BOX-901" }));
+  await act(async () => { await result.current.save(); });
+  expect(ship).toHaveBeenCalledWith("/api/purchases/" + partial.id + "/transition", {
+    method: "POST", body: JSON.stringify({ trackingNumber: "BOX-901" }),
+  });
   const phone = responsive.getResponsiveMetrics(390);
   const metrics = jest.spyOn(responsive, "getResponsiveMetrics").mockReturnValue(phone);
   const unquoted = screen(item, true);
