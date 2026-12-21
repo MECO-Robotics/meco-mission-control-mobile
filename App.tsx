@@ -1540,8 +1540,13 @@ export default function App() {
     if (!activeWorkLogId || !activeWorkLogDraftOwnerKey) return;
     const local = workLogQueue.getSnapshot().find(item => item.id === activeWorkLogId);
     if (workLogEditorMode === "edit" && !local) {
+      const current = workLogs.find(item => item.id === activeWorkLogId);
+      if (current?.photoUrl && current.taskId !== payload.taskId && !removeAttachment) {
+        setWorkLogError("Unlink the photo before changing tasks.");
+        return;
+      }
       const ok = await runMutation(`/api/work-logs/${activeWorkLogId}`, {
-        method: "PATCH", body: JSON.stringify(payload),
+        method: "PATCH", body: JSON.stringify(removeAttachment ? { ...payload, photoUrl: "" } : payload),
       });
       if (ok) closeWorkLogEditor();
       return;
@@ -2021,6 +2026,7 @@ export default function App() {
 
         <WorkLogEditorModal
           key={activeWorkLogId}
+          syncedPhoto={workLogEditorMode === "edit" ? workLogs.find(item => item.id === activeWorkLogId)?.photoUrl : undefined}
           attachment={pendingWorkLogDrafts.find(item => item.id === activeWorkLogId)}
           memberOptions={memberOptions}
           appResponsiveStyles={appResponsiveStyles}

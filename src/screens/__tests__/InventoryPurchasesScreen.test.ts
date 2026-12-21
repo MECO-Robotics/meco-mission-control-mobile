@@ -40,12 +40,16 @@ test("mentors can approve, order and locate a purchase by PO or tracking number"
   expect(receiptPreview(stockOrder, { ...long, id: "mat-button-1032" }, "1", "25").valid).toBe(false);
   expect(receiptPreview(stockOrder, long, "3", "25").valid).toBe(false);
   expect(receiptPreview(stockOrder, long, "1.5", "25").valid).toBe(false);
+  expect(receiptPreview(stockOrder, long, "0.5", null).valid).toBe(false);
+  expect(receiptPreview(stockOrder, { ...long, unit: "m" }, "0.5", null).valid).toBe(true);
   const partial = { ...stockOrder, receipts: [{ id: "receipt", quantity: 25, location: long.location, receivedAt: null, partInstanceIds: [] }] };
   const { result } = renderHook(() => usePurchaseEditor({
     purchaseItems: [partial], materials: [long], vendors: [], tasks: [], projects: [], workTypes: [], canMentorApprove: true, mutate: jest.fn(),
   }));
   act(() => result.current.open(partial));
-  expect(result.current.lockedDestination).toBe(long.name);
+  expect(result.current.locked).toBe(partial);
+  expect(result.current.materialName).toBe(long.name);
+  expect(result.current.wholeQuantity).toBe(true);
   const phone = responsive.getResponsiveMetrics(390);
   const metrics = jest.spyOn(responsive, "getResponsiveMetrics").mockReturnValue(phone);
   const unquoted = screen(item, true);

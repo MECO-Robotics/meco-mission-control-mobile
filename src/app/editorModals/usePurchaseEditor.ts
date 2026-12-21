@@ -1,3 +1,4 @@
+import { isCountable } from "../../screens/inventory/purchaseQuantities";
 import { randomUUID } from "expo-crypto";
 import { useEditorDraft } from "./useEditorDraft";
 import type { Material, Project, PurchaseItem, Task, Vendor, WorkType } from "../../types/domain";
@@ -23,8 +24,10 @@ export function usePurchaseEditor({ tasks, projects, workTypes, materials, vendo
       workType?.projectType === "robot" && workType.code === "manufacturing" &&
       projects.some((project) => project.id === task.projectId && project.projectType === "robot");
   });
-  const wholeQuantity = editor.draft.kind !== "manufacturing-service" && Boolean(existing?.partDefinitionId);
-  const materialLocked = Boolean(existing?.receipts?.length);
+  const material = materials.find(row => row.id === editor.draft.materialId);
+  const receivesParts = editor.draft.kind !== "manufacturing-service" && Boolean(existing?.partDefinitionId);
+  const wholeQuantity = receivesParts || isCountable(material);
+  const locked = existing && (existing.approvalStatus !== "pending" || existing.orderStatus !== "not-ordered" || existing.receipts?.length) ? existing : null;
   const previousQuote = existing?.quotes.find((quote) => quote.id === existing.selectedQuoteId);
   const quoteForVendor = (vendorId: string) => previousQuote?.vendorId === vendorId ? previousQuote : existing?.quotes.find((quote) => quote.vendorId === vendorId);
   const selectVendor = (vendorId: string) => {
@@ -33,15 +36,16 @@ export function usePurchaseEditor({ tasks, projects, workTypes, materials, vendo
     editor.updateDraft({ vendorId, amount: quote?.amount ? String(quote.amount.amount) : "" });
   };
   const save = async () => {
+    if (locked) return;
     const quantity = Number(editor.draft.quantity);
     const amount = editor.draft.amount.trim() ? Number(editor.draft.amount) : null;
     if (!eligibleTasks.some((task) => task.id === editor.draft.taskId)) { setError("Choose an eligible procurement task for this purchase kind."); return; }
     if (editor.draft.title.trim().length < 3) { setError("Enter an item name of at least 3 characters."); return; }
     if (!Number.isFinite(quantity) || quantity < 1) { setError("Enter a quantity of at least 1."); return; }
-    if (wholeQuantity && !Number.isSafeInteger(quantity)) { setError("Enter a whole number of parts."); return; }
+    if (wholeQuantity && !Number.isSafeInteger(quantity)) { setError("Enter a whole number of units."); return; }
     if (amount !== null && (!Number.isFinite(amount) || amount < 0)) { setError("Enter a nonnegative quote amount."); return; }
     if (editor.draft.vendorId && !vendors.some((vendor) => vendor.id === editor.draft.vendorId)) { setError("Choose a known vendor."); return; }
-    if (!materialLocked && editor.draft.materialId && !materials.some((material) => material.id === editor.draft.materialId)) { setError("Choose a known material."); return; }
+    if (editor.draft.materialId && !material) { setError("Choose a known material."); return; }
     const vendorId = editor.draft.vendorId;
     if (amount !== null && !vendorId) { setError("Choose the vendor for this quote amount."); return; }
     const vendorQuote = quoteForVendor(vendorId);
@@ -56,7 +60,7 @@ export function usePurchaseEditor({ tasks, projects, workTypes, materials, vendo
       : vendorQuote ? quotes.map((quote) => quote.id === vendorQuote.id ? nextQuote : quote)
       : [...quotes, nextQuote];
     const payload = { ...(editor.id ? {} : { taskId: editor.draft.taskId, kind: editor.draft.kind }),
-      ...(materialLocked ? {} : { materialId: editor.draft.materialId || null }), title: editor.draft.title.trim(), quantity,
+      materialId: editor.draft.materialId || null, title: editor.draft.title.trim(), quantity,
       ...(quoteChanged ? { quotes: updatedQuotes, selectedQuoteId: quoteId } : {}),
       ...(editor.id ? {} : { partDefinitionId: null, approvalStatus: "pending", approvedById: null, approvedAt: null, purchaseOrderNumber: null, orderStatus: "not-ordered", finalCost: null, expectedDeliveryDate: null, trackingNumber: null, trackingUrl: null, orderedAt: null, deliveredAt: null }),
     };
@@ -66,8 +70,7 @@ export function usePurchaseEditor({ tasks, projects, workTypes, materials, vendo
   const deletePurchase = async () => { if (!editor.id || !canMentorApprove) return; const ok = await mutate(`/api/purchases/${editor.id}`, { method: "DELETE" }); complete(ok, "Could not confirm the purchase item was deleted."); };
   return {
     ...editor, open, restock, selectVendor, save, deletePurchase, wholeQuantity,
-    lockedDestination: materialLocked ? (existing?.materialId
-      ? materials.find(row => row.id === existing.materialId)?.name ?? "Unavailable material" : "No stock update") : null,
+    receivesParts, locked, materialName: material?.name,
     linkedTaskTitle: tasks.find((task) => task.id === editor.draft.taskId)?.title,
     canManageProtectedFields: canMentorApprove,
     taskOptions: eligibleTasks.map((task) => ({ id: task.id, name: task.title })),

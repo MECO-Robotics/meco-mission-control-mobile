@@ -92,8 +92,9 @@ export function useTaskQueue({ tasks, workLogs, qaFindings, taskLoggedHoursById,
 
       const subsystemName = task.subsystemIds.map((id) => subsystemsById[id]?.name ?? "").join(" ");
       const ownerName = task.ownerId ? (membersById[task.ownerId]?.name ?? "") : "";
+      const assignees = task.assigneeIds.map(id => membersById[id]?.name ?? "").join(" ");
       const mechanismName = task.mechanismIds.map((id) => mechanismsById[id]?.name ?? "").join(" ");
-      return `${task.title} ${task.summary} ${subsystemName} ${ownerName} ${mechanismName}`.toLowerCase().includes(search);
+      return `${task.title} ${task.summary} ${subsystemName} ${ownerName} ${assignees} ${mechanismName}`.toLowerCase().includes(search);
     });
     return buildTaskQueueSections({
       activeResponsibleGroupId, responsibleGroups, canViewAllQueues: canMentorApprove, tasks: candidates,
