@@ -1063,71 +1063,6 @@ export default function App() {
     canMentorApprove, membersById, mechanismsById, subsystemsById });
   const { taskArchiveFilter } = taskQueue.filters;
 
-  const filteredMilestones = useMemo(() => {
-    const search = milestoneSearch.trim().toLowerCase();
-
-    return [...scheduleEntries]
-      .filter((event) =>
-        milestoneTypeFilter === "all" ? true : event.type === milestoneTypeFilter,
-      )
-      .filter((event) => {
-        if (!search) {
-          return true;
-        }
-
-        const relatedProjectNames = event.projectIds
-          .map((projectId) => projects.find((project) => project.id === projectId)?.name ?? "")
-          .join(" ")
-          .toLowerCase();
-
-        return (
-          event.title.toLowerCase().includes(search) ||
-          event.description.toLowerCase().includes(search) ||
-          relatedProjectNames.includes(search)
-        );
-      })
-      .sort((left, right) => {
-        const leftValue =
-          milestoneSortField === "title"
-            ? left.title.toLowerCase()
-            : milestoneSortField === "type"
-              ? left.type
-              : left.startDateTime;
-        const rightValue =
-          milestoneSortField === "title"
-            ? right.title.toLowerCase()
-            : milestoneSortField === "type"
-              ? right.type
-              : right.startDateTime;
-
-        if (leftValue < rightValue) {
-          return milestoneSortOrder === "asc" ? -1 : 1;
-        }
-
-        if (leftValue > rightValue) {
-          return milestoneSortOrder === "asc" ? 1 : -1;
-        }
-
-        return 0;
-      });
-  }, [
-    scheduleEntries,
-    projects,
-    milestoneSearch,
-    milestoneSortField,
-    milestoneSortOrder,
-    milestoneTypeFilter,
-  ]);
-
-  const milestoneSummary = useMemo(() => {
-    const externalCount = filteredMilestones.filter((entry) => entry.recordType === "event").length;
-
-    return [
-      { label: "Milestones", value: String(filteredMilestones.length) },
-      { label: "External", value: String(externalCount) },
-    ] satisfies SummaryChipData[];
-  }, [filteredMilestones]);
-
   const scheduleOptions = useMemo(() => {
     const formatter = createDateTimeFormatter();
     return scheduleEntries.map(entry => ({
@@ -1877,11 +1812,9 @@ export default function App() {
     setTimelineSubsystemFilter,
     timelineMilestoneFilter,
     timelineSubsystemFilter,
-    filteredMilestones,
     milestoneSearch,
     milestoneSortField,
     milestoneSortOrder,
-    milestoneSummary,
     milestoneTypeFilter,
     openCreateMilestoneEditor: () => milestoneEditor.open(),
     openEditMilestoneEditor: (entry) => {

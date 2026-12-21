@@ -168,10 +168,18 @@ export function compareDateTimes(a: string, b: string) {
   return new Date(a).getTime() - new Date(b).getTime();
 }
 
+export function localDay(date: Date) {
+  return new Date(date.getTime() - date.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+}
+
 export function localTodayDate() {
-  const now = new Date();
-  const offsetAdjusted = new Date(now.getTime() - now.getTimezoneOffset() * 60_000);
-  return offsetAdjusted.toISOString().slice(0, 10);
+  return localDay(new Date());
+}
+
+export function scheduleDay(value: string) {
+  if (/^\d{4}-\d{2}-\d{2}$/.test(value)) return value;
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? "" : localDay(date);
 }
 
 export function createDateTimeFormatter(locale = getDeviceLocale()) {
@@ -185,6 +193,7 @@ export function createDateTimeFormatter(locale = getDeviceLocale()) {
 
 export function formatDateTime(value: string | null, formatter = createDateTimeFormatter()) {
   if (!value) return "Date unknown";
+  if (value.length === 10) return formatDate(value);
   const date = new Date(value);
   return Number.isNaN(date.getTime()) ? date.toString() : formatter.format(date);
 }
