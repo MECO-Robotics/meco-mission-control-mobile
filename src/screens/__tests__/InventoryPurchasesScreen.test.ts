@@ -1,5 +1,6 @@
 import { receiptPreview } from "../inventory/purchaseQuantities";
-import { fireEvent, render } from "@testing-library/react-native";
+import { usePurchaseEditor } from "../../app/editorModals/usePurchaseEditor";
+import { act, fireEvent, render, renderHook } from "@testing-library/react-native";
 import * as responsive from "../../ui/responsive";
 import { createElement } from "react";
 import type { PurchaseItem } from "../../types/domain";
@@ -39,6 +40,12 @@ test("mentors can approve, order and locate a purchase by PO or tracking number"
   expect(receiptPreview(stockOrder, { ...long, id: "mat-button-1032" }, "1", "25").valid).toBe(false);
   expect(receiptPreview(stockOrder, long, "3", "25").valid).toBe(false);
   expect(receiptPreview(stockOrder, long, "1.5", "25").valid).toBe(false);
+  const partial = { ...stockOrder, receipts: [{ id: "receipt", quantity: 25, location: long.location, receivedAt: null, partInstanceIds: [] }] };
+  const { result } = renderHook(() => usePurchaseEditor({
+    purchaseItems: [partial], materials: [long], vendors: [], tasks: [], projects: [], workTypes: [], canMentorApprove: true, mutate: jest.fn(),
+  }));
+  act(() => result.current.open(partial));
+  expect(result.current.lockedDestination).toBe(long.name);
   const phone = responsive.getResponsiveMetrics(390);
   const metrics = jest.spyOn(responsive, "getResponsiveMetrics").mockReturnValue(phone);
   const unquoted = screen(item, true);

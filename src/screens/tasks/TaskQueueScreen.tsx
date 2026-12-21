@@ -141,6 +141,7 @@ export function TaskQueueScreen(props: TaskQueueScreenProps) {
   };
 
   const taskCardContext = {
+    responsibleGroups,
     isCompactLayout,
     appResponsiveStyles,
     assignmentFor,

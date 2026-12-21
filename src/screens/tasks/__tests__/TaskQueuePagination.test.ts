@@ -12,13 +12,13 @@ function queueProps(count: number) {
   }));
   return {
     activeResponsibleGroupLabel: "Robot Build", activeResponsibleGroupId: "robot-build", responsibleGroups: [{ id: "robot-build", seasonId: "season", name: "Robot Build", icon: "wrench", color: "#B45309", projectIds: ["robot-project"], workTypeIds: [], primaryMemberIds: [], memberIds: [], isArchived: false }],
-    appResponsiveStyles: {}, themeColors: {}, members: [{ id: "student", name: "Student" }], membersById: {},
+    appResponsiveStyles: {}, themeColors: {}, members: [{ id: "student", name: "Student" }], membersById: { student: { name: "Student" } },
     assignmentFor: () => ({}), projectsById: {}, subsystems: [], subsystemsById: {},
     workTypesById: {}, mechanismsById: {}, milestonesById: {}, partInstancesById: {}, eventsById: {},
     tasks,
-    taskDependencies: [], taskById: {}, qaRequests: [], qaReports: [], risks: [{
-      id: "router", title: "Router queue", detail: "Check sample", blocksWork: true, status: "open",
-      source: { kind: "report", id: "inspection" }, relatedTargets: [{ kind: "task", id: "other" }], mitigationTaskId: "task-0",
+    taskDependencies: [], taskById: { "task-0": tasks[0] }, qaRequests: [], qaReports: [], risks: [{
+      id: "router", title: "Router queue", ownerMemberId: null, ownerGroupId: "robot-build", detail: "Check sample", blocksWork: true, status: "open",
+      source: { kind: "report", id: "inspection" }, relatedTargets: [{ kind: "task", id: "task-1" }], mitigationTaskId: "task-0",
     }], setActiveTab: jest.fn(),
   } as unknown as TaskScreenProps;
 }
@@ -31,7 +31,7 @@ test("search and owner filters reset pagination and both reset controls restore 
     tasks[0].checklistItems = ["Check belt tension"];
     const log = { id: "log", taskId: "task-0", date: "2026-09-01", participantIds: [], hours: 1, notes: "First slot fits", photoUrl: "https://example.org/photo" };
     const queue = useTaskQueue({ tasks,
-      workLogs: [log, { ...log, id: "later", notes: "Estimated work", recordType: "reconstructed", date: "2026-09-02" }],
+      workLogs: [{ ...log, notes: "" }, { ...log, id: "note", photoUrl: undefined }, { ...log, id: "later", notes: "Estimated work", recordType: "reconstructed", date: "2026-09-02" }],
       qaFindings: [{ id: "cut", title: "Slot quality", detail: "", projectId: "robot-project", targetRefs: [],
         createdAt: "", updatedAt: "", reportId: "inspection", severity: "high", status: "open" }],
       activeResponsibleGroupId: props.activeResponsibleGroupId,
@@ -43,13 +43,15 @@ test("search and owner filters reset pagination and both reset controls restore 
   }
   const view = render(createElement(Queue, { compact: true }));
   expect(view.getAllByText("Blocked by unresolved work").length).toBeGreaterThan(0);
+  expect(view.getByText("Router queue · Robot Build")).toBeTruthy();
+  expect(view.getByText("Follow-up · Measured task 0 · Student")).toBeTruthy();
   expect(view.getAllByText("Log work").length).toBeGreaterThan(0);
   expect(view.queryByText("Prepare robot hardware")).toBeNull();
   expect(view.queryByText("Release")).toBeNull();
   fireEvent.press(view.getByRole("button", { name: "Details and actions for Measured task 0", expanded: false }));
   expect(view.getByText("Prepare robot hardware")).toBeTruthy();
   expect(view.getByText(/First slot fits/)).toBeTruthy();
-  expect(view.getByText("View work photo")).toBeTruthy();
+  expect(view.getByText(/View work photo · /)).toBeTruthy();
   expect(view.getByText(/This task addresses · Router queue/)).toBeTruthy();
   expect(view.getByText(/Linked QA · open · Slot quality/)).toBeTruthy();
   expect(view.getByText("- Check belt tension")).toBeTruthy();

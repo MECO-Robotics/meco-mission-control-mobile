@@ -6,9 +6,9 @@ This guide describes the mobile domain views. Home provides cross-project triage
 
 ## Home and Kanban
 
-Task cards reuse the latest dated work note and distinguish risks you can mitigate from those blocking the task. Open QA stays visible without entering a second handoff.
+Use More on a compact task card to see the latest recorded photo even after a newer text update. Blocking risks show their owner and follow-up task alongside any hard prerequisite. Task cards reuse the latest dated work note and distinguish risks you can mitigate from those blocking the task. Open QA stays visible without entering a second handoff.
 
-When receiving a linked stock order, enter inventory units or count full packs and supply the units per pack. Review the stock and order balances. Retries reuse the original unit quantity.
+Select a material for goods without a linked part before the first receipt. The destination stays fixed for later deliveries. When receiving a linked stock order, enter inventory units or count full packs and supply the units per pack. Review the stock and order balances. Retries reuse the original unit quantity.
 
 Home highlights attention across the season's Robot, Media, Outreach, Operations, Strategy, and Training projects. Kanban presents executable work as Tasks with project-specific work types, responsible groups, and workstreams as separate dimensions.
 

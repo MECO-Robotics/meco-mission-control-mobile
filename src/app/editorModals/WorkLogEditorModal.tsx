@@ -145,7 +145,7 @@ export function WorkLogEditorModal({
           setWorkLogError(null);
           setWorkLogDraft((current) => ({ ...current, notes: value }));
         }}
-        placeholder="Optional · Type or dictate an update"
+        placeholder="What changed? What should happen next?"
         value={workLogDraft.notes}
       />
       {workLogEditorMode === "create" && <WorkPhotoCapture uri={capture} change={setCapture} />}

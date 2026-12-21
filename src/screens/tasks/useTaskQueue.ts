@@ -42,12 +42,15 @@ export function useTaskQueue({ tasks, workLogs, qaFindings, taskLoggedHoursById,
     }));
   };
   const today = localTodayDate();
-  const latestNotes = useMemo(() => {
-    const byTask = new Map<string, WorkLog>();
+  const handoffs = useMemo(() => {
+    const byTask = new Map<string, { latest?: WorkLog; photo?: WorkLog }>();
     // Server rows are appended in submission order, including same-day updates.
     for (const log of workLogs) {
-      if (log.date && isRecordedWorkLog(log) && log.notes.trim() &&
-          log.date >= (byTask.get(log.taskId)?.date ?? "")) byTask.set(log.taskId, log);
+      if (!log.date || !isRecordedWorkLog(log)) continue;
+      const entry = byTask.get(log.taskId) ?? {};
+      if (log.notes.trim() && log.date >= (entry.latest?.date ?? "")) entry.latest = log;
+      if (log.photoUrl && log.date >= (entry.photo?.date ?? "")) entry.photo = log;
+      byTask.set(log.taskId, entry);
     }
     return byTask;
   }, [workLogs]);
@@ -71,9 +74,9 @@ export function useTaskQueue({ tasks, workLogs, qaFindings, taskLoggedHoursById,
         "needs-purchase": purchaseTaskIds.has(task.id),
         unassigned: !task.ownerId,
       } satisfies Record<Exclude<BlockerFilterMode, "all">, boolean>;
-      return { loggedHours, flags, latest: latestNotes.get(task.id), openFindings };
+      return { loggedHours, flags, ...handoffs.get(task.id), openFindings };
     };
-  }, [latestNotes, openFindings, purchaseTaskIds, taskLoggedHoursById, today]);
+  }, [handoffs, openFindings, purchaseTaskIds, taskLoggedHoursById, today]);
 
   const taskQueueSections = useMemo(() => {
     const search = taskSearch.trim().toLowerCase();
