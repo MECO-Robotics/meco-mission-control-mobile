@@ -19,6 +19,7 @@ function readCollections(payload: Partial<PlatformBootstrapPayload> = {}) {
     taskDependencies: ensureArray(payload.taskDependencies),
     events: ensureArray(payload.events),
     meetings: ensureArray(payload.meetings),
+    attendanceRecords: ensureArray(payload.attendanceRecords),
     milestones: ensureArray(payload.milestones),
     workLogs: ensureArray(payload.workLogs),
     materials: ensureArray(payload.materials),

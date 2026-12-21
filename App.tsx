@@ -5,6 +5,7 @@ import { useMaterialsBrowse } from "./src/screens/inventory/useMaterialsBrowse";
 import { usePartsBrowse } from "./src/screens/inventory/usePartsBrowse";
 import { usePurchaseEditor } from "./src/app/editorModals/usePurchaseEditor";
 import { useMilestoneEditor, type MilestonePayload } from "./src/app/editorModals/useMilestoneEditor";
+import { useWorkLogRetry } from "./src/screens/worklogs/useWorkLogRetry";
 import { useWorkLogTimer } from "./src/screens/worklogs/useWorkLogTimer";
 import { getAutoTaskStatus, isTaskBlocked } from "./src/data/taskReadiness";
 import { useTaskEditor } from "./src/screens/tasks/useTaskEditor";
@@ -131,7 +132,7 @@ import { TaskEditorModal } from "./src/screens/tasks/TaskEditorModal";
 import { WorkLogEditorModal } from "./src/app/editorModals/WorkLogEditorModal";
 
 import { appThemes, type AppThemeName } from "./src/theme";
-import type { AppScreenProps, AttendanceStatus } from "./src/screens/types";
+import type { AppScreenProps } from "./src/screens/types";
 import {
   enqueuePendingWorkLogDraft,
   isRecordedWorkLog,
@@ -334,8 +335,6 @@ export default function App() {
   const [deviceSessions, setDeviceSessions] = useState<MobileDeviceSessionSummary[]>([]);
   const [deviceSessionsError, setDeviceSessionsError] = useState<string | null>(null);
   const [isLoadingDeviceSessions, setIsLoadingDeviceSessions] = useState(false);
-  const [attendanceStatusByMemberId, setAttendanceStatusByMemberId] =
-    useState<Record<string, AttendanceStatus>>({});
   const [themeOverride, setThemeOverride] = useState<AppThemeName | null>(null);
 
   const [workspace] = useState(createWorkspaceState);
@@ -343,7 +342,7 @@ export default function App() {
     members, subsystems, seasons, projects, workTypes, responsibleGroups, workstreams, vendors, mechanisms,
     tasks, taskDependencies, events, meetings, milestones, workLogs, materials, materialTransactions,
     manufacturingProcesses, purchaseItems, partDefinitions, partInstances, risks, reports, qaFindings,
-    artifacts, qaRequests,
+    artifacts, qaRequests, attendanceRecords,
   } = useSyncExternalStore(workspace.subscribe, workspace.getSnapshot);
   const hasRestoredAuthSessionRef = useRef(false);
   const startTaskRef = useRef<(task: Task, options?: StartTaskOptions) => Promise<void>>(
@@ -849,6 +848,8 @@ export default function App() {
     workLogQueue,
   ]);
 
+  useWorkLogRetry(pendingWorkLogDrafts, hasAuthenticated ? activeWorkLogDraftOwnerKey : null, isSyncing, syncFromBackend);
+
   // An accepted write remains successful even when subsequent reconciliation fails.
   const completeMutation = useCallback(async () => {
     const version = authSessionVersionRef.current;
@@ -882,9 +883,10 @@ export default function App() {
         try {
           response = await authenticatedRequestJson<T>(path, init);
         } catch (error) {
-          if (!(error instanceof ApiRequestError && error.status === 409 && path.startsWith("/api/purchases/"))) throw error;
+          const review = path.startsWith("/api/purchases/") || (path.startsWith("/api/meetings/") && path.endsWith("/attendance"));
+          if (!review || !(error instanceof ApiRequestError) || error.status !== 409) throw error;
           if (authSessionVersionRef.current !== version) return false;
-          // Refresh the terms for a new decision. Never replay the rejected approval.
+          // Refresh conflicting records for explicit review without replaying the write.
           await refreshWorkspaceFromServer(apiToken, undefined, version);
           if (authSessionVersionRef.current !== version) return false;
           setBackendStatus("connected");
@@ -1174,32 +1176,6 @@ export default function App() {
     (member) => member.role === "mentor" || member.role === "admin",
   );
   const rosterExternal = members.filter((member) => member.role === "external");
-  const meetingAttendance = useMemo(
-    () =>
-      [...members]
-        .sort((left, right) => left.name.localeCompare(right.name))
-        .map((member) => ({
-          member,
-          status: attendanceStatusByMemberId[member.id] ?? "maybe",
-        })),
-    [attendanceStatusByMemberId, members],
-  );
-  const attendanceSummary = useMemo(() => {
-    const presentCount = meetingAttendance.filter(({ status }) => status === "yes").length;
-    const maybeCount = meetingAttendance.filter(({ status }) => status === "maybe").length;
-    const outCount = meetingAttendance.filter(({ status }) => status === "no").length;
-
-    return [
-      { label: "Coming", value: String(presentCount) },
-      { label: "Maybe", value: String(maybeCount) },
-      { label: "Out", value: String(outCount) },
-      { label: "Total", value: String(meetingAttendance.length) },
-    ] satisfies SummaryChipData[];
-  }, [meetingAttendance]);
-  const attendancePreview = meetingAttendance
-    .filter(({ status }) => status !== "no")
-    .slice(0, 10);
-
   const syncStatusLabel =
     backendStatus === "connected"
       ? isSyncing
@@ -1303,14 +1279,6 @@ export default function App() {
       () => undefined,
     );
   }, []);
-
-  useEffect(() => {
-    setAttendanceStatusByMemberId((current) =>
-      Object.fromEntries(
-        members.map((member) => [member.id, current[member.id] ?? "maybe"]),
-      ),
-    );
-  }, [members]);
 
   useEffect(() => {
     if (selectedMemberId && !members.some((member) => member.id === selectedMemberId)) {
@@ -1753,7 +1721,6 @@ export default function App() {
     setMilestoneSortField("startDateTime");
     setMilestoneSortOrder("asc");
     setSchedulePresentation("agenda");
-    setAttendanceStatusByMemberId({});
     setIsLoadingDeviceSessions(false);
     setIsDeviceSessionsVisible(false);
     setDeviceSessions([]);
@@ -1939,8 +1906,8 @@ export default function App() {
     partsBrowse,
     subsystemBrowse,
     appResponsiveStyles,
-    attendancePreview,
-    attendanceSummary,
+    attendanceRecords,
+    meetings,
     approvePurchaseItem,
     canMentorApprove,
     canSubmitQa,
@@ -1950,7 +1917,6 @@ export default function App() {
     isLandscapeCardLayout,
     isSyncing,
     mechanismsById,
-    meetingAttendance,
     members,
     membersById,
     mutate: runMutation,
@@ -1988,7 +1954,6 @@ export default function App() {
     rosterStudents,
     selectedMemberId,
     setActiveTab,
-    setAttendanceStatusByMemberId,
     setSelectedMemberId,
     subsystems,
     subsystemsById,

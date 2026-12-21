@@ -82,13 +82,47 @@ test("mentors can approve, order and locate a purchase by PO or tracking number"
   const historicalOrder = screen({ ...quoted, approvalStatus: "approved", sourceReference: "Season history" }, true);
   expect(historicalOrder.getByText("Mark ordered")).toBeTruthy();
   const openEditPurchaseEditor = jest.fn();
-  const home = render(createElement(HomeScreen, {
-    appResponsiveStyles: {}, attendancePreview: [], tasks: [], taskById: {},
+  const mutate = jest.fn().mockResolvedValueOnce(false).mockResolvedValue(true);
+  const day = "2020-03-08";
+  const meeting = { id: "shop", date: day, title: "Shop", seasonId: "season", startAt: day + "T16:00:00", endAt: day + "T18:00:00" };
+  const rollCall = (hours: number, includeSam = true) => createElement(HomeScreen, {
+    appResponsiveStyles: {}, tasks: [], taskById: {}, canMentorApprove: true, mutate,
+    meetings: [meeting, { ...meeting, id: "other" }],
+    seasons: [{ id: "season", startDate: day, endDate: day }],
+    attendanceRecords: [{ memberId: "sam", date: day, totalHours: hours }],
+    members: [{ id: "sam", name: "Sam", seasonId: "season" }, { id: "ash", name: "Ash", seasonId: "season" }].filter(member => includeSam || member.id !== "sam"),
     purchaseItems: [quoted, { ...basePurchase, id: "older", title: "Old motors" }], openEditPurchaseEditor,
-  } as unknown as AppScreenProps));
+  } as unknown as AppScreenProps);
+  const home = render(rollCall(1));
   expect(home.queryByText("Old motors")).toBeNull();
   fireEvent.press(home.getByText(quoted.title));
   expect(openEditPurchaseEditor).toHaveBeenCalledWith(quoted);
+  fireEvent.press(home.getByText("Record attendance"));
+  fireEvent.press(home.getByRole("checkbox", { name: "Ash" }));
+  fireEvent.press(home.getByRole("checkbox", { name: /Sam/ }));
+  expect(home.getByLabelText("Daily hours for Sam").props.value).toBe("1");
+  expect(home.getByLabelText("Daily hours for Ash").props.value).toBe("2");
+  fireEvent.changeText(home.getByLabelText("Daily hours for Sam"), "3");
+  const confirm = () => act(async () => { fireEvent.press(home.getByText("Save daily totals (2)")); });
+  await confirm();
+  expect(mutate.mock.calls[0][0]).toBe("/api/meetings/shop/attendance");
+  expect(JSON.parse(mutate.mock.calls[0][1].body)).toMatchObject({ date: day, entries: [
+    { memberId: "ash", previousHours: null, totalHours: 2 }, { memberId: "sam", previousHours: 1, totalHours: 3 },
+  ] });
+  home.rerender(rollCall(1, false));
+  fireEvent.press(home.getByText("Remove unavailable attendees (1)"));
+  expect(home.getByLabelText("Daily hours for Ash").props.value).toBe("2");
+  home.rerender(rollCall(1));
+  fireEvent.press(home.getByRole("checkbox", { name: /Sam/ }));
+  home.rerender(rollCall(2));
+  await confirm();
+  expect(mutate).toHaveBeenCalledTimes(1);
+  fireEvent.press(home.getByRole("checkbox", { name: /Sam/ }));
+  fireEvent.press(home.getByRole("checkbox", { name: /Sam/ }));
+  expect(home.getByLabelText("Daily hours for Sam").props.value).toBe("2");
+  await confirm();
+  expect(mutate).toHaveBeenCalledTimes(2);
+  expect(home.queryByText("Save daily totals (2)")).toBeNull();
 
   const pending = screen(quoted, true);
   expect(pending.getByText("Approve")).toBeTruthy();

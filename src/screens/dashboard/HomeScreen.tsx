@@ -4,7 +4,7 @@ import { ActionButton } from "../../ui/ActionButton";
 import { Pressable, View } from "react-native";
 
 import { Text } from "../../i18n";
-import { capitalize, localTodayDate } from "../../ui/helpers";
+import { localTodayDate } from "../../ui/helpers";
 import { styles } from "../../ui/styles";
 import {
   EmptyState,
@@ -14,12 +14,11 @@ import {
 } from "../../ui/ui";
 
 import type { AppScreenProps } from "../types";
-import { AttendanceStatusMark } from "./AttendanceStatusMark";
+import { AttendanceScreen } from "./AttendanceScreen";
 
 export function HomeScreen(props: AppScreenProps) {
   const {
     appResponsiveStyles,
-    attendancePreview,
     membersById, subsystemsById, taskById, taskDependencies,
     isSyncing,
     openEditTaskEditor,
@@ -104,39 +103,7 @@ export function HomeScreen(props: AppScreenProps) {
         </Pressable>)}
       </View>
 
-      <Pressable
-        accessibilityRole="button"
-        onPress={() => setActiveTab("team-people")}
-        style={styles.homeSection}
-      >
-        <View style={styles.homeSectionHeader}>
-          <Text style={[styles.subsectionLabel, appResponsiveStyles.subsectionLabel]}>
-            Session attendance
-          </Text>
-          <Text style={[styles.queueMetaLine, appResponsiveStyles.metaLine]}>
-            {attendancePreview.length} people in this local session preview — tap for everyone.
-          </Text>
-        </View>
-        {attendancePreview.map(({ member, status }) => (
-          <View
-            key={member.id}
-            style={[styles.attendanceRow, appResponsiveStyles.rowCard]}
-          >
-            <View style={styles.queueRowPrimaryText}>
-              <Text style={[styles.queueRowTitle, appResponsiveStyles.rowTitle]}>
-                {member.name}
-              </Text>
-              <Text style={[styles.queueRowSubtitle, appResponsiveStyles.rowSubtitle]}>
-                {capitalize(member.role)}
-              </Text>
-            </View>
-            <AttendanceStatusMark status={status} />
-          </View>
-        ))}
-        {attendancePreview.length === 0 ? (
-          <EmptyState text="No one is marked as coming yet." />
-        ) : null}
-      </Pressable>
+      <AttendanceScreen {...props} />
     </WorkspacePanel>
   );
 }

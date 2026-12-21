@@ -8,7 +8,7 @@ Expo/React Native mobile client for MECO Mission Control manufacturing, planning
 - Enter a task title of at least three characters. The summary is optional.
 - Task workflow states: not started, in progress, waiting for QA, complete.
 - Task claiming, releasing, reassignment, blocker resolution, and QA handoff flows.
-- Meeting RSVP, attendance, and required work-log visibility.
+- Meeting-linked daily attendance and work-log visibility.
 - In Materials or Tools, scan a web bin label or search manually by name or `#material-id`. Scans select local records only. Camera support requires a new native build.
 - Start a timer without leaving the task card. Tap Stop & review there or in Activity to pause and prefill the task, member and elapsed minutes. Closing the draft keeps the paused timer and original work date. Editing a log or syncing work from a previous day leaves task ownership and status unchanged. Tap the clock for pause, resume or discard. Activity also supports unassigned timers. Enter minutes (minimum one) or tap a preset. Notes are optional. Logs retain decimal hours on the wire and support offline draft retry.
 - Mentors and admins can receive an outstanding order from Purchases or its matching material bin. Confirm actual quantity and location, including partial deliveries. A retry reuses the same receipt ID. Check receipt history before discarding an unresolved attempt.
@@ -68,7 +68,7 @@ Refer to `mobile-auth-smoke-tests.md` for the mobile-auth smoke checklist before
 
 Four bottom tabs organize the workspace:
 
-- **Home:** a bounded attention list and shortcuts to tasks, schedule, activity, purchasing and session attendance.
+- **Home:** a bounded attention list and shortcuts to tasks, schedule, activity, purchasing and daily attendance.
 - **Work:** Tasks (queue or Pending QA), Schedule (Agenda or Timeline), Risks (including help requests), and Activity (work logs or QA results).
 - **Resources:** Materials, Parts, Purchases, Manufacturing, and Structure. Manufacturing uses a process filter; Structure owns subsystems and mechanisms.
 - **Team:** People (roster, attendance, availability and individual workload) and Teams (responsible groups, membership and derived capacity/workload).
