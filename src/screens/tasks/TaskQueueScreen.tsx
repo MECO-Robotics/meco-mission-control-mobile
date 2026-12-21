@@ -296,15 +296,15 @@ const renderScreen = () => {
 
       {page.controls}
       <InteractionNote steps={SUBVIEW_INTERACTION_GUIDANCE.queue} />
-      <NeedHelpModal
+      {helpRequestTask && <NeedHelpModal
         appResponsiveStyles={appResponsiveStyles}
-        contextTitle={helpRequestTask?.title ?? "Task help request"}
+        contextTitle={helpRequestTask.title}
         defaultMentorId={defaultHelpMentorId}
         mentorOptions={mentorOptions}
         onCancel={closeHelpRequest}
         onSubmit={submitTaskHelpRequest}
-        visible={Boolean(helpRequestTask)}
-      />
+        latestNote={queue.indicatorsFor(helpRequestTask).latest?.notes}
+      />}
       <TaskQueueFilterSheet
         queue={queue}
         activeResponsibleGroupId={activeResponsibleGroupId}

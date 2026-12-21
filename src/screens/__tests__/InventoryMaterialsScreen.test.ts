@@ -36,7 +36,7 @@ function screen(mutate: AppScreenProps["mutate"] = jest.fn(async () => true), ma
       orderStatus: "shipped", approvalStatus: "approved", receipts: [{ operationId: "old", quantity: 1 }] }],
     materialsBrowse: {
       filters: { search: "", category: "all", stock: "all" }, updateFilters: jest.fn(),
-      rows: [{ id: "steel", name: "Steel", category: "metal", onHand: seedMaterial.onHandQuantity, reorderPoint: seedMaterial.reorderPoint, openDemand: 0, openPurchaseCount: 0, openPurchaseQuantity: 0, suggestedOrderQuantity: seedMaterial.onHandQuantity === null || seedMaterial.reorderPoint === null ? null : 0, vendor: "Vendor", stock: seedMaterial.onHandQuantity === null || seedMaterial.reorderPoint === null ? "unknown" : "ok" }],
+      rows: [{ id: "steel", name: "Steel", category: "metal", onHand: seedMaterial.onHandQuantity, reorderPoint: seedMaterial.reorderPoint, location: seedMaterial.location, openPurchaseCount: 0, openPurchaseQuantity: 0, suggestedOrderQuantity: seedMaterial.onHandQuantity === null || seedMaterial.reorderPoint === null ? null : 0, stock: seedMaterial.onHandQuantity === null || seedMaterial.reorderPoint === null ? "unknown" : "ok" }],
       summary: { lowStockCount: 0, suggestedRestockCount: 0 },
     },
     materialTransactions, materials: [seedMaterial], projects: [],
@@ -55,14 +55,14 @@ test("bin scans select local inventory and uncertain movements replay only once"
   const metrics = jest.spyOn(responsive, "getResponsiveMetrics").mockReturnValue(phone);
   const scan = screen();
   expect(scan.view.getByText(/On hand 5 sheet · Rack A/)).toBeTruthy();
-  expect(scan.view.queryByText(/vendor Vendor/)).toBeNull();
+  expect(scan.view.queryByText(/Suggested restock/)).toBeNull();
   expect(scan.view.queryByText("All stock")).toBeNull();
   fireEvent.press(scan.view.getByText("Filters"));
   expect(scan.view.getByText("All stock")).toBeTruthy();
   fireEvent.press(scan.view.getByText("Details"));
-  expect(scan.view.getByText(/vendor Vendor/)).toBeTruthy();
+  expect(scan.view.getByText(/Suggested restock/)).toBeTruthy();
   fireEvent.press(scan.view.getByText("Hide"));
-  expect(scan.view.queryByText(/vendor Vendor/)).toBeNull();
+  expect(scan.view.queryByText(/Suggested restock/)).toBeNull();
   await act(async () => fireEvent.press(scan.view.getByText("Scan bin")));
   fireEvent(scan.view.getByLabelText("Scan inventory QR code"), "barcodeScanned", { data: "https://shop/?view=resources-materials&material=unknown" });
   expect(scan.view.getByText(/Unknown inventory label/)).toBeTruthy();

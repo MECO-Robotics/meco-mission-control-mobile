@@ -255,12 +255,12 @@ export function TaskEditorModal({
             />
 
             <ModalField
-              label="Checklist / substeps (comma separated)"
+              label="Checklist (one step per line)"
               multiline
               onChangeText={(value) =>
                 setTaskDraft((current) => ({ ...current, checklistItemsText: value }))
               }
-              placeholder="Cut bracket, Deburr, Test fit, Add photo evidence"
+              placeholder={"Cut bracket, deburr edges\nTest fit\nAdd photo evidence"}
               value={taskDraft.checklistItemsText}
             />
             <TaskDependenciesField

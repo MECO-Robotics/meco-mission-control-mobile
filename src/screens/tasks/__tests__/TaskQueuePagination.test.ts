@@ -19,6 +19,9 @@ function queueProps(count: number) {
     taskDependencies: [], taskById: { "task-0": tasks[0] }, qaRequests: [], qaReports: [], risks: [{
       id: "router", title: "Router queue", ownerMemberId: null, ownerGroupId: "robot-build", detail: "Check sample", blocksWork: true, status: "open",
       source: { kind: "report", id: "inspection" }, relatedTargets: [{ kind: "task", id: "task-1" }], mitigationTaskId: "task-0",
+    }, {
+      id: "help", category: "help", status: "open", ownerMemberId: "helper", detail: "Verify slots",
+      source: { kind: "task", id: "task-0" }, relatedTargets: [],
     }], setActiveTab: jest.fn(),
   } as unknown as TaskScreenProps;
 }
@@ -28,6 +31,7 @@ test("search and owner filters reset pagination and both reset controls restore 
     const props = queueProps(40);
     const tasks = props.tasks.map(task => ({ ...task, isBlocked: true }));
     tasks.push({ ...tasks[0], id: "other", title: "Another person's task", ownerId: null, assigneeIds: ["helper"] });
+    tasks[0].status = "in-progress";
     tasks[0].checklistItems = ["Check belt tension"];
     const log = { id: "log", taskId: "task-0", date: "2026-09-01", participantIds: [], hours: 1, notes: "First slot fits", photoUrl: "https://example.org/photo" };
     const queue = useTaskQueue({ tasks,
@@ -49,6 +53,13 @@ test("search and owner filters reset pagination and both reset controls restore 
   expect(view.queryByText("Prepare robot hardware")).toBeNull();
   expect(view.queryByText("Release")).toBeNull();
   expect(view.getByText(/View work photo · /)).toBeTruthy();
+  expect(view.getByText(/First slot fits/)).toBeTruthy();
+  expect(view.getByText("Help requested · Avery · Verify slots")).toBeTruthy();
+  fireEvent.press(view.getByText("Need help"));
+  fireEvent.press(view.getByText("Use latest work note"));
+  expect(view.getByLabelText("Reason").props.value).toBe("First slot fits");
+  expect(view.queryByText("Use latest work note")).toBeNull();
+  fireEvent.press(view.getByText("Cancel"));
   fireEvent.press(view.getByRole("button", { name: "Details and actions for Measured task 0", expanded: false }));
   expect(view.getByText("Prepare robot hardware")).toBeTruthy();
   expect(view.getByText(/First slot fits/)).toBeTruthy();
@@ -63,6 +74,11 @@ test("search and owner filters reset pagination and both reset controls restore 
   expect(view.getByText("- Check belt tension")).toBeTruthy();
   expect(view.queryByText("More")).toBeNull();
   expect(view.getByText("Owner needed")).toBeTruthy();
+  fireEvent.press(view.getByText("Filters"));
+  fireEvent.changeText(view.getByPlaceholderText("Search tasks"), "slot fits");
+  fireEvent.press(view.getByText("Done"));
+  expect(view.getByText("Measured task 0")).toBeTruthy();
+  expect(view.queryByText("Measured task 1")).toBeNull();
   fireEvent.press(view.getByText("Filters"));
   fireEvent.changeText(view.getByPlaceholderText("Search tasks"), "Avery");
   fireEvent.press(view.getByText("Done"));

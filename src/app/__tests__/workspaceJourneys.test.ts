@@ -135,9 +135,21 @@ test("refresh reconciles a timer's lost reply with the corrected server log afte
 });
 
 test("QA uses one atomic command, survives bootstrap and retains a failed draft", async () => {
+  const photoUrl = "https://example.org/bearing.jpg";
+  const bootstrap = request.getMockImplementation()!;
+  request.mockImplementation(async (...args) => {
+    const result = await bootstrap(...args);
+    if (args[1] !== "/api/bootstrap") return result;
+    return { ...result as object, workLogs: [{
+      id: "bearing", taskId: task.id, date: "2026-05-01", hours: 1, notes: "", participantIds: [mecoSnapshot.members[1].id], photoUrl,
+    }] };
+  });
   const view = render(createElement(Fragment, null, createElement(App)));
   await signIn();
   act(() => screenProps().openCreateQaReportEditor(task.id));
+  fireEvent.press(view.getByText(/Use work photo ·/));
+  fireEvent.press(view.getByText("Remove QA photo"));
+  fireEvent.press(view.getByText(/Use work photo ·/));
   fireEvent.changeText(view.getByLabelText("Notes"), "Bearing inspection passed");
   expect(view.queryAllByRole("checkbox", { checked: true })).toHaveLength(0);
   await act(async () => fireEvent.press(view.getByRole("button", { name: "Save QA report" })));
@@ -151,7 +163,7 @@ test("QA uses one atomic command, survives bootstrap and retains a failed draft"
   failSave = false;
   failRefresh = true;
   await act(async () => fireEvent.press(view.getByRole("button", { name: "Save QA report" })));
-  expect(reports).toEqual([expect.objectContaining({ status: "submitted", participantIds: [mecoSnapshot.members[1].id], reviewedById: null, reviewedAt: null })]);
+  expect(reports).toEqual([expect.objectContaining({ photoUrl, status: "submitted", participantIds: [mecoSnapshot.members[1].id], reviewedById: null, reviewedAt: null })]);
   expect(view.queryByRole("button", { name: "Save QA report" })).toBeNull();
   expect(screenProps().qaReports).toEqual(expect.arrayContaining([expect.objectContaining({ id: "persisted-report", notes: "Bearing inspection passed" })]));
   expect(request.mock.calls.filter(([, , init]) => init?.method === "POST").map(([, path]) => path)).toEqual(["/api/qa-reports/submit", "/api/qa-reports/submit"]);
@@ -159,7 +171,7 @@ test("QA uses one atomic command, survives bootstrap and retains a failed draft"
   failRefresh = false;
   render(createElement(App));
   await signIn();
-  expect(screenProps().qaReports[0].id).toBe("persisted-report");
+  expect(screenProps().qaReports[0]).toMatchObject({ id: "persisted-report", photoUrl });
 });
 
 test.each(["accept", "reject"])("a replaced QA editor ignores the prior save's %s result", async (outcome) => {

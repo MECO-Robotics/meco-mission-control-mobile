@@ -125,6 +125,9 @@ export function TaskQueueCard({
     matchesTaskOrDependency(risk.source) || risk.relatedTargets.some(matchesTaskOrDependency));
   const blockingRisks = linkedRisks.filter(risk => risk.status !== "resolved" && risk.blocksWork &&
     risk.relatedTargets.some(ref => ref.kind === "task" && ref.id === task.id));
+  const openHelp = linkedRisks.filter(risk => risk.category === "help" && risk.status !== "resolved" &&
+    !blockingRisks.includes(risk) && (risk.source.kind === "task" && risk.source.id === task.id ||
+      risk.relatedTargets.some(ref => ref.kind === "task" && ref.id === task.id)));
   const mitigations = linkedRisks.filter(risk => risk.status !== "resolved" &&
     risk.mitigationTaskId === task.id && !blockingRisks.includes(risk));
   const findings = openFindings.filter(finding => finding.correctiveTaskId === task.id ||
@@ -207,8 +210,11 @@ export function TaskQueueCard({
       </View>
 
       {latest && <Text style={[styles.queueMetaLine, appResponsiveStyles.metaLine]} numberOfLines={showDetails ? undefined : 1}>
-        Latest work note · {formatDate(latest.date)}{showDetails ? " · " + latest.notes : ""}
+        {formatDate(latest.date)} · {latest.notes}
       </Text>}
+      {openHelp.map(risk => <Text key={risk.id} style={[styles.queueMetaLine, appResponsiveStyles.metaLine]} numberOfLines={showDetails ? undefined : 2}>
+        Help requested · {riskOwner(risk)} · {risk.detail}
+      </Text>)}
       {photo && <WorkPhotoLink url={photo.photoUrl} label={`View work photo · ${formatDate(photo.date)}`} />}
       {showDetails && <>
         {part && <Text style={[styles.queueMetaLine, appResponsiveStyles.metaLine]}>
@@ -263,7 +269,7 @@ export function TaskQueueCard({
       {showDetails && checklistItems.length > 0 ? (
         <View style={[styles.calloutBox, appResponsiveStyles.calloutBox]}>
           <Text style={[styles.calloutTitle, appResponsiveStyles.calloutTitle]}>Checklist</Text>
-          {checklistItems.map((item) => <Text key={item} style={[styles.calloutBody, appResponsiveStyles.calloutBody]}>- {item}</Text>)}
+          {checklistItems.map((item, index) => <Text key={index} style={[styles.calloutBody, appResponsiveStyles.calloutBody]}>- {item}</Text>)}
         </View>
       ) : null}
 

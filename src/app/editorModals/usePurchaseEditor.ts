@@ -18,7 +18,12 @@ export function usePurchaseEditor({ tasks, projects, workTypes, materials, vendo
   const open = (seed?: PurchaseItem) => {
     if (!seed?.sourceReference) openDraft(buildDraft(seed), seed?.id ?? null);
   };
-  const restock = (row: MaterialRollup) => openDraft({ ...buildDraft(), title: `Restock ${row.name}`, materialId: row.id, quantity: row.suggestedOrderQuantity === null ? "" : String(Math.max(1, row.suggestedOrderQuantity)) });
+  const restock = (row: MaterialRollup) => {
+    const preferred = materials.find(material => material.id === row.id)?.preferredVendorId;
+    const vendor = vendors.find(item => !item.isArchived && item.id === preferred);
+    openDraft({ ...buildDraft(), title: `Restock ${row.name}`, materialId: row.id,
+      vendorId: vendor?.id ?? "", quantity: row.suggestedOrderQuantity ? String(row.suggestedOrderQuantity) : "" });
+  };
   const existing = purchaseItems.find((item) => item.id === editor.id);
   const eligibleTasks = tasks.filter((task) => {
     if (editor.draft.kind === "cots-goods") return !task.manufacturingDetails;

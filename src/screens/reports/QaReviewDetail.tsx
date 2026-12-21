@@ -1,3 +1,4 @@
+import { WorkPhotoLink } from "../worklogs/WorkPhotoLink";
 import type { Member, PartDefinition, QaReport } from "../../types/domain";
 import { getQaReviewTaskId } from "../../app/appModel";
 import { EditorModal } from "../../ui/ui";
@@ -44,6 +45,7 @@ export function QaReviewDetail({ review, membersById, partDefinitionsById, onClo
   return <EditorModal title={review?.summary ?? "QA report"} visible={Boolean(review)}
     onCancel={onClose} onSave={onClose} saveLabel="Done">
     <View style={styles.modalContent}>
+      <WorkPhotoLink url={review?.photoUrl} label="View QA photo" />
       {rows.map((row) => <QaDetailField key={row.label} {...row} />)}
     </View>
   </EditorModal>;

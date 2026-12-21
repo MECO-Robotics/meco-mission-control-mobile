@@ -49,7 +49,7 @@ export function useTaskQueue({ tasks, workLogs, qaFindings, taskLoggedHoursById,
       if (!log.date || !isRecordedWorkLog(log)) continue;
       const entry = byTask.get(log.taskId) ?? {};
       if (log.notes.trim() && log.date >= (entry.latest?.date ?? "")) entry.latest = log;
-      if (log.photoUrl && log.date >= (entry.photo?.date ?? "")) entry.photo = log;
+      if (log.photoUrl && /^https:\/\//i.test(log.photoUrl) && log.date >= (entry.photo?.date ?? "")) entry.photo = log;
       byTask.set(log.taskId, entry);
     }
     return byTask;
@@ -94,13 +94,13 @@ export function useTaskQueue({ tasks, workLogs, qaFindings, taskLoggedHoursById,
       const ownerName = task.ownerId ? (membersById[task.ownerId]?.name ?? "") : "";
       const assignees = task.assigneeIds.map(id => membersById[id]?.name ?? "").join(" ");
       const mechanismName = task.mechanismIds.map((id) => mechanismsById[id]?.name ?? "").join(" ");
-      return `${task.title} ${task.summary} ${subsystemName} ${ownerName} ${assignees} ${mechanismName}`.toLowerCase().includes(search);
+      return `${task.title} ${task.summary} ${subsystemName} ${ownerName} ${assignees} ${mechanismName} ${task.checklistItems?.join(" ") ?? ""} ${handoffs.get(task.id)?.latest?.notes ?? ""}`.toLowerCase().includes(search);
     });
     return buildTaskQueueSections({
       activeResponsibleGroupId, responsibleGroups, canViewAllQueues: canMentorApprove, tasks: candidates,
     });
   }, [
-    activeResponsibleGroupId, canMentorApprove, indicatorsFor, membersById,
+    activeResponsibleGroupId, canMentorApprove, handoffs, indicatorsFor, membersById,
     mechanismsById, responsibleGroups, subsystemsById, taskOwnerFilter, taskPriorityFilter,
     taskArchiveFilter, taskBlockerFilter, taskSearch, taskStatusFilter, taskSubsystemFilter, tasks,
   ]);
@@ -141,6 +141,7 @@ export function useTaskQueue({ tasks, workLogs, qaFindings, taskLoggedHoursById,
   }, [summarize, taskQueueSections]);
 
   return {
+    workPhotoFor: (taskId: string) => handoffs.get(taskId)?.photo,
     filters, setFilter, indicatorsFor, summarize, taskCount, taskQueueSections, taskSummary,
     resetFilters: () => setFilters(initialFilters),
   };

@@ -6,7 +6,7 @@ This guide describes the mobile domain views. Home provides cross-project triage
 
 ## Home and Kanban
 
-Use More on a compact task card to see the latest recorded photo even after a newer text update. Blocking risks show their owner and follow-up task alongside any hard prerequisite. Task cards reuse the latest dated work note and distinguish risks you can mitigate from those blocking the task. Open QA stays visible without entering a second handoff.
+Compact cards preview the latest recorded work note. Search Kanban by that note or a checklist step. Tap More for the full text. Paste one checklist step per line. Commas and repeated steps are preserved. A newer text update keeps the latest work photo visible. Blocking risks show their owner and follow-up task alongside any hard prerequisite. Task cards reuse the latest dated work note and distinguish risks you can mitigate from those blocking the task. Check the help request and its owner on the card before asking again. In Need help, choose **Use latest work note** to edit a copy as the reason. Open QA stays visible without entering a second handoff.
 
 Select a material for goods without a linked part before the first receipt. The destination stays fixed for later deliveries. When receiving a linked stock order, enter inventory units or count full packs and supply the units per pack. Review the stock and order balances. Retries reuse the original unit quantity.
 
@@ -54,7 +54,7 @@ In **Purchasing → Filters**, search by item, procurement task, vendor, PO numb
 
 Inventory covers physical stock, not documents or procurement workflows:
 
-- Materials manager: material demand, ledger balance, reorder points, open demand, vendor, and suggested order quantity. After an interrupted movement, reopen it on the same device and account and choose **Confirm previous movement** to recover the original receipt. **Clear retry and keep ledger unchanged** leaves any recorded debit or credit in place.
+- Materials manager: search stock by bin location or name. Review balances, reorder points and open purchases. Restock suggests the active preferred vendor and leaves price blank. Historical orders are excluded. Unknown open quantities or a covered shortage leave the quantity blank. New orders require at least one unit. After an interrupted movement, reopen it on the same device and account and choose **Confirm previous movement** to recover the original receipt. **Clear retry and keep ledger unchanged** leaves any recorded debit or credit in place.
 - Part manager: part definitions plus subsystem part instances and lifecycle state.
 - Materials represent raw/bulk stock and its storage location. PartInstance represents an individual finished or installed part and its physical location/state; readiness is derived separately.
 
@@ -75,6 +75,8 @@ The subsystem manager tracks ownership, mentor coverage, descriptions, hierarchy
 ## QA / Reports
 
 QA results and reports are a first-class domain view. Typed targets connect QA evidence to the owning Task, Robot entity, schedule record, manufacturing technical record, project, or other supported domain entity.
+
+Open a task’s QA report editor to preview the latest recorded work photo and choose **Use work photo**. This reuses the existing link without another upload. Changing tasks removes the attachment. Inspection notes and the result remain separate.
 
 QA results:
 

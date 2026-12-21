@@ -36,9 +36,13 @@ test("mentors can approve, order and locate a purchase by PO or tracking number"
     category: "hardware", reorderPoint: 25, location: "Fastener drawers", preferredVendorId: null, notes: "" } as const;
   const stockOrder = { ...basePurchase, materialId: long.id, quantity: 50 };
   const restock = renderHook(() => useMaterialsBrowse({
-    materials: [{ ...long, reorderPoint: 70.5 }], purchaseItems: [{ ...stockOrder, kind: "manufacturing-service" }],
+    materials: [{ ...long, reorderPoint: 70.5 }], purchaseItems: [{ ...stockOrder, kind: "manufacturing-service" }, { ...stockOrder, sourceReference: "Archive" }],
   }));
   expect(restock.result.current.rows[0].suggestedOrderQuantity).toBe(3);
+  const uncertain = renderHook(() => useMaterialsBrowse({
+    materials: [{ ...long, reorderPoint: 150 }], purchaseItems: [stockOrder, { ...stockOrder, id: "unknown", quantity: null }],
+  }));
+  expect(uncertain.result.current.rows[0]).toMatchObject({ openPurchaseCount: 2, openPurchaseQuantity: null, suggestedOrderQuantity: null });
   const pack = receiptPreview(stockOrder, long, "1", "25");
   expect(pack).toMatchObject({ quantity: 25, after: 93, outstanding: 25, valid: true });
   expect(pack).toEqual(receiptPreview(stockOrder, long, "25", null));
@@ -50,8 +54,10 @@ test("mentors can approve, order and locate a purchase by PO or tracking number"
   const partial = { ...stockOrder, receipts: [{ id: "receipt", quantity: 25, location: long.location, receivedAt: null, partInstanceIds: [] }] };
   const ship = jest.fn().mockResolvedValue(true);
   const { result, rerender } = renderHook((order: PurchaseItem) => usePurchaseEditor({
-    purchaseItems: [order], materials: [long], vendors: [], tasks: [], projects: [], workTypes: [], canMentorApprove: true, mutate: ship,
+    purchaseItems: [order], materials: [{ ...long, preferredVendorId: "preferred" }], vendors: [{ id: "preferred", name: "Preferred", website: null, isArchived: false }], tasks: [], projects: [], workTypes: [], canMentorApprove: true, mutate: ship,
   }), { initialProps: partial as PurchaseItem });
+  act(() => result.current.restock(uncertain.result.current.rows[0]));
+  expect(result.current.draft).toMatchObject({ quantity: "", vendorId: "preferred", amount: "" });
   act(() => result.current.open(partial));
   expect(result.current.locked).toBe(partial);
   expect(result.current.materialName).toBe(long.name);
