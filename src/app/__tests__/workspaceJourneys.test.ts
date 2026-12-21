@@ -3,7 +3,7 @@ import { act, fireEvent, render, renderAsync, waitFor } from "@testing-library/r
 import App from "../../../App";
 import { getWorkLogDraftOwnerKey } from "../appModel";
 import { isLocalDevAuthBypassEnabled } from "../../data/devAuthBypass";
-import { requestJson, resolveApiBaseUrl } from "../../data/api";
+import { ApiRequestError, requestJson, resolveApiBaseUrl } from "../../data/api";
 import { mecoSnapshot } from "../../data/__tests__/fixtures/mockData";
 import { LoginScreen } from "../components/LoginScreen";
 import { WorkspaceShell } from "../components/WorkspaceShell";
@@ -294,7 +294,7 @@ test("subject-only QA stays separate from task requests through retries and fail
   }
 });
 
-test("accepted milestone creation closes its draft when bootstrap refresh fails", async () => {
+test("accepted writes close drafts after failed refresh and stale purchase decisions refresh without replay", async () => {
   const view = render(createElement(App));
   await signIn();
   act(() => taskProps().openCreateMilestoneEditor());
@@ -304,6 +304,20 @@ test("accepted milestone creation closes its draft when bootstrap refresh fails"
   expect(request.mock.calls.filter(([, path, init]) => path === "/api/milestones" && init?.method === "POST")).toHaveLength(1);
   expect(view.queryByRole("button", { name: "Create milestone" })).toBeNull();
   expect(shell().syncError).toContain("Saved. Workspace refresh failed:");
+
+  failRefresh = false;
+  const order = { ...mecoSnapshot.purchaseItems[1], approvalStatus: "pending" as const, approvedAt: null, approvedById: null };
+  const path = "/api/purchases/" + order.id;
+  const previous = request.getMockImplementation()!;
+  request.mockImplementation(async (base, url, ...args) => {
+    if (url === path) throw new ApiRequestError("Review changed terms", 409, {});
+    const data = await previous(base, url, ...args);
+    return url === "/api/bootstrap" ? { ...data as object, purchaseItems: [{ ...order, quantity: 27 }] } : data;
+  });
+  await act(async () => { await screenProps().approvePurchaseItem(order, true); });
+  expect(screenProps().purchaseItems).toContainEqual(expect.objectContaining({ id: order.id, quantity: 27, approvalStatus: "pending" }));
+  expect(request.mock.calls.filter(([, url]) => url === path)).toHaveLength(1);
+  expect(shell().syncError).toContain("Review changed terms");
 });
 
 test("a successful old-session bootstrap cannot overwrite the newly signed-in workspace", async () => {
@@ -450,6 +464,10 @@ test("timer survives cancellation and local save failures until its own work log
     expect(view.getByText(/Add task before saving/)).toBeTruthy();
     fireEvent.press(view.getByRole("button", { name: "Task: No task" }));
     fireEvent.press(view.getByRole("button", { name: task.title }));
+    fireEvent.changeText(view.getByLabelText("Date (YYYY-MM-DD)"), "2026-02-30");
+    await act(async () => { fireEvent.press(view.getByRole("button", { name: "Create work log" })); });
+    expect(view.getByText(/a valid date/)).toBeTruthy();
+    fireEvent.changeText(view.getByLabelText("Date (YYYY-MM-DD)"), timer.workDate);
     storage.mockRejectedValueOnce(new Error("Storage full"));
     await act(async () => { fireEvent.press(view.getByRole("button", { name: "Create work log" })); });
     expect(view.getByLabelText("Notes").props.value).toBe("Timed work");

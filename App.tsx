@@ -95,6 +95,7 @@ import {
   getEmailCodeVerificationErrorMessage,
   getWorkLogDraftOwnerKey,
   hasRequiredEmailDomain,
+  isValidDateInput,
   normalizeRequiredEmailDomain,
   parseClientError,
   type BackendReachability,
@@ -134,7 +135,6 @@ import type { AppScreenProps, AttendanceStatus } from "./src/screens/types";
 import {
   enqueuePendingWorkLogDraft,
   isRecordedWorkLog,
-  reconcilePendingWorkLogDrafts,
   submittedByMember,
   removePendingWorkLogDraft,
 } from "./src/services/workLogDraftSync";
@@ -442,18 +442,18 @@ export default function App() {
       const task = workspace.getSnapshot().tasks.find((candidate) => candidate.id === draft.payload.taskId);
       if (task && draft.payload.date === localTodayDate()) await startTaskRef.current(task, { openWorkLog: false });
     }, (failure) => classifyMobileAuthError(failure, "authenticated") === "expired-session", getClientErrorMessage,
-    (error) => error instanceof ApiRequestError && error.status >= 400 && error.status < 500 && error.status !== 408 && error.status !== 409,
+    (error) => error instanceof ApiRequestError && error.status >= 400 && error.status < 500 && ![408, 409, 425, 429].includes(error.status),
     async (photo, taskId, isCurrent) => {
       const task = workspace.getSnapshot().tasks.find(item => item.id === taskId);
       if (!ownerKey || !task || task.projectId !== photo.projectId) throw new Error("Photo project changed.");
       return uploadPhoto(ownerKey, photo, body => authenticatedRequestJson<UploadTicket>(
         "/api/media/presign-upload", { method: "POST", body }, undefined, token,
       ), isCurrent);
+    }, async () => {
+      const payload = await refreshWorkspaceFromServer(token, workLogQueue.isActive);
+      return submittedByMember(payload.workLogs, submissionActor);
     });
     if (!result || !workLogQueue.isActive()) return null;
-    const payload = await refreshWorkspaceFromServer(token, workLogQueue.isActive);
-    if (!workLogQueue.isActive()) return null;
-    await workLogQueue.update((current) => reconcilePendingWorkLogDrafts(current, submittedByMember(payload.workLogs, submissionActor), ownerKey));
     return workLogQueue.getSnapshot().find((draft) => draft.status === "failed")?.error ?? null;
   }, [activeWorkLogDraftOwnerKey, workLogQueue, authenticatedRequestJson, workspace, refreshWorkspaceFromServer, submissionActor]);
 
@@ -825,7 +825,7 @@ export default function App() {
       if (mode === "retry-drafts" && workLogQueue.isActive()) await workLogQueue.retryFailedPhotos();
       const draftSyncError = await syncPendingWorkLogDrafts(apiToken, payload.workLogs);
       if (authSessionVersionRef.current !== version) return;
-      setBackendStatus(draftSyncError ? "offline" : "connected");
+      setBackendStatus("connected");
       setBackendReachability("reachable");
       setSyncError(draftSyncError);
     } catch (error) {
@@ -858,7 +858,7 @@ export default function App() {
         apiToken, payload.workLogs, activeWorkLogDraftOwnerKey,
       );
       if (authSessionVersionRef.current !== version) throw new SessionChangedError();
-      setBackendStatus(draftSyncError ? "offline" : "connected");
+      setBackendStatus("connected");
       setBackendReachability("reachable");
       setSyncError(draftSyncError);
     } catch (error) {
@@ -878,7 +878,20 @@ export default function App() {
       setSyncError(null);
 
       try {
-        const response = await authenticatedRequestJson<T>(path, init);
+        let response: T;
+        try {
+          response = await authenticatedRequestJson<T>(path, init);
+        } catch (error) {
+          if (!(error instanceof ApiRequestError && error.status === 409 && path.startsWith("/api/purchases/"))) throw error;
+          if (authSessionVersionRef.current !== version) return false;
+          // Refresh the terms for a new decision. Never replay the rejected approval.
+          await refreshWorkspaceFromServer(apiToken, undefined, version);
+          if (authSessionVersionRef.current !== version) return false;
+          setBackendStatus("connected");
+          setBackendReachability("reachable");
+          setSyncError(getClientErrorMessage(error));
+          return false;
+        }
         if (authSessionVersionRef.current !== version) return false;
         onAcknowledged?.(response);
         await completeMutation();
@@ -902,7 +915,8 @@ export default function App() {
       authenticatedRequestJson,
       completeMutation,
       endSessionForAuthFailure,
-      
+      apiToken,
+      refreshWorkspaceFromServer,
     ],
   );
 
@@ -1518,7 +1532,9 @@ export default function App() {
     const parsedHours = Number(workLogDraft.minutes.replace(",", ".")) / 60;
     const notes = workLogDraft.notes.trim();
 
+    const date = workLogDraft.date.trim() || localTodayDate();
     const missingFields = [
+      !isValidDateInput(date) ? "a valid date (YYYY-MM-DD)" : null,
       !workLogDraft.taskId || !taskById[workLogDraft.taskId] ? "task" : null,
       !Number.isFinite(parsedHours) || parsedHours < 1 / 60 ? "at least 1 minute" : null,
       participants.length === 0 ? "participants" : null,
@@ -1533,7 +1549,7 @@ export default function App() {
 
     const payload = {
       taskId: workLogDraft.taskId,
-      date: workLogDraft.date || localTodayDate(),
+      date,
       hours: parsedHours,
       participantIds: participants,
       notes,

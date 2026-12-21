@@ -5,6 +5,7 @@ import * as responsive from "../../ui/responsive";
 import { createElement } from "react";
 import type { PurchaseItem } from "../../types/domain";
 import type { AppScreenProps } from "../types";
+import { useMaterialsBrowse } from "../inventory/useMaterialsBrowse";
 import { usePurchaseBrowse } from "../inventory/usePurchaseBrowse";
 import { HomeScreen } from "../dashboard/HomeScreen";
 import { InventoryPurchasesScreen } from "../inventory/InventoryPurchasesScreen";
@@ -34,6 +35,10 @@ test("mentors can approve, order and locate a purchase by PO or tracking number"
   const long = { id: "mat-socket-1032", name: "10-32 x 2 in socket head screw", unit: "each", onHandQuantity: 68,
     category: "hardware", reorderPoint: 25, location: "Fastener drawers", preferredVendorId: null, notes: "" } as const;
   const stockOrder = { ...basePurchase, materialId: long.id, quantity: 50 };
+  const restock = renderHook(() => useMaterialsBrowse({
+    materials: [{ ...long, reorderPoint: 70.5 }], purchaseItems: [{ ...stockOrder, kind: "manufacturing-service" }],
+  }));
+  expect(restock.result.current.rows[0].suggestedOrderQuantity).toBe(3);
   const pack = receiptPreview(stockOrder, long, "1", "25");
   expect(pack).toMatchObject({ quantity: 25, after: 93, outstanding: 25, valid: true });
   expect(pack).toEqual(receiptPreview(stockOrder, long, "25", null));
@@ -57,6 +62,15 @@ test("mentors can approve, order and locate a purchase by PO or tracking number"
   expect(ship).toHaveBeenCalledWith("/api/purchases/" + partial.id + "/transition", {
     method: "POST", body: JSON.stringify({ trackingNumber: "BOX-901" }),
   });
+  rerender(item);
+  act(() => result.current.open(item));
+  rerender({ ...item, quantity: 27 });
+  expect(result.current.needsReview).toBe(true);
+  await act(async () => { await result.current.save(); });
+  expect(ship).toHaveBeenCalledTimes(1);
+  act(() => result.current.reload?.());
+  expect(result.current.needsReview).toBe(false);
+  expect(result.current.draft.quantity).toBe("27");
   const phone = responsive.getResponsiveMetrics(390);
   const metrics = jest.spyOn(responsive, "getResponsiveMetrics").mockReturnValue(phone);
   const unquoted = screen(item, true);

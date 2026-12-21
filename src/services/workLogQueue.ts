@@ -76,9 +76,9 @@ export function createWorkLogQueue(owner: string | null, storage: Storage = {
     return operation;
   };
   // Drafts are newest first for display. The last server append wins same-day handoffs.
-  function schedule(ids: Set<string>) {
+  function schedule(ids: Set<string>, pendingOnly = false) {
     for (const draft of [...drafts].reverse()) {
-      if (draft.ownerKey !== owner) continue;
+      if (draft.ownerKey !== owner || (pendingOnly && draft.status !== "pending")) continue;
       // Put explicitly retried drafts back before pending notes, even if the
       // current pass already visited their IDs before another upload started.
       if (draft.status === "pending") ids.delete(draft.id);
@@ -105,11 +105,11 @@ export function createWorkLogQueue(owner: string | null, storage: Storage = {
       isSessionError: (error: unknown) => boolean,
       message: (error: unknown) => string,
       wasRejected: (error: unknown) => boolean = () => false,
-      attachPhoto?: (photo: LocalPhoto, taskId: string, isCurrent: () => boolean) => Promise<string>) {
+      attachPhoto?: (photo: LocalPhoto, taskId: string, isCurrent: () => boolean) => Promise<string>,
+      refresh?: () => Promise<WorkLog[]>) {
       if (!isActive() || !owner) return null;
       if (syncIds) {
-        // Set iteration includes IDs appended while an earlier upload awaits its response.
-        schedule(syncIds);
+        schedule(syncIds, true);
         return null;
       }
       const ids = new Set<string>();
@@ -119,12 +119,28 @@ export function createWorkLogQueue(owner: string | null, storage: Storage = {
       try {
         await update((current) => reconcilePendingWorkLogDrafts(current, serverLogs, owner));
         schedule(ids);
-        for (const id of ids) {
-          if (!canContinue()) break;
+        let needsRefresh = false;
+        while (canContinue()) {
+          const id = ids.values().next().value;
+          if (id === undefined) {
+            if (!needsRefresh || !refresh) break;
+            needsRefresh = false;
+            const logs = await refresh();
+            if (!canContinue()) break;
+            await update(current => {
+              const remaining = reconcilePendingWorkLogDrafts(current, logs, owner);
+              return current.length === remaining.length ? current : remaining;
+            });
+            // A lost response can be confirmed by this refresh. Resume waiting
+            // handoffs without retrying failed writes in the same pass.
+            schedule(ids, true);
+            continue;
+          }
+          ids.delete(id);
           await update((current) => {
             const index = current.findIndex(candidate => candidate.id === id);
             const item = current[index];
-            if (!item || (item.localPhoto && item.status === "failed")) return current;
+            if (!item || (item.status === "failed" && (item.localPhoto || item.rejected))) return current;
             // A failed earlier note must not overwrite a newer one on its eventual retry.
             if (current.some((older, i) => i > index && older.ownerKey === owner &&
               older.payload.taskId === item.payload.taskId && older.payload.date === item.payload.date)) return current;
@@ -132,6 +148,7 @@ export function createWorkLogQueue(owner: string | null, storage: Storage = {
           });
           let draft = drafts.find((candidate) => candidate.id === id);
           if (!draft || draft.status !== "syncing" || !canContinue()) continue;
+          needsRefresh = true;
           let receipt;
           try {
             if (draft.localPhoto) {
