@@ -6,7 +6,7 @@ import type { Material, Project, PurchaseItem, Task, Vendor, WorkType } from "..
 import type { MaterialRollup } from "../../ui/types";
 
 type Shipping = Pick<PurchaseItem, "trackingNumber" | "trackingUrl" | "expectedDeliveryDate">;
-type Draft = { original?: Shipping; trackingNumber: string; trackingUrl: string; expectedDeliveryDate: string; title: string; taskId: string; kind: "cots-goods" | "manufacturing-service"; quantity: string; vendorId: string; amount: string; materialId: string };
+type Draft = { original?: PurchaseItem; trackingNumber: string; trackingUrl: string; expectedDeliveryDate: string; title: string; taskId: string; kind: "cots-goods" | "manufacturing-service"; quantity: string; vendorId: string; amount: string; materialId: string };
 function buildDraft(seed?: PurchaseItem): Draft {
   const quote = seed?.quotes.find((item) => item.id === seed.selectedQuoteId);
   return { original: seed, trackingNumber: seed?.trackingNumber ?? "", trackingUrl: seed?.trackingUrl ?? "", expectedDeliveryDate: seed?.expectedDeliveryDate ?? "",
@@ -81,7 +81,7 @@ export function usePurchaseEditor({ tasks, projects, workTypes, materials, vendo
     const updatedQuotes = !nextQuote ? quotes
       : vendorQuote ? quotes.map((quote) => quote.id === vendorQuote.id ? nextQuote : quote)
       : [...quotes, nextQuote];
-    const payload = { ...(editor.id ? {} : { taskId: editor.draft.taskId, kind: editor.draft.kind }),
+    const payload = { ...(editor.id ? { expected: editor.draft.original } : { taskId: editor.draft.taskId, kind: editor.draft.kind }),
       materialId: editor.draft.materialId || null, title: editor.draft.title.trim(), quantity,
       ...(quoteChanged ? { quotes: updatedQuotes, selectedQuoteId: quoteId } : {}),
       ...(editor.id ? {} : { partDefinitionId: null, approvalStatus: "pending", approvedById: null, approvedAt: null, purchaseOrderNumber: null, orderStatus: "not-ordered", finalCost: null, expectedDeliveryDate: null, trackingNumber: null, trackingUrl: null, orderedAt: null, deliveredAt: null }),

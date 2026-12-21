@@ -111,4 +111,4 @@ People owns the roster, attendance, availability, and individual workload. Teams
 
 Search Kanban by assignee or owner. Owner needed includes assigned tasks with no named owner. Photo links are visible on compact cards. Unlink uploaded photos before moving work logs between tasks. Unlinking leaves the file in team storage.
 
-Only pending, unordered purchase requests allow commercial edits. Countable stock such as screws requires whole quantities. Measured materials can receive partial units. Retry unconfirmed deliveries with the original details, or check history before discarding an unconfirmed retry.
+Only pending, unordered purchase requests allow commercial edits. Edits and approvals check the original terms. Reopen a changed request to review it before saving again. Countable stock such as screws requires whole quantities. Measured materials can receive partial units. Retry unconfirmed deliveries with the original details, or check history before discarding an unconfirmed retry.

@@ -1650,9 +1650,9 @@ export default function App() {
   });
 
   const approvePurchaseItem = async (item: PurchaseItem, approved: boolean) => {
-    await runMutation(`/api/purchases/${item.id}/approval`, {
-      method: "PUT",
-      body: JSON.stringify({ approvalStatus: approved ? "approved" : "rejected" }),
+    await runMutation(`/api/purchases/${item.id}`, {
+      method: "PATCH",
+      body: JSON.stringify({ expected: item, decision: approved ? "approved" : "rejected" }),
     });
   };
 
@@ -2131,7 +2131,7 @@ export default function App() {
             onClosePersonMenu={() => setIsPersonMenuVisible(false)}
             onOpenDeviceSessions={() => { void openDeviceSessions(); }}
             onOpenPersonMenu={() => setIsPersonMenuVisible(true)}
-            onRefresh={() => { void syncFromBackend(); }}
+            onRefresh={syncFromBackend}
             onRevokeAllDeviceSessions={() => { void revokeAllDeviceSessions(); }}
             onRevokeDeviceSession={(sessionId) => { void revokeDeviceSession(sessionId); }}
             onSelectTab={setActiveTab}

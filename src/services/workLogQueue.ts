@@ -78,7 +78,11 @@ export function createWorkLogQueue(owner: string | null, storage: Storage = {
   // Drafts are newest first for display. The last server append wins same-day handoffs.
   function schedule(ids: Set<string>) {
     for (const draft of [...drafts].reverse()) {
-      if (draft.ownerKey === owner) ids.add(draft.id);
+      if (draft.ownerKey !== owner) continue;
+      // Put explicitly retried drafts back before pending notes, even if the
+      // current pass already visited their IDs before another upload started.
+      if (draft.status === "pending") ids.delete(draft.id);
+      ids.add(draft.id);
     }
   }
   return {
@@ -127,12 +131,7 @@ export function createWorkLogQueue(owner: string | null, storage: Storage = {
             return markPendingWorkLogDraftSyncing(current, id);
           });
           let draft = drafts.find((candidate) => candidate.id === id);
-          if (!draft || draft.status !== "syncing" || !canContinue()) {
-            // An explicit retry can reschedule a skipped photo and its waiting notes
-            // while this pass is still uploading other tasks.
-            ids.delete(id);
-            continue;
-          }
+          if (!draft || draft.status !== "syncing" || !canContinue()) continue;
           let receipt;
           try {
             if (draft.localPhoto) {

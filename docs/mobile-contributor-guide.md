@@ -104,8 +104,8 @@ sessions restore only on the installation that created them.
 Upload drafts oldest first. If a draft fails, keep later entries for that task
 and day pending so the handoff remains chronological. Other tasks can sync.
 Only confirmed entries count toward tracked time and budget flags.
-Background refresh skips failed photo transfers. Retry sync from the failed
-drafts list explicitly includes those transfers.
+Background refresh skips failed photo transfers. Retry sync from the error
+banner or the failed drafts list explicitly includes those transfers.
 
 The app remains usable from last fetched data when the backend is offline.
 
