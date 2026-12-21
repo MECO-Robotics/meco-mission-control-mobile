@@ -151,7 +151,7 @@ export function TaskQueueCard({
     flags.overdue ? <StatusPill key="overdue" label="Overdue" value="critical" /> : null,
     flags["due-soon"] ? <StatusPill key="due-soon" label="Due soon" value="waiting" /> : null,
     flags["over-estimate"] ? <StatusPill key="over-estimate" label="Over estimate" value="critical" /> : null,
-    !isCompactLayout && flags.unassigned ? <StatusPill key="unassigned" label="Unassigned" value="warning" /> : null,
+    !isCompactLayout && flags.unassigned ? <StatusPill key="unassigned" label="Owner needed" value="warning" /> : null,
     flags["needs-fabrication"] ? <StatusPill key="fabrication" label="Manufacturing" value="waiting" /> : null,
     assignmentState.isClaimedByCurrentMember ? <StatusPill key="claimed-you" label="Yours" value="in-progress" /> : null,
     !isCompactLayout && assignmentState.isClaimedByOtherMember ? (
@@ -209,8 +209,8 @@ export function TaskQueueCard({
       {latest && <Text style={[styles.queueMetaLine, appResponsiveStyles.metaLine]} numberOfLines={showDetails ? undefined : 1}>
         Latest work note · {formatDate(latest.date)}{showDetails ? " · " + latest.notes : ""}
       </Text>}
+      {photo && <WorkPhotoLink url={photo.photoUrl} label={`View work photo · ${formatDate(photo.date)}`} />}
       {showDetails && <>
-        {photo && <WorkPhotoLink url={photo.photoUrl} label={`View work photo · ${formatDate(photo.date)}`} />}
         {part && <Text style={[styles.queueMetaLine, appResponsiveStyles.metaLine]}>
           Part {part.partNumber}{part.revision && " · Rev " + part.revision}
         </Text>}

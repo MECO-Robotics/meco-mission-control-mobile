@@ -108,3 +108,7 @@ The UI uses `AppThemeProvider` and app theme tokens from `src/theme.ts`, with au
 ## Team
 
 People owns the roster, attendance, availability, and individual workload. Teams manages arbitrary ResponsibleGroups and derives member capacity and task workload from the bootstrap data; group metrics are never stored separately.
+
+Search Kanban by assignee or owner. Owner needed includes assigned tasks with no named owner. Photo links are visible on compact cards. Unlink uploaded photos before moving work logs between tasks. Unlinking leaves the file in team storage.
+
+Only pending, unordered purchase requests allow commercial edits. Countable stock such as screws requires whole quantities. Measured materials can receive partial units. Retry unconfirmed deliveries with the original details, or check history before discarding an unconfirmed retry.

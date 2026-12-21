@@ -35,7 +35,7 @@ function ReceiptEditor({ item, owner, mutate, material, remaining, close }: Prop
   const [previous, setPrevious] = useState<PurchaseDelivery | null>();
   const [quantity, setQuantity] = useState(String(Math.min(1000, remaining)));
   const [packSize, setPackSize] = useState<string | null>(null);
-  const { stock, quantity: amount, valid, after, outstanding } = receiptPreview(item, material, quantity, packSize);
+  const { stock, quantity: amount, valid, after, outstanding, discrete } = receiptPreview(item, material, quantity, packSize);
   const fixedLocation = stock?.onHandQuantity ? stock.location.trim() : "";
   const [place, setPlace] = useState(stock?.location ?? "");
   const location = fixedLocation || place.trim();
@@ -98,8 +98,8 @@ function ReceiptEditor({ item, owner, mutate, material, remaining, close }: Prop
           setError("");
         }}>{packSize === null ? "Count full packs" : "Enter units instead"}</ActionButton>
       </>}
-      <ModalField label={packSize === null ? "Quantity received" : "Packs received"} placeholder="Actual delivery"
-        keyboardType={packSize === null ? "decimal-pad" : "number-pad"} value={quantity} onChangeText={setQuantity} />
+      <ModalField label={packSize === null ? (discrete ? "Whole units received" : "Quantity received") : "Packs received"} placeholder="Actual delivery"
+        keyboardType={packSize === null && !discrete ? "decimal-pad" : "number-pad"} value={quantity} onChangeText={setQuantity} />
       {packSize !== null && <ModalField label="Units per pack" placeholder="Check package label"
         keyboardType="number-pad" value={packSize} onChangeText={setPackSize} />}
       {stock && valid && <>

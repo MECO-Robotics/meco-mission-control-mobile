@@ -12,7 +12,7 @@ function queueProps(count: number) {
   }));
   return {
     activeResponsibleGroupLabel: "Robot Build", activeResponsibleGroupId: "robot-build", responsibleGroups: [{ id: "robot-build", seasonId: "season", name: "Robot Build", icon: "wrench", color: "#B45309", projectIds: ["robot-project"], workTypeIds: [], primaryMemberIds: [], memberIds: [], isArchived: false }],
-    appResponsiveStyles: {}, themeColors: {}, members: [{ id: "student", name: "Student" }], membersById: { student: { name: "Student" } },
+    appResponsiveStyles: {}, themeColors: {}, members: [{ id: "student", name: "Student" }], membersById: { student: { name: "Student" }, helper: { name: "Avery" } },
     assignmentFor: () => ({}), projectsById: {}, subsystems: [], subsystemsById: {},
     workTypesById: {}, mechanismsById: {}, milestonesById: {}, partInstancesById: {}, eventsById: {},
     tasks,
@@ -27,7 +27,7 @@ test("search and owner filters reset pagination and both reset controls restore 
   function Queue({ compact = false }: { compact?: boolean }) {
     const props = queueProps(40);
     const tasks = props.tasks.map(task => ({ ...task, isBlocked: true }));
-    tasks.push({ ...tasks[0], id: "other", title: "Another person's task", ownerId: "other" });
+    tasks.push({ ...tasks[0], id: "other", title: "Another person's task", ownerId: null, assigneeIds: ["helper"] });
     tasks[0].checklistItems = ["Check belt tension"];
     const log = { id: "log", taskId: "task-0", date: "2026-09-01", participantIds: [], hours: 1, notes: "First slot fits", photoUrl: "https://example.org/photo" };
     const queue = useTaskQueue({ tasks,
@@ -36,7 +36,7 @@ test("search and owner filters reset pagination and both reset controls restore 
         createdAt: "", updatedAt: "", reportId: "inspection", severity: "high", status: "open" }],
       activeResponsibleGroupId: props.activeResponsibleGroupId,
       responsibleGroups: props.responsibleGroups, purchaseTaskIds: new Set(),
-      canMentorApprove: false, taskLoggedHoursById: {}, membersById: {}, mechanismsById: {}, subsystemsById: {} });
+      canMentorApprove: false, taskLoggedHoursById: {}, membersById: props.membersById, mechanismsById: {}, subsystemsById: {} });
     return createElement(TaskQueueScreen, { ...props, queue, isCompactLayout: compact,
       assignmentFor: task => ({ ...props.assignmentFor(task), canRelease: task.id === "task-0" }),
     });
@@ -48,6 +48,7 @@ test("search and owner filters reset pagination and both reset controls restore 
   expect(view.getAllByText("Log work").length).toBeGreaterThan(0);
   expect(view.queryByText("Prepare robot hardware")).toBeNull();
   expect(view.queryByText("Release")).toBeNull();
+  expect(view.getByText(/View work photo · /)).toBeTruthy();
   fireEvent.press(view.getByRole("button", { name: "Details and actions for Measured task 0", expanded: false }));
   expect(view.getByText("Prepare robot hardware")).toBeTruthy();
   expect(view.getByText(/First slot fits/)).toBeTruthy();
@@ -61,6 +62,15 @@ test("search and owner filters reset pagination and both reset controls restore 
   view.rerender(createElement(Queue, { compact: false }));
   expect(view.getByText("- Check belt tension")).toBeTruthy();
   expect(view.queryByText("More")).toBeNull();
+  expect(view.getByText("Owner needed")).toBeTruthy();
+  fireEvent.press(view.getByText("Filters"));
+  fireEvent.changeText(view.getByPlaceholderText("Search tasks"), "Avery");
+  fireEvent.press(view.getByText("Done"));
+  expect(view.getByText("Another person's task")).toBeTruthy();
+  expect(view.queryByText("Measured task 0")).toBeNull();
+  fireEvent.press(view.getByText("Filters"));
+  fireEvent.press(view.getByText("Reset filters"));
+  fireEvent.press(view.getByText("Done"));
   fireEvent.press(view.getByRole("button", { name: "Next page" }));
   expect(view.queryByText("Measured task 0")).toBeNull();
   fireEvent.press(view.getByText("Filters"));

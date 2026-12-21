@@ -23,6 +23,7 @@ type WorkLogEditorModalProps = {
   onCancel: () => void;
   onSave: (uri?: string, remove?: boolean) => Promise<void>;
   attachment?: PendingWorkLogDraft;
+  syncedPhoto?: string;
   setWorkLogDraft: Dispatch<SetStateAction<WorkLogDraft>>;
   setWorkLogError: (value: string | null) => void;
   taskOptions: Option[];
@@ -35,6 +36,7 @@ type WorkLogEditorModalProps = {
 export function WorkLogEditorModal({
   appResponsiveStyles,
   attachment,
+  syncedPhoto,
   deleteWorkLogDraft,
   onCancel,
   onSave,
@@ -48,6 +50,7 @@ export function WorkLogEditorModal({
 }: WorkLogEditorModalProps) {
   const [capture, setCapture] = useState<string>();
   const [removed, setRemoved] = useState(false);
+  const uploadedPhoto = attachment?.payload.photoUrl || syncedPhoto;
   const uploading = capture || (!removed && attachment?.localPhoto);
   return (
     <EditorModal
@@ -149,12 +152,12 @@ export function WorkLogEditorModal({
         value={workLogDraft.notes}
       />
       {workLogEditorMode === "create" && <WorkPhotoCapture uri={capture} change={setCapture} />}
-      {!removed && (attachment?.localPhoto || attachment?.payload.photoUrl) && (
+      {!removed && (attachment?.localPhoto || uploadedPhoto) && (
         <ActionButton variant="quick" responsiveStyles={{}} onPress={() => setRemoved(true)}>
-          {attachment.localPhoto ? "Remove queued photo" : "Unlink uploaded photo"}
+          {attachment?.localPhoto ? "Remove queued photo" : "Unlink uploaded photo"}
         </ActionButton>
       )}
-      {removed && attachment?.payload.photoUrl && <Text>Unlinking keeps the uploaded file in team storage.</Text>}
+      {removed && uploadedPhoto && <Text>Unlinking keeps the uploaded file in team storage.</Text>}
       {uploading && <Text>Uploads when online. Anyone with the photo link can view it. Keep people and private details out of frame.</Text>}
     </EditorModal>
   );
