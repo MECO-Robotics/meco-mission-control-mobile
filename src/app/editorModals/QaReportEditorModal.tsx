@@ -1,3 +1,9 @@
+import { View } from "react-native";
+import type { WorkLog } from "../../types/domain";
+import { WorkPhotoLink } from "../../screens/worklogs/WorkPhotoLink";
+import { ActionButton } from "../../ui/ActionButton";
+import { formatDate } from "../../ui/helpers";
+import { styles } from "../../ui/styles";
 import { Callout } from "../../ui/Callout";
 import { ParticipantField } from "../../ui/editorFieldWidgets";
 import type { useQaReportEditor } from "./useQaReportEditor";
@@ -8,6 +14,7 @@ import { DropdownField, EditorModal, ModalField, ToggleField } from "../../ui/ui
 import type { ResponsiveScreenStyles } from "../../screens/types";
 
 type QaReportEditorModalProps = {
+  workPhoto?: WorkLog;
   appResponsiveStyles: Pick<ResponsiveScreenStyles, "calloutBody" | "calloutBox" | "calloutTitle">;
   editor: ReturnType<typeof useQaReportEditor>;
   taskOptions: Option[];
@@ -18,6 +25,7 @@ type QaReportEditorModalProps = {
 export function QaReportEditorModal({
   appResponsiveStyles,
   editor,
+  workPhoto,
   taskOptions,
   memberOptions,
   projectOptions,
@@ -42,7 +50,7 @@ export function QaReportEditorModal({
       {requestSubject ? <Callout title="QA request" body={requestSubject} responsiveStyles={appResponsiveStyles} /> : <DropdownField
         clearLabel="No task"
         label="Task"
-        onChange={(value) => updateDraft({ taskId: value })}
+        onChange={(taskId) => { if (taskId !== draft.taskId) updateDraft({ taskId, photoUrl: undefined }); }}
         options={taskOptions}
         placeholder="Select task"
         value={draft.taskId}
@@ -72,6 +80,13 @@ export function QaReportEditorModal({
         placeholder="Inspection result, evidence, and follow-up"
         value={draft.notes}
       />
+      {(draft.photoUrl || workPhoto?.photoUrl) && <View style={styles.quickActionRow}>
+        <WorkPhotoLink url={draft.photoUrl || workPhoto?.photoUrl} label={draft.photoUrl ? "View QA photo" : "View work photo"} />
+        <ActionButton variant="quick" responsiveStyles={{}}
+          onPress={() => updateDraft({ photoUrl: draft.photoUrl ? undefined : workPhoto?.photoUrl })}>
+          {draft.photoUrl ? "Remove QA photo" : "Use work photo · " + formatDate(workPhoto?.date ?? null)}
+        </ActionButton>
+      </View>}
       <ModalField
         label="Evidence / references"
         multiline

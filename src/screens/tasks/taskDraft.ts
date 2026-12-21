@@ -1,5 +1,5 @@
 import type { Mechanism, PartInstance, Task, TaskDependency, TaskPriority, TaskStatus } from "../../types/domain";
-import { localTodayDate, splitList } from "../../ui/helpers";
+import { localTodayDate } from "../../ui/helpers";
 
 export type TaskDependencyDraft<T extends TaskDependency = TaskDependency> = T extends TaskDependency ? Omit<T, "id" | "taskId" | "createdAt"> : never;
 
@@ -41,7 +41,7 @@ export function buildTaskDraft(seed?: Partial<Task>): TaskDraft {
     manufacturingDetails: seed?.manufacturingDetails ?? null,
     estimatedHours: typeof seed?.estimatedHours === "number" ? String(seed.estimatedHours) : "0",
     dependencies: [],
-    checklistItemsText: seed?.checklistItems?.join(", ") ?? "",
+    checklistItemsText: seed?.checklistItems?.join("\n") ?? "",
   };
 }
 
@@ -131,7 +131,7 @@ export function taskWriteFields(draft: TaskDraft, existing: Task | null | undefi
     ownerId: draft.ownerId || null, assigneeIds: draft.assigneeIds, requestedById: existing?.requestedById ?? null,
     mentorId: draft.mentorId || null, startDate: draft.startDate || null, dueDate: draft.dueDate || null, priority: draft.priority,
     ...(existing?.status === "unrecorded" && draft.status === "unrecorded" ? {} : { status: draft.status }),
-    checklistItems: splitList(draft.checklistItemsText),
+    checklistItems: draft.checklistItemsText.split(/[\r\n]+/).map(line => line.trim()).filter(Boolean),
     estimatedHours: Number(draft.estimatedHours), requiresDocumentation: existing?.requiresDocumentation ?? false,
     manufacturingDetails: draft.manufacturingDetails && {
       ...draft.manufacturingDetails,

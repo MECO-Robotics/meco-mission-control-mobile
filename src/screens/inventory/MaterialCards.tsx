@@ -60,10 +60,10 @@ const MaterialCard = memo(function MaterialCard(props: CardProps) {
           <Text style={[styles.queueRowTitle, appResponsiveStyles.rowTitle]}>{row.name}</Text>
           {compact && <Text style={[styles.queueMetaLine, appResponsiveStyles.metaLine]}>
             On hand {row.onHand ?? "Unknown"} {material?.unit}{material?.location ? ` · ${material.location}` : ""}
-            {row.openPurchaseCount > 0 ? ` · Open purchases ${row.openPurchaseCount}` : ""}
+            {row.openPurchaseCount > 0 ? ` · Open purchases ${row.openPurchaseCount}${row.openPurchaseQuantity === null ? " · quantity unknown" : ""}` : ""}
           </Text>}
           {(!compact || expanded) && <Text style={[styles.queueRowSubtitle, appResponsiveStyles.rowSubtitle]}>
-            {capitalize(row.category)} - vendor {row.vendor}
+            {capitalize(row.category)} · {material?.unit}
           </Text>}
         </View>
         {compact ? stock : actions}
@@ -71,10 +71,10 @@ const MaterialCard = memo(function MaterialCard(props: CardProps) {
       {compact && actions}
       {(!compact || expanded) && <>
         <Text style={[styles.queueMetaLine, appResponsiveStyles.metaLine]}>
-          {!compact && `On hand ${row.onHand ?? "Unknown"} | `}Reorder {row.reorderPoint ?? "Not set"} | Open demand {row.openDemand}
+          {!compact && `On hand ${row.onHand ?? "Unknown"} | `}Reorder {row.reorderPoint ?? "Not set"}{!compact && row.location ? " · " + row.location : ""}
         </Text>
         <Text style={[styles.queueMetaLine, appResponsiveStyles.metaLine]}>
-          Open purchases {row.openPurchaseQuantity} across {row.openPurchaseCount} request{row.openPurchaseCount === 1 ? "" : "s"} | Suggested restock {row.suggestedOrderQuantity ?? "Unknown"}
+          Open purchases {row.openPurchaseQuantity ?? "quantity unknown"} across {row.openPurchaseCount} request{row.openPurchaseCount === 1 ? "" : "s"} | Suggested restock {row.suggestedOrderQuantity ?? "Unknown"}
         </Text>
       </>}
       {props.canMentorApprove && props.purchaseItems.filter(item => item.materialId === row.id && !item.partDefinitionId && item.kind !== "manufacturing-service").map(item =>

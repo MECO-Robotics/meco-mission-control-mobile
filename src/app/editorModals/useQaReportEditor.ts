@@ -38,7 +38,7 @@ export function useQaReportEditor({ tasks, qaRequests, projects, membersById, si
   const needsProject = Boolean(activeQaRequestId && linkedQaRequest && !linkedQaRequest.projectId && !draft.taskId);
   const requestSubject = activeQaRequestId ? linkedQaRequest?.subject ?? "Selected QA request" : null;
 
-  const open = (taskId = tasks[0]?.id ?? "", requestId?: string) => {
+  const open = (taskId = "", requestId?: string) => {
     if (!canSubmitQa) return;
     const request = resolveActiveQaRequest(qaRequests, taskId, requestId);
     const participant = (request?.requestedById && membersById[request.requestedById]?.id) || signedInMemberId || "";
@@ -97,6 +97,7 @@ export function useQaReportEditor({ tasks, qaRequests, projects, membersById, si
         summary: linkedQaRequest?.subject ?? draft.notes.trim(),
         notes: draft.notes.trim(),
         evidenceNotes: draft.evidenceNotes.trim(),
+        photoUrl: draft.photoUrl,
         followUpTaskTitle: task && reviewed && draft.result !== "pass" ? draft.followUpTaskTitle.trim() : undefined,
         createdByMemberId: signedInMemberId,
         mentorId: linkedQaRequest?.mentorId ?? null,

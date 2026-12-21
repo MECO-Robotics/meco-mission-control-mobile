@@ -32,11 +32,10 @@ export type MaterialRollup = {
   category: Material["category"];
   onHand: number | null;
   reorderPoint: number | null;
-  openDemand: number;
+  location: string;
   openPurchaseCount: number;
-  openPurchaseQuantity: number;
+  openPurchaseQuantity: number | null;
   suggestedOrderQuantity: number | null;
-  vendor: string;
   stock: "low" | "ok" | "unknown";
 };
 
@@ -85,6 +84,7 @@ export type BlockerFilterMode =
   | "needs-purchase"
   | "unassigned";
 export type QaReportDraft = {
+  photoUrl?: string;
   projectId: string;
   taskId: string;
   participantIdsText: string;

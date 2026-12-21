@@ -1,11 +1,12 @@
 import { Callout } from "../../ui/Callout";
-import { useEffect, useState } from "react";
+import { ActionButton } from "../../ui/ActionButton";
+import { useState } from "react";
 import { View, type StyleProp, type TextStyle, type ViewStyle } from "react-native";
 
 import { Text } from "../../i18n";
 import { getHelpRequestValidationError } from "../../data/helpRequests";
 import { styles } from "../../ui/styles";
-import { DropdownField, EditorModal, ModalField, StatusPill } from "../../ui/ui";
+import { DropdownField, EditorModal, ModalField } from "../../ui/ui";
 import type { Option } from "../../ui/types";
 
 export type NeedHelpSubmitInput = {
@@ -20,7 +21,7 @@ export function NeedHelpModal({
   mentorOptions,
   onCancel,
   onSubmit,
-  visible,
+  latestNote,
 }: {
   appResponsiveStyles: {
     calloutBody: StyleProp<TextStyle>;
@@ -33,21 +34,11 @@ export function NeedHelpModal({
   mentorOptions: Option[];
   onCancel: () => void;
   onSubmit: (input: NeedHelpSubmitInput) => Promise<boolean>;
-  visible: boolean;
+  latestNote?: string;
 }) {
   const [reason, setReason] = useState("");
   const [mentorId, setMentorId] = useState(defaultMentorId);
   const [error, setError] = useState<string | null>(null);
-
-  useEffect(() => {
-    if (!visible) {
-      return;
-    }
-
-    setReason("");
-    setMentorId(defaultMentorId);
-    setError(null);
-  }, [defaultMentorId, visible]);
 
   const submit = async () => {
     const input = { reason, mentorId };
@@ -75,16 +66,15 @@ export function NeedHelpModal({
       onSave={submit}
       saveLabel="Request help"
       title="Need help"
-      visible={visible}
+      visible
     >
-      <View style={styles.queueRowHeader}>
-        <View style={styles.queueRowPrimaryText}>
-          <Text style={[styles.queueRowSubtitle, appResponsiveStyles.rowSubtitle]}>
-            {contextTitle}
-          </Text>
-        </View>
-        <StatusPill label="Requested" value="requested" />
-      </View>
+      <Text style={[styles.queueRowSubtitle, appResponsiveStyles.rowSubtitle]}>{contextTitle}</Text>
+      {latestNote && !reason && <View style={styles.quickActionRow}>
+        <ActionButton variant="quick" responsiveStyles={{}} onPress={() => {
+          setError(null);
+          setReason(latestNote);
+        }}>Use latest work note</ActionButton>
+      </View>}
       {error ? (
         <Callout
           responsiveStyles={appResponsiveStyles}

@@ -2062,6 +2062,7 @@ export default function App() {
         />
 
         <QaReportEditorModal
+          workPhoto={taskQueue.workPhotoFor(qaEditor.draft.taskId)}
           editor={qaEditor}
           memberOptions={memberOptions}
           appResponsiveStyles={appResponsiveStyles}

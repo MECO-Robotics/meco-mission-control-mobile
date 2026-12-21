@@ -54,8 +54,9 @@ test("saving after a project change rejects stale people until eligible current-
   act(() => result.current.openCreateTaskEditor());
   expect(result.current.taskDraft.subsystemIds).toEqual(["current"]);
   act(() => result.current.openEditTaskEditor({
-    ...task, assigneeIds: ["current-owner", "returning"], subsystemIds: ["current"], mechanismIds: ["arm"], partInstanceIds: ["p1", "p2"], workstreamIds: ["current-stream"],
+    ...task, checklistItems: ["Cut, drill", "Check fit"], assigneeIds: ["current-owner", "returning"], subsystemIds: ["current"], mechanismIds: ["arm"], partInstanceIds: ["p1", "p2"], workstreamIds: ["current-stream"],
   }));
+  expect(result.current.taskDraft.checklistItemsText).toBe("Cut, drill\nCheck fit");
   act(() => result.current.selectProject(project.id));
   expect(result.current.taskDraft.partInstanceIds).toEqual(["p1", "p2"]);
   act(() => result.current.selectProject(otherSeasonProject.id));
@@ -65,7 +66,7 @@ test("saving after a project change rejects stale people until eligible current-
   expect(result.current.subsystemOptions.map((item) => item.id)).toEqual(["past"]);
   act(() => result.current.selectSubsystem("past"));
   act(() => result.current.setTaskDraft((draft) => ({
-    ...draft, title: "Robot work", summary: "",
+    ...draft, title: "Robot work", summary: "", checklistItemsText: "Cut, drill\r\nCheck fit\n\n Check fit ",
     ownerId: "current-owner", mentorId: "current-mentor",
   })));
 
@@ -80,6 +81,7 @@ test("saving after a project change rejects stale people until eligible current-
   expect(update).toBeTruthy();
   expect(JSON.parse(update.init.body as string)).toMatchObject({
     ownerId: "past-owner", mentorId: "past-mentor", projectId: otherSeasonProject.id, assigneeIds: ["returning"],
+    checklistItems: ["Cut, drill", "Check fit", "Check fit"],
     subsystemIds: ["past"], mechanismIds: [], partInstanceIds: [], workstreamIds: [],
   });
 });
