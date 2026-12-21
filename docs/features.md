@@ -33,7 +33,7 @@ Work logs capture hours, participants, task linkage, and notes. The screen suppo
 When the backend is unreachable, newly created work logs are saved as
 XChaCha20-Poly1305 encrypted, account-bound local drafts. Same-account drafts are
 retained for seven days across logout and retry during normal workspace sync.
-Choose **Review failed drafts** to inspect failures across the account even when search or subsystem filters hide them. **Retry sync** also retries failed photo uploads. Background refresh skips those photos. Drafts sync oldest first per task and date. Only confirmed work contributes to logged hours. **Back to logs** restores the previous list, including its search, subsystem, and sort settings.
+Choose **Review failed drafts** to inspect failures across the account even when search or subsystem filters hide them. **Retry sync** also retries failed photo uploads. Background refresh skips those photos. Correct or delete drafts rejected by the server before they can sync. A confirmed lost reply releases waiting notes in the same sync. Drafts sync oldest first per task and date. Only confirmed work contributes to logged hours. **Back to logs** restores the previous list, including its search, subsystem, and sort settings.
 Only mentors/admins may edit or delete a work log after it reaches the server.
 
 Start the work timer from **Work logs → Add**. Pause for a break, then choose **Resume** to continue the same timer or **Log Time** to record the accumulated hours. The timer survives an app restart. Pauses do not count toward logged time or the 30, 60, and 90 minute reminders, which require notification permission.
@@ -111,4 +111,4 @@ People owns the roster, attendance, availability, and individual workload. Teams
 
 Search Kanban by assignee or owner. Owner needed includes assigned tasks with no named owner. Photo links are visible on compact cards. Unlink uploaded photos before moving work logs between tasks. Unlinking leaves the file in team storage.
 
-Only pending, unordered purchase requests allow commercial edits. Edits and approvals check the original terms. Reopen a changed request to review it before saving again. Countable stock such as screws requires whole quantities. Measured materials can receive partial units. Retry unconfirmed deliveries with the original details, or check history before discarding an unconfirmed retry.
+Only pending, unordered purchase requests allow commercial edits. Edits and approvals check the original terms. A conflict refreshes the list without replaying approval. In an open editor, discard the stale draft to review the latest terms before editing again. Restock suggestions round up for countable items. Countable stock such as screws requires whole quantities. Measured materials can receive partial units. Retry unconfirmed deliveries with the original details, or check history before discarding an unconfirmed retry.

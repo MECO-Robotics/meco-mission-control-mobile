@@ -31,6 +31,9 @@ export function usePurchaseEditor({ tasks, projects, workTypes, materials, vendo
   const receivesParts = editor.draft.kind !== "manufacturing-service" && Boolean(existing?.partDefinitionId);
   const wholeQuantity = receivesParts || isCountable(material);
   const locked = existing && (existing.approvalStatus !== "pending" || existing.orderStatus !== "not-ordered" || existing.receipts?.length) ? existing : null;
+  const original = editor.draft.original;
+  const needsReview = !!editor.id && (!existing || (original?.approvalStatus === "pending" &&
+    original.orderStatus === "not-ordered" && JSON.stringify(original) !== JSON.stringify(existing)));
   const canTrack = canMentorApprove && locked?.approvalStatus === "approved" && locked.orderStatus !== "cancelled";
   const previousQuote = existing?.quotes.find((quote) => quote.id === existing.selectedQuoteId);
   const quoteForVendor = (vendorId: string) => previousQuote?.vendorId === vendorId ? previousQuote : existing?.quotes.find((quote) => quote.vendorId === vendorId);
@@ -40,6 +43,7 @@ export function usePurchaseEditor({ tasks, projects, workTypes, materials, vendo
     editor.updateDraft({ vendorId, amount: quote?.amount ? String(quote.amount.amount) : "" });
   };
   const save = async () => {
+    if (needsReview) return;
     if (locked) {
       if (!canTrack) return;
       const changes: Partial<Shipping> = {};
@@ -92,6 +96,7 @@ export function usePurchaseEditor({ tasks, projects, workTypes, materials, vendo
   const deletePurchase = async () => { if (!editor.id || !canMentorApprove) return; const ok = await mutate(`/api/purchases/${editor.id}`, { method: "DELETE" }); complete(ok, "Could not confirm the purchase item was deleted."); };
   return {
     ...editor, open, restock, selectVendor, save, deletePurchase, wholeQuantity,
+    needsReview, reload: existing ? () => open(existing) : null,
     receivesParts, locked, canTrack, materialName: material?.name,
     linkedTaskTitle: tasks.find((task) => task.id === editor.draft.taskId)?.title,
     canManageProtectedFields: canMentorApprove,

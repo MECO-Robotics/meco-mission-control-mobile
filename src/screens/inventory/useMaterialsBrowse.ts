@@ -3,7 +3,7 @@ import { useMemo } from "react";
 import type { Material, PurchaseItem } from "../../types/domain";
 import type { MaterialRollup } from "../../ui/types";
 
-import { normalizeQuantity, purchaseQuantities } from "./purchaseQuantities";
+import { isCountable, normalizeQuantity, purchaseQuantities } from "./purchaseQuantities";
 
 type Filters = { search: string; category: string; stock: string };
 type InventoryKind = "materials" | "tools";
@@ -23,7 +23,7 @@ export function useMaterialsBrowse({ materials, purchaseItems, kind = "materials
     const rows: MaterialRollup[] = [];
     const incoming = new Map<string, { count: number; quantity: number }>();
     for (const item of purchaseItems) {
-      if (!item.materialId || item.approvalStatus === "rejected" || item.orderStatus === "cancelled") continue;
+      if (!item.materialId || item.kind !== "cots-goods" || item.partDefinitionId || item.approvalStatus === "rejected" || item.orderStatus === "cancelled") continue;
       const { remaining } = purchaseQuantities(item);
       if (remaining === 0 || (item.orderStatus === "delivered" && remaining === null)) continue;
       const totals = incoming.get(item.materialId) ?? { count: 0, quantity: 0 };
@@ -35,6 +35,8 @@ export function useMaterialsBrowse({ materials, purchaseItems, kind = "materials
     for (const material of materials) {
       const totals = incoming.get(material.id);
       const openPurchaseQuantity = normalizeQuantity(totals?.quantity ?? 0);
+      const shortage = material.onHandQuantity === null || material.reorderPoint === null ? null
+        : Math.max(0, normalizeQuantity(material.reorderPoint - normalizeQuantity(material.onHandQuantity + openPurchaseQuantity)));
       rows.push({
         id: material.id,
         name: material.name,
@@ -44,9 +46,7 @@ export function useMaterialsBrowse({ materials, purchaseItems, kind = "materials
         openDemand: 0,
         openPurchaseCount: totals?.count ?? 0,
         openPurchaseQuantity,
-        suggestedOrderQuantity: material.onHandQuantity === null || material.reorderPoint === null
-          ? null
-          : Math.max(0, normalizeQuantity(material.reorderPoint - normalizeQuantity(material.onHandQuantity + openPurchaseQuantity))),
+        suggestedOrderQuantity: shortage !== null && isCountable(material) ? Math.ceil(shortage) : shortage,
         vendor: "See purchasing records",
         stock: material.onHandQuantity === null || material.reorderPoint === null
           ? "unknown"

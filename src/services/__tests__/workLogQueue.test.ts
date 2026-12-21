@@ -77,4 +77,23 @@ test("offline photo failure requires confirmation, then lost log response reuses
   expect(reopened.getSnapshot()).toEqual([]);
   expect(sent).toEqual(["Original", "Repaired"]);
   expect(onUploaded).toHaveBeenCalledTimes(1);
+
+  const failed = jest.fn(async () => { throw new Error("Invalid date"); });
+  await reopened.update(current => enqueuePendingWorkLogDraft(current, payload, new Date(), { ownerKey: owner }).drafts);
+  const reject = () => reopened.sync([], failed, onUploaded, () => false, String, () => true);
+  await reject();
+  await reject();
+  expect(failed).toHaveBeenCalledTimes(1);
+  expect(reopened.getSnapshot()[0]).toMatchObject({ status: "failed", rejected: true });
+  await reopened.update(current => current.map(draft => ({ ...draft, status: "pending", rejected: undefined })));
+  const first = reopened.getSnapshot()[0].id;
+  await reopened.update(current => enqueuePendingWorkLogDraft(current, { ...payload, notes: "Follow up" }, new Date(), { ownerKey: owner }).drafts);
+  const attempts: string[] = [];
+  await reopened.sync([], async draft => {
+    attempts.push(draft.payload.notes);
+    if (draft.id === first) throw new Error("Reply lost");
+  }, onUploaded, () => false, String, undefined, undefined,
+  async () => [{ ...payload, id: "saved", submissionId: first }]);
+  expect(attempts).toEqual(["Original", "Follow up"]);
+  expect(reopened.getSnapshot()).toEqual([]);
 });

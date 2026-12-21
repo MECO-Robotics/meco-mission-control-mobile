@@ -8,6 +8,11 @@ type Props = { editor: ReturnType<typeof usePurchaseEditor>; appResponsiveStyles
 export function PurchaseEditorModal({ editor, appResponsiveStyles }: Props) {
   const { draft, id, visible, error, close, save, deletePurchase, updateDraft, taskOptions, vendorOptions, materialOptions, canManageProtectedFields } = editor;
   const { locked } = editor;
+  if (editor.needsReview) return <EditorModal title="Purchase changed" visible={visible} onCancel={close}
+    onSave={editor.reload ?? close} saveLabel={editor.reload ? "Discard draft and review latest" : "Close"}>
+    <Text>{editor.reload ? "Someone changed this request. Review the latest terms before editing." : "This request is no longer available."}</Text>
+    <Text>{draft.title} · Draft quantity {draft.quantity}</Text>
+  </EditorModal>;
   if (locked) return <EditorModal onCancel={close} onDelete={canManageProtectedFields && !locked.receipts?.length ? deletePurchase : undefined}
     onSave={editor.canTrack ? save : close} saveLabel={editor.canTrack ? "Save shipping" : "Done"} title={locked.title} visible={visible}>
     {error && <Text>{error}</Text>}
