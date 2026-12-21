@@ -1,5 +1,6 @@
 import { createElement } from "react";
 import { fireEvent, render } from "@testing-library/react-native";
+import { ScheduleAgendaScreen } from "../ScheduleAgendaScreen";
 import { ScheduleCalendarScreen } from "../ScheduleCalendarScreen";
 import { buildScheduleEntries } from "../../../app/appModel";
 import { localTodayDate } from "../../../ui/helpers";
@@ -118,8 +119,15 @@ test("search and owner filters reset pagination and both reset controls restore 
     description: "Bring intake jig", date: localTodayDate(), startAt: null, endAt: null,
   }], [], []);
   const calendar = render(createElement(ScheduleCalendarScreen, {
-    ...queueProps(0), events, projects: [], tasks: [makeTask({ dueDate: "2001-02-03" })],
+    ...queueProps(0), events, projects: [], tasks: [makeTask({ id: "old", title: "Previous season", dueDate: "2001-02-03" })],
   }));
   expect(calendar.getByText(/Room 12/)).toBeTruthy();
   expect(calendar.getByText("Bring intake jig")).toBeTruthy();
+  calendar.unmount();
+  const agenda = render(createElement(ScheduleAgendaScreen, {
+    ...queueProps(0), events, projects: [], tasks: [makeTask({ id: "elsewhere", title: "Unrelated", dueDate: localTodayDate() })],
+    milestoneSearch: "room 12", milestoneSortField: "startDateTime", milestoneSortOrder: "asc", milestoneTypeFilter: "all", isCompactLayout: true,
+  }));
+  expect(agenda.getByText("Bring intake jig")).toBeTruthy();
+  expect(agenda.queryByText("Unrelated")).toBeNull();
 });

@@ -4,16 +4,12 @@ import { isMemberInProjectSeason } from "../../data/taskPeople";
 import { Text } from "../../i18n";
 import type { Meeting } from "../../types/domain";
 import { ActionButton } from "../../ui/ActionButton";
-import { localTodayDate } from "../../ui/helpers";
+import { localDay, localTodayDate } from "../../ui/helpers";
 import { DropdownField, EditorModal, ModalField, ToggleField } from "../../ui/ui";
 import type { AppScreenProps } from "../types";
 
 type Selection = Record<string, { previousHours: number | null; hours?: string }>;
 type Props = Pick<AppScreenProps, "meetings" | "attendanceRecords" | "seasons" | "members" | "canMentorApprove" | "mutate" | "appResponsiveStyles" | "syncError">;
-
-function localDay(instant: Date) {
-  return new Date(instant.getTime() - instant.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
-}
 
 function meetingDay(meeting: Meeting) {
   const start = new Date(meeting.startAt || meeting.date + "T12:00:00");
