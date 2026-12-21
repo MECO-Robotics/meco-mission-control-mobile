@@ -6,6 +6,7 @@ import { StatusBar } from "expo-status-bar";
 import { Text } from "../../i18n";
 import type { AppThemeColors, AppThemeName } from "../../theme";
 import type { MobileDeviceSessionSummary } from "../../types/domain";
+import type { AppScreenProps } from "../../screens/types";
 import type { ViewTab } from "../../ui/types";
 import { getResponsiveMetrics } from "../../ui/responsive";
 import { styles } from "../../ui/styles";
@@ -27,7 +28,7 @@ type WorkspaceShellProps = {
   onClosePersonMenu: () => void;
   onOpenDeviceSessions: () => void;
   onOpenPersonMenu: () => void;
-  onRefresh: () => void;
+  onRefresh: AppScreenProps["syncFromBackend"];
   onRevokeAllDeviceSessions: () => void;
   onRevokeDeviceSession: (id: string) => void;
   onSelectTab: (view: ViewTab) => void;
@@ -83,7 +84,7 @@ export function WorkspaceShell(props: WorkspaceShellProps) {
         onScroll={(event) => { scrollPositions.current[activeTab] = event.nativeEvent.contentOffset.y; }}>
         {props.syncError ? <View style={[styles.calloutBox, { backgroundColor: colors.surface }]}>
           <Text style={{ color: colors.ink }}>{props.syncError}</Text>
-          <Pressable accessibilityRole="button" onPress={props.onRefresh} style={local.action}>
+          <Pressable accessibilityRole="button" onPress={() => props.onRefresh("retry-drafts")} style={local.action}>
             <Text style={{ color: colors.blue }}>Retry sync</Text>
           </Pressable>
         </View> : null}

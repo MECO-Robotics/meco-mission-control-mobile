@@ -334,7 +334,7 @@ test("a successful old-session bootstrap cannot overwrite the newly signed-in wo
     return originalRequest(base, path, ...rest);
   });
   let refreshing!: Promise<void>;
-  act(() => { refreshing = shell().onRefresh() as unknown as Promise<void>; });
+  act(() => { refreshing = shell().onRefresh(); });
   await waitFor(() => expect(respond).toBeDefined());
   await act(async () => { await shell().onSignOut(); });
   await signIn();

@@ -32,8 +32,9 @@ test("offline photo failure requires confirmation, then lost log response reuses
   const photoUrl = "https://photos.test/work.jpg";
   const ticket = { method: "PUT", uploadUrl: "https://upload.test/signed", publicUrl: photoUrl };
   const sign = jest.fn(async (_body: string) => ticket)
-    .mockRejectedValueOnce(new Error("Media storage is not configured."));
-  const post = jest.fn(async () => { throw new Error("Reply lost"); });
+    .mockRejectedValueOnce(new Error("Media storage is not configured."))
+    .mockRejectedValueOnce(new Error("Transfer interrupted"));
+  const post = jest.fn(async (): Promise<{ replayed: boolean }> => { throw new Error("Reply lost"); });
   const sync = () => queue.sync([], post, onUploaded, () => false, String, undefined,
     (photo, _task, active) => uploadPhoto(owner, photo, sign, active));
   await sync();
@@ -44,14 +45,21 @@ test("offline photo failure requires confirmation, then lost log response reuses
   await queue.update(current => enqueuePendingWorkLogDraft(current, { ...payload, notes: "Repaired" }, new Date(), { ownerKey: owner }).drafts);
   await sync();
   expect(post).not.toHaveBeenCalled();
+  // Retry while an independent task is uploading after the photo failed again.
+  await queue.update(current => enqueuePendingWorkLogDraft(current, { ...payload, taskId: "other" }, new Date(), { ownerKey: owner }).drafts);
+  post.mockImplementationOnce(async () => {
+    await queue.retryFailedPhotos();
+    await sync();
+    return { replayed: true };
+  });
   await queue.retryFailedPhotos();
   await sync();
-  expect(JSON.parse(sign.mock.calls[1][0])).toMatchObject({ sizeBytes: 12345, projectId: "robot", contentType: "image/jpeg" });
+  expect(JSON.parse(sign.mock.calls[2][0])).toMatchObject({ sizeBytes: 12345, projectId: "robot", contentType: "image/jpeg" });
   expect(mockUpload).toHaveBeenCalledWith(ticket.uploadUrl, {
     httpMethod: "PUT", sessionType: "foreground", headers: { "Content-Type": "image/jpeg" },
   });
   expect(mockDelete).toHaveBeenCalledTimes(1);
-  expect(post).toHaveBeenCalledTimes(1);
+  expect(post).toHaveBeenCalledTimes(2);
   expect(JSON.stringify(queue.getSnapshot())).not.toContain(ticket.uploadUrl);
   expect(queue.getSnapshot()[1]).toMatchObject({ id, status: "failed" });
   queue.dispose();
