@@ -108,6 +108,11 @@ test("mentors can approve, order and locate a purchase by PO or tracking number"
   fireEvent.press(home.getByRole("checkbox", { name: /Sam/ }));
   expect(home.getByLabelText("Daily hours for Sam").props.value).toBe("1");
   expect(home.getByLabelText("Daily hours for Ash").props.value).toBe("2");
+  fireEvent.changeText(home.getByLabelText("Default hours for new entries"), "2.5");
+  expect(home.getByLabelText("Daily hours for Sam").props.value).toBe("1");
+  expect(home.getByLabelText("Daily hours for Ash").props.value).toBe("2.5");
+  fireEvent.changeText(home.getByLabelText("Daily hours for Ash"), "2");
+  fireEvent.changeText(home.getByLabelText("Default hours for new entries"), "3");
   fireEvent.changeText(home.getByLabelText("Daily hours for Sam"), "3");
   const confirm = () => act(async () => { fireEvent.press(home.getByText("Save daily totals (2)")); });
   await confirm();
@@ -121,14 +126,16 @@ test("mentors can approve, order and locate a purchase by PO or tracking number"
   home.rerender(rollCall(1));
   fireEvent.press(home.getByRole("checkbox", { name: /Sam/ }));
   home.rerender(rollCall(2));
-  await confirm();
+  expect(home.getByText(/Sam · Deselect/)).toBeTruthy();
+  await act(async () => { fireEvent.press(home.getByText("Save daily totals (1)")); });
   expect(mutate).toHaveBeenCalledTimes(1);
   fireEvent.press(home.getByRole("checkbox", { name: /Sam/ }));
   fireEvent.press(home.getByRole("checkbox", { name: /Sam/ }));
   expect(home.getByLabelText("Daily hours for Sam").props.value).toBe("2");
-  await confirm();
+  await act(async () => { fireEvent.press(home.getByText("Save daily totals (1)")); });
+  expect(JSON.parse(mutate.mock.calls[1][1].body).entries).toEqual([{ memberId: "ash", previousHours: null, totalHours: 2 }]);
   expect(mutate).toHaveBeenCalledTimes(2);
-  expect(home.queryByText("Save daily totals (2)")).toBeNull();
+  expect(home.queryByText("Save daily totals (1)")).toBeNull();
 
   const pending = screen(quoted, true);
   expect(pending.getByText("Approve")).toBeTruthy();

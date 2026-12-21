@@ -8,7 +8,7 @@ import { localTodayDate } from "../../ui/helpers";
 import { DropdownField, EditorModal, ModalField, ToggleField } from "../../ui/ui";
 import type { AppScreenProps } from "../types";
 
-type Selection = Record<string, { previousHours: number | null; hours: string }>;
+type Selection = Record<string, { previousHours: number | null; hours?: string }>;
 type Props = Pick<AppScreenProps, "meetings" | "attendanceRecords" | "seasons" | "members" | "canMentorApprove" | "mutate" | "appResponsiveStyles" | "syncError">;
 
 function localDay(instant: Date) {
@@ -52,6 +52,7 @@ type Day = NonNullable<ReturnType<typeof meetingDay>>;
 function RollCall({ day, close, picker, attendanceRecords, members, mutate, syncError, appResponsiveStyles }: Props & {
   day: Day; close: () => void; picker: React.ReactNode;
 }) {
+  const [defaultHours, setDefaultHours] = useState(day.hours);
   const [selected, setSelected] = useState<Selection>({});
   const [failed, setFailed] = useState(false);
   const totals = new Map<string, number | undefined>();
@@ -60,28 +61,31 @@ function RollCall({ day, close, picker, attendanceRecords, members, mutate, sync
   }
   const roster = members.filter(member => isMemberInProjectSeason(member, day.seasonId))
     .sort((a, b) => a.name.localeCompare(b.name));
-  const entries = Object.entries(selected).map(([memberId, { previousHours, hours }]) => ({
+  const entries = Object.entries(selected).map(([memberId, { previousHours, hours = defaultHours }]) => ({
     memberId, previousHours, totalHours: hours.trim() ? Number(hours.replace(",", ".")) : NaN,
   }));
+  const changes = entries.filter(entry => entry.totalHours !== entry.previousHours);
   const unavailable = entries.filter(row => !roster.some(member => member.id === row.memberId));
   const changed = unavailable.length > 0 || entries.some(row =>
     (totals.has(row.memberId) ? totals.get(row.memberId) : null) !== row.previousHours);
   const invalid = entries.some(({ totalHours, previousHours }) => !Number.isFinite(totalHours) ||
     totalHours > 24 || totalHours < 0 || (totalHours === 0 && previousHours === null));
   const save = async () => {
-    if (!entries.length) return close();
     if (changed || invalid) return;
+    if (!changes.length) return close();
     const ok = await mutate("/api/meetings/" + encodeURIComponent(day.id) + "/attendance", {
       method: "POST", body: JSON.stringify({ date: day.date, startOffsetMinutes: day.startOffsetMinutes,
-        currentOffsetMinutes: -new Date().getTimezoneOffset(), entries }),
+        currentOffsetMinutes: -new Date().getTimezoneOffset(), entries: changes }),
     });
     if (ok) close();
     else setFailed(true);
   };
   return <EditorModal visible title="Attendance" onCancel={close} onSave={save}
-    saveLabel={entries.length ? "Save daily totals (" + entries.length + ")" : "Done"}>
+    saveLabel={changes.length ? "Save daily totals (" + changes.length + ")" : "Done"}>
     {entries.length ? <Text>{day.name}</Text> : picker}
     <Text>Select attendees and review total hours across all meetings that day.</Text>
+    {roster.some(member => !totals.has(member.id)) && <ModalField label="Default hours for new entries"
+      keyboardType="decimal-pad" placeholder="Hours" value={defaultHours} onChangeText={setDefaultHours} />}
     {unavailable.length > 0 ? <ActionButton variant="quick" responsiveStyles={appResponsiveStyles} onPress={() => {
       const next = { ...selected };
       for (const { memberId } of unavailable) delete next[memberId];
@@ -100,12 +104,13 @@ function RollCall({ day, close, picker, attendanceRecords, members, mutate, sync
         <ToggleField role="checkbox" label={name + (hours === undefined ? "" : " · " + hours + " h recorded")}
           value={!!row} onToggle={checked => {
             const next = { ...selected };
-            if (checked) next[id] = { previousHours: hours ?? null, hours: hours === undefined ? day.hours : String(hours) };
+            if (checked) next[id] = { previousHours: hours ?? null, hours: hours?.toString() };
             else delete next[id];
             setSelected(next);
             setFailed(false);
           }} />
-        {row && <ModalField label={"Daily hours for " + name} placeholder="Hours" value={row.hours} keyboardType="decimal-pad"
+        {row && (duplicate || row.previousHours !== (hours ?? null)) ? <Text>{name} · Deselect to review the new total.</Text>
+          : row && <ModalField label={"Daily hours for " + name} placeholder="Hours" value={row.hours ?? defaultHours} keyboardType="decimal-pad"
           onChangeText={value => setSelected({ ...selected, [id]: { ...row, hours: value } })} />}
       </View>;
     })}

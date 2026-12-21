@@ -3,7 +3,7 @@ import { Pressable, View } from "react-native";
 
 import { Text } from "../../i18n";
 import type { ScheduleEntry } from "../../app/appModel";
-import { formatDateTime } from "../../ui/helpers";
+import { formatDate, formatDateTime, localTodayDate } from "../../ui/helpers";
 import { styles } from "../../ui/styles";
 import { ActionButton } from "../../ui/ActionButton";
 import { EmptyState, WorkspacePanel } from "../../ui/ui";
@@ -25,19 +25,28 @@ function localDate(value: string) {
   return /^\d{4}-\d{2}-\d{2}$/.test(value) ? new Date(`${value}T12:00:00`) : new Date(value);
 }
 
-function monthStartFor(entries: ScheduleEntry[], tasks: Task[]) {
-  const firstDate = [...entries.map((entry) => entry.startDateTime), ...tasks.map((task) => task.dueDate)].filter((value): value is string => value !== null).map(localDate).filter((date) => !Number.isNaN(date.getTime())).sort((a, b) => a.getTime() - b.getTime())[0];
-  const date = firstDate ?? new Date();
-  return new Date(date.getFullYear(), date.getMonth(), 1);
+function scheduleTime(value: string) {
+  return value.length === 10 ? formatDate(value) : formatDateTime(value);
 }
 
 export function ScheduleCalendarScreen({ appResponsiveStyles, events, tasks, membersById, projects, openCreateMilestoneEditor, openEditMilestoneEditor }: Props) {
   const { colors } = useAppTheme();
-  const [visibleMonth, setVisibleMonth] = useState(() => monthStartFor(events, tasks));
+  const entriesByDate = useMemo(() => events.reduce<Record<string, ScheduleEntry[]>>((grouped, entry) => {
+    const date = localDate(entry.startDateTime);
+    if (!Number.isNaN(date.getTime())) (grouped[dateKey(date)] ??= []).push(entry);
+    return grouped;
+  }, {}), [events]);
+  const tasksByDate = useMemo(() => tasks.reduce<Record<string, Task[]>>((grouped, task) => {
+    if (task.dueDate) (grouped[task.dueDate.slice(0, 10)] ??= []).push(task);
+    return grouped;
+  }, {}), [tasks]);
   const [selectedDate, setSelectedDate] = useState(() => {
-    const firstDate = [...events.map((entry) => entry.startDateTime), ...tasks.map((task) => task.dueDate)].filter((value): value is string => value !== null).map(localDate).filter((date) => !Number.isNaN(date.getTime())).sort((a, b) => a.getTime() - b.getTime())[0];
-    return dateKey(firstDate ?? new Date());
+    const today = localTodayDate();
+    const dates = [...Object.keys(entriesByDate), ...Object.keys(tasksByDate)].sort();
+    return dates.find(date => date >= today) ?? dates.at(-1) ?? today;
   });
+  const selectedMonth = selectedDate.slice(0, 7);
+  const visibleMonth = useMemo(() => localDate(selectedMonth + "-01"), [selectedMonth]);
   const days = useMemo(() => {
     const firstDay = visibleMonth.getDay();
     const count = new Date(visibleMonth.getFullYear(), visibleMonth.getMonth() + 1, 0).getDate();
@@ -46,25 +55,15 @@ export function ScheduleCalendarScreen({ appResponsiveStyles, events, tasks, mem
       return day < 1 || day > count ? null : new Date(visibleMonth.getFullYear(), visibleMonth.getMonth(), day);
     });
   }, [visibleMonth]);
-  const entriesByDate = useMemo(() => events.reduce<Record<string, ScheduleEntry[]>>((grouped, entry) => {
-    const date = new Date(entry.startDateTime);
-    if (!Number.isNaN(date.getTime())) (grouped[dateKey(date)] ??= []).push(entry);
-    return grouped;
-  }, {}), [events]);
-  const tasksByDate = useMemo(() => tasks.reduce<Record<string, Task[]>>((grouped, task) => {
-    if (task.dueDate) (grouped[task.dueDate.slice(0, 10)] ??= []).push(task);
-    return grouped;
-  }, {}), [tasks]);
   const selectedEntries = entriesByDate[selectedDate] ?? [];
 
   const changeMonth = (delta: number) => {
     const nextMonth = new Date(visibleMonth.getFullYear(), visibleMonth.getMonth() + delta, 1);
-    setVisibleMonth(nextMonth);
     setSelectedDate(dateKey(nextMonth));
   };
 
   return (
-    <WorkspacePanel title="Schedule calendar" subtitle="Meetings, events, and milestones retain their own record identities." actions={
+    <WorkspacePanel title="Schedule calendar" actions={
       <ActionButton onPress={openCreateMilestoneEditor} variant="primary" responsiveStyles={appResponsiveStyles}>Add milestone</ActionButton>
     }>
       <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 8, marginBottom: 12 }}>
@@ -98,7 +97,11 @@ export function ScheduleCalendarScreen({ appResponsiveStyles, events, tasks, mem
       {selectedEntries.length || tasksByDate[selectedDate]?.length ? <>{selectedEntries.map((entry) => {
         const content = <View style={[styles.queueRowCard, appResponsiveStyles.rowCard]}>
           <Text style={[styles.queueRowTitle, appResponsiveStyles.rowTitle]}>{entry.title}</Text>
-          <Text style={[styles.queueRowSubtitle, appResponsiveStyles.rowSubtitle]}>{entry.recordType} · {entry.type} · {formatDateTime(entry.startDateTime)}</Text>
+          <Text selectable style={[styles.queueRowSubtitle, appResponsiveStyles.rowSubtitle]}>
+            {entry.recordType} · {entry.type} · {scheduleTime(entry.startDateTime)}{entry.endAt ? " – " + scheduleTime(entry.endAt) : ""}
+            {entry.location ? " · " + entry.location : ""}
+          </Text>
+          {!!entry.description && <Text selectable>{entry.description}</Text>}
         </View>;
         return entry.recordType === "milestone"
           ? <Pressable key={`${entry.recordType}:${entry.id}`} onPress={() => openEditMilestoneEditor(entry)}>{content}</Pressable>
