@@ -11,7 +11,7 @@ import { getTaskStartActionLabel } from "../../data/taskAssignment";
 import { styles } from "../../ui/styles";
 import { getQaReviewTaskId, isActiveQaRequest } from "../../app/appModel";
 import { StatusPill } from "../../ui/ui";
-import type { DomainReference, ReadinessStatus, RiskSource, Task } from "../../types/domain";
+import type { DomainReference, ReadinessStatus, Risk, RiskSource, Task } from "../../types/domain";
 import type { TaskScreenProps } from "./taskScreenTypes";
 
 type TaskQueueCardContext = Pick<TaskScreenProps,
@@ -22,7 +22,7 @@ type TaskQueueCardContext = Pick<TaskScreenProps,
   | "partInstancesById" | "partDefinitionsById" | "qaRequests" | "qaReports" | "releaseTask"
   | "requestTaskQa" | "startTask" | "subsystemsById"
   | "taskById" | "taskDependencies" | "themeColors"
-  | "risks" | "setActiveTab"
+  | "risks" | "setActiveTab" | "responsibleGroups"
 >;
 
 type TaskQueueCardActions = {
@@ -44,7 +44,7 @@ function isBelowRequiredReadiness(current: ReadinessStatus | undefined, required
 
 export function TaskQueueCard({
   task,
-  indicators: { flags, loggedHours, latest, openFindings },
+  indicators: { flags, loggedHours, latest, photo, openFindings },
   context,
   actions,
 }: {
@@ -90,7 +90,9 @@ export function TaskQueueCard({
   const showDetails = !isCompactLayout || expanded;
   const { onOpenHelpRequest, onOpenQaReview, onOpenReassign } = actions;
   const subsystemName = subsystemsById[(task.subsystemIds[0] ?? "")]?.name ?? "Unknown";
-  const ownerName = task.ownerId ? (membersById[task.ownerId]?.name ?? "Unassigned") : "Unassigned";
+  const responsible = (row: Task) => row.ownerId ? membersById[row.ownerId]?.name ?? "Unknown owner"
+    : row.assigneeIds.length ? "Assigned to " + row.assigneeIds.map(id => membersById[id]?.name ?? "Unknown member").join(", ") : "Unassigned";
+  const ownerName = responsible(task);
   const workTypeName = workTypesById[task.workTypeId]?.name ?? "Unknown work type";
   const mechanismName = task.mechanismIds[0]
     ? (mechanismsById[task.mechanismIds[0]]?.name ?? "Unknown mechanism")
@@ -116,6 +118,9 @@ export function TaskQueueCard({
     if (reference.kind === "task") return reference.id === task.id;
     return reference.kind === "task-dependency" && taskDependencyIds.has(reference.id);
   };
+  const riskOwner = (risk: Risk) => (risk.ownerMemberId && membersById[risk.ownerMemberId]?.name) ||
+    context.responsibleGroups.find(group => group.id === risk.ownerGroupId)?.name ||
+    (risk.ownerMemberId || risk.ownerGroupId ? "Unknown owner" : "Unassigned");
   const linkedRisks = risks.filter(risk => risk.mitigationTaskId === task.id ||
     matchesTaskOrDependency(risk.source) || risk.relatedTargets.some(matchesTaskOrDependency));
   const blockingRisks = linkedRisks.filter(risk => risk.status !== "resolved" && risk.blocksWork &&
@@ -205,12 +210,12 @@ export function TaskQueueCard({
         Latest work note · {formatDate(latest.date)}{showDetails ? " · " + latest.notes : ""}
       </Text>}
       {showDetails && <>
-        <WorkPhotoLink url={latest?.photoUrl} />
+        {photo && <WorkPhotoLink url={photo.photoUrl} label={`View work photo · ${formatDate(photo.date)}`} />}
         {part && <Text style={[styles.queueMetaLine, appResponsiveStyles.metaLine]}>
           Part {part.partNumber}{part.revision && " · Rev " + part.revision}
         </Text>}
         {mitigations.map(risk => <View key={risk.id}>
-          <Text style={[styles.queueRowTitle, appResponsiveStyles.rowTitle]}>This task addresses · {risk.title}</Text>
+          <Text style={[styles.queueRowTitle, appResponsiveStyles.rowTitle]}>This task addresses · {risk.title} · {riskOwner(risk)}</Text>
           <Text style={[styles.queueMetaLine, appResponsiveStyles.metaLine]}>{risk.detail}</Text>
         </View>)}
         {findings.map(finding => <Text key={finding.id} style={[styles.queueMetaLine, appResponsiveStyles.metaLine]}>
@@ -224,29 +229,33 @@ export function TaskQueueCard({
           {showDetails && openDependencies.length > 0 ? (
             <Text style={[styles.calloutBody, appResponsiveStyles.calloutBody]}>Review the unresolved hard dependency.</Text>
           ) : null}
-          {blockingRisks.length > 0 ? blockingRisks.map((risk) => (
-            <View key={risk.id}>
-              <Text style={[styles.calloutTitle, appResponsiveStyles.calloutTitle]}>{risk.title}</Text>
+          {blockingRisks.length > 0 ? blockingRisks.map((risk) => {
+            const followup = risk.mitigationTaskId && risk.mitigationTaskId !== task.id ? taskById[risk.mitigationTaskId] : undefined;
+            return <View key={risk.id}>
+              <Text style={[styles.calloutTitle, appResponsiveStyles.calloutTitle]}>{risk.title} · {riskOwner(risk)}</Text>
+              {followup && <Text style={[styles.calloutBody, appResponsiveStyles.calloutBody]}>
+                Follow-up · {followup.title} · {responsible(followup)}
+              </Text>}
               {showDetails && <Text style={[styles.calloutBody, appResponsiveStyles.calloutBody]}>{risk.detail}</Text>}
-            </View>
-          )) : openDependencies.length === 0 ? (
+            </View>;
+          }) : openDependencies.length === 0 ? (
             <Text style={[styles.calloutBody, appResponsiveStyles.calloutBody]}>No linked blocker details are available.</Text>
           ) : null}
           {actionableDependency || blockingRisks.length > 0 ? <View style={styles.quickActionRow}>
-            <ActionButton onPress={() => {
+            {blockingRisks.length > 0 && <ActionButton onPress={() => setActiveTab("work-risks")} variant="quick" responsiveStyles={appResponsiveStyles}>View risks</ActionButton>}
+            {actionableDependency && <ActionButton onPress={() => {
               const dependency = actionableDependency;
-              if (!dependency) setActiveTab("work-risks");
-              else if (dependency.kind === "task") {
+              if (dependency.kind === "task") {
                 const blockingTask = taskById[dependency.refId];
                 if (blockingTask) openEditTaskEditor(blockingTask);
               } else if (dependency.kind === "part-instance") {
                 if (partInstancesById[dependency.refId]) setActiveTab("resources-parts");
               } else if (milestonesById[dependency.refId]) setActiveTab("work-schedule");
             }} variant="quick" responsiveStyles={appResponsiveStyles}>
-              {actionableDependency?.kind === "task" ? "Open blocking task"
-                : actionableDependency?.kind === "part-instance" ? "View part inventory"
-                  : actionableDependency?.kind === "milestone" ? "View schedule" : "View blocking risk"}
-            </ActionButton>
+              {actionableDependency.kind === "task" ? "Open blocking task"
+                : actionableDependency.kind === "part-instance" ? "View part inventory"
+                  : "View schedule"}
+            </ActionButton>}
           </View> : null}
         </View>
       ) : null}
@@ -265,7 +274,7 @@ export function TaskQueueCard({
             {openDependencies.map((dependency) => {
               if (dependency.kind === "task") {
                 const blockingTask = taskById[dependency.refId];
-                const dependencyOwner = blockingTask?.ownerId ? (membersById[blockingTask.ownerId]?.name ?? "Unassigned") : "Unassigned";
+                const dependencyOwner = blockingTask ? responsible(blockingTask) : "Unavailable";
                 const dependencySubsystem = blockingTask ? subsystemsById[(blockingTask.subsystemIds[0] ?? "")]?.name ?? "Unknown subsystem" : "Unavailable";
                 return (
                   <Pressable key={dependency.id} onPress={() => { if (blockingTask) openEditTaskEditor(blockingTask); }}

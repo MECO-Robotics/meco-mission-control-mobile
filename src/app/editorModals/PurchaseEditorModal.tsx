@@ -14,12 +14,14 @@ export function PurchaseEditorModal({ editor, appResponsiveStyles }: Props) {
       <Text>Procurement Task: {editor.linkedTaskTitle}</Text>
     </> : <>
       <DropdownField label="Kind" onChange={(kind) => {
-        if (kind !== draft.kind) updateDraft({ kind: kind as typeof draft.kind, taskId: "" });
+        if (kind !== draft.kind) updateDraft({ kind: kind as typeof draft.kind, taskId: "", materialId: "" });
       }} options={[{ id: "cots-goods", name: "COTS goods" }, { id: "manufacturing-service", name: "Outsourced manufacturing service" }]} value={draft.kind} />
       <DropdownField label="Procurement Task" onChange={(taskId) => updateDraft({ taskId })} options={taskOptions} placeholder={taskOptions.length ? "Select Task" : "No eligible tasks"} value={draft.taskId} />
     </>}
     <ModalField label="Item" onChangeText={(title) => updateDraft({ title })} placeholder="Item or service" value={draft.title} />
-    <DropdownField clearLabel="No material" label="Material" onChange={(materialId) => updateDraft({ materialId })} options={materialOptions} placeholder="Select material" value={draft.materialId} />
+    {editor.wholeQuantity ? <Text>Receipts add individual parts.</Text> : draft.kind === "cots-goods" &&
+      (editor.lockedDestination !== null ? <Text>Receipt destination · {editor.lockedDestination}</Text> :
+      <DropdownField clearLabel="No stock update" label="Receive into material stock" onChange={(materialId) => updateDraft({ materialId })} options={materialOptions} placeholder="Select material" value={draft.materialId} />)}
     <DropdownField clearLabel="No vendor quote" label="Quoted vendor" onChange={editor.selectVendor} options={vendorOptions} placeholder="Select vendor" value={draft.vendorId} />
     <ModalField label={editor.wholeQuantity ? "Quantity (whole parts, minimum 1)" : "Quantity (minimum 1)"} keyboardType={editor.wholeQuantity ? "number-pad" : "decimal-pad"} onChangeText={(quantity) => updateDraft({ quantity })} placeholder="1" value={draft.quantity} />
     <ModalField label="Quote amount" keyboardType="decimal-pad" onChangeText={(amount) => updateDraft({ amount })} placeholder="0.00" value={draft.amount} />

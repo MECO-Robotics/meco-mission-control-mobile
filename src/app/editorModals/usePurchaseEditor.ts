@@ -24,6 +24,7 @@ export function usePurchaseEditor({ tasks, projects, workTypes, materials, vendo
       projects.some((project) => project.id === task.projectId && project.projectType === "robot");
   });
   const wholeQuantity = editor.draft.kind !== "manufacturing-service" && Boolean(existing?.partDefinitionId);
+  const materialLocked = Boolean(existing?.receipts?.length);
   const previousQuote = existing?.quotes.find((quote) => quote.id === existing.selectedQuoteId);
   const quoteForVendor = (vendorId: string) => previousQuote?.vendorId === vendorId ? previousQuote : existing?.quotes.find((quote) => quote.vendorId === vendorId);
   const selectVendor = (vendorId: string) => {
@@ -40,7 +41,7 @@ export function usePurchaseEditor({ tasks, projects, workTypes, materials, vendo
     if (wholeQuantity && !Number.isSafeInteger(quantity)) { setError("Enter a whole number of parts."); return; }
     if (amount !== null && (!Number.isFinite(amount) || amount < 0)) { setError("Enter a nonnegative quote amount."); return; }
     if (editor.draft.vendorId && !vendors.some((vendor) => vendor.id === editor.draft.vendorId)) { setError("Choose a known vendor."); return; }
-    if (editor.draft.materialId && !materials.some((material) => material.id === editor.draft.materialId)) { setError("Choose a known material."); return; }
+    if (!materialLocked && editor.draft.materialId && !materials.some((material) => material.id === editor.draft.materialId)) { setError("Choose a known material."); return; }
     const vendorId = editor.draft.vendorId;
     if (amount !== null && !vendorId) { setError("Choose the vendor for this quote amount."); return; }
     const vendorQuote = quoteForVendor(vendorId);
@@ -54,7 +55,8 @@ export function usePurchaseEditor({ tasks, projects, workTypes, materials, vendo
     const updatedQuotes = !nextQuote ? quotes
       : vendorQuote ? quotes.map((quote) => quote.id === vendorQuote.id ? nextQuote : quote)
       : [...quotes, nextQuote];
-    const payload = { ...(editor.id ? {} : { taskId: editor.draft.taskId, kind: editor.draft.kind }), materialId: editor.draft.materialId || null, title: editor.draft.title.trim(), quantity,
+    const payload = { ...(editor.id ? {} : { taskId: editor.draft.taskId, kind: editor.draft.kind }),
+      ...(materialLocked ? {} : { materialId: editor.draft.materialId || null }), title: editor.draft.title.trim(), quantity,
       ...(quoteChanged ? { quotes: updatedQuotes, selectedQuoteId: quoteId } : {}),
       ...(editor.id ? {} : { partDefinitionId: null, approvalStatus: "pending", approvedById: null, approvedAt: null, purchaseOrderNumber: null, orderStatus: "not-ordered", finalCost: null, expectedDeliveryDate: null, trackingNumber: null, trackingUrl: null, orderedAt: null, deliveredAt: null }),
     };
@@ -64,6 +66,8 @@ export function usePurchaseEditor({ tasks, projects, workTypes, materials, vendo
   const deletePurchase = async () => { if (!editor.id || !canMentorApprove) return; const ok = await mutate(`/api/purchases/${editor.id}`, { method: "DELETE" }); complete(ok, "Could not confirm the purchase item was deleted."); };
   return {
     ...editor, open, restock, selectVendor, save, deletePurchase, wholeQuantity,
+    lockedDestination: materialLocked ? (existing?.materialId
+      ? materials.find(row => row.id === existing.materialId)?.name ?? "Unavailable material" : "No stock update") : null,
     linkedTaskTitle: tasks.find((task) => task.id === editor.draft.taskId)?.title,
     canManageProtectedFields: canMentorApprove,
     taskOptions: eligibleTasks.map((task) => ({ id: task.id, name: task.title })),
