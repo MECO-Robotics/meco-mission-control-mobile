@@ -68,7 +68,7 @@ export function WorkspaceShell(props: WorkspaceShellProps) {
   }, [activeTab, onSelectTab]);
 
   return (
-    <SafeAreaView style={[styles.safeArea, { backgroundColor: colors.canvas }]}>
+    <SafeAreaView edges={["top", "left", "right"]} style={[styles.safeArea, { backgroundColor: colors.canvas }]}>
       <StatusBar style={props.themeMode === "dark" ? "light" : "dark"} />
       <View style={[local.header, { borderBottomColor: colors.border }, isCompact && local.phoneHeader]}>
         {isCompact && tabs ? tabs : <View style={[local.title, isCompact && { paddingLeft: 12 }]}>

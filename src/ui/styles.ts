@@ -1,3 +1,4 @@
+import { expressive } from "./responsive";
 import { Platform, StyleSheet } from "react-native";
 
 import {
@@ -106,7 +107,7 @@ export const styles = StyleSheet.create({
     backgroundColor: colors.surface,
     padding: spacing.sm,
     ...shadows.card,
-    ...(Platform.OS === "android" && { elevation: 0, borderWidth: 0, borderRadius: radii.xl }),
+    ...(expressive && { elevation: 0, borderWidth: 0, borderRadius: radii.xl }),
   },
   panelHeader: {
     flexDirection: "row",

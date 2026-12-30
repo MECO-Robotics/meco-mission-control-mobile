@@ -60,21 +60,26 @@ export function DeviceSessionsModal({
               <Text style={[styles.overlaySubtitle, { color: themeColors.subtleText }]}>No active device sessions.</Text>
             ) : null}
 
-          {sessions.map((session) => (
-            <View key={session.id} style={settingsRowStyle(themeColors)}>
-              <View>
-                <Text style={[styles.settingsRowTitle, { color: themeColors.ink }]}>
-                  {session.deviceName?.trim() || "Mobile device"}{session.current ? " (this device)" : ""}
-                </Text>
-                <Text style={[styles.overlaySubtitle, { color: themeColors.subtleText }]}>Last used {formatLastUsed(session.lastUsedAt)}</Text>
+            {sessions.map((session) => (
+              <View key={session.id} style={settingsRowStyle(themeColors)}>
+                <View style={{ flex: 1 }}>
+                  <Text style={[styles.settingsRowTitle, { color: themeColors.ink }]}>
+                    {session.deviceName?.trim() || "Mobile device"}{session.current ? " (this device)" : ""}
+                  </Text>
+                  <Text style={[styles.overlaySubtitle, { color: themeColors.subtleText }]}>Last used {formatLastUsed(session.lastUsedAt)}</Text>
+                </View>
+                <Pressable accessibilityRole="button" style={styles.overlayHeaderAction} onPress={() => onRevoke(session.id)}>
+                  <Text style={[styles.settingsRowValue, { color: themeColors.orangeInk }]}>Revoke</Text>
+                </Pressable>
               </View>
             ))}
 
-          {sessions.length > 0 ? (
-            <Pressable accessibilityRole="button" onPress={onRevokeAll} style={settingsRowStyle(themeColors)}>
-              <Text style={[styles.settingsRowTitle, { color: themeColors.orangeInk }]}>Sign out all devices</Text>
-            </Pressable>
-          ) : null}
+            {sessions.length > 0 ? (
+              <Pressable accessibilityRole="button" onPress={onRevokeAll} style={settingsRowStyle(themeColors)}>
+                <Text style={[styles.settingsRowTitle, { color: themeColors.orangeInk }]}>Sign out all devices</Text>
+              </Pressable>
+            ) : null}
+          </ScrollView>
         </Pressable>
       </Pressable>
     </Modal>

@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState, type ReactNode } from "react"
 import { Platform, Pressable, ScrollView, useWindowDimensions, View } from "react-native";
 
 import { Text } from "../i18n";
-import { getResponsiveMetrics, scaleFont } from "./responsive";
+import { expressive, getResponsiveMetrics, scaleFont } from "./responsive";
 import { styles } from "./styles";
 import { useAppTheme } from "./themeContext";
 
@@ -109,7 +109,7 @@ export function SectionTabs<T extends string>({
                   justifyContent: "center",
                 },
                 isActive && [styles.sectionTabActive, { backgroundColor: themeColors.navySurface }],
-                Platform.OS === "android" && { borderRadius: isActive ? 24 : 14, borderWidth: 0 },
+                expressive && { borderRadius: isActive ? 24 : 14, borderWidth: 0 },
               ]}
             >
               <Text

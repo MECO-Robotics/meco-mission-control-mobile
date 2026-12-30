@@ -28,13 +28,16 @@ export function PersonMenu(props: Props) {
   return <Modal animationType="slide" onRequestClose={props.onClose} visible={props.visible}
     supportedOrientations={["portrait", "landscape-left", "landscape-right"]} transparent>
     <Pressable onPress={props.onClose} style={styles.overlayScrim}>
-      <Pressable onPress={() => undefined} style={[styles.overlayCard, { backgroundColor: colors.surface, borderColor: colors.border, maxHeight: "90%" }]}>
+      <Pressable onPress={() => undefined} style={[styles.overlayCard, { backgroundColor: colors.surface, borderColor: colors.border }]}>
         <ScrollView>
           <Text accessibilityRole="header" style={[styles.overlayTitle, { color: colors.ink }]}>Account</Text>
           <Text style={[styles.overlaySubtitle, { color: colors.subtleText }]}>{props.syncStatusLabel}</Text>
           <View style={{ gap: spacing.xs, marginTop: spacing.sm }}>{actions.map((action) => <Pressable key={action.label} accessibilityRole="button" onPress={action.onPress}
-            style={[settingsRowStyle(colors), { minHeight: 48 }]}>
-            <Text style={{ color: colors.ink }}>{action.label}</Text>
+            android_ripple={{ color: colors.rowTint }}
+            style={({ pressed }) => [settingsRowStyle(colors), { minHeight: 50, justifyContent: "flex-start", overflow: "hidden" },
+              pressed && { backgroundColor: colors.rowTint }]}>
+            <SymbolView name={action.icon} tintColor={"destructive" in action ? colors.orangeInk : colors.navyInk} size={20} />
+            <Text style={{ color: colors.ink, flexShrink: 1, fontWeight: "500" }}>{action.label}</Text>
           </Pressable>)}</View>
         </ScrollView>
       </Pressable>

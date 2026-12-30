@@ -1,6 +1,7 @@
-import { Platform, Pressable, type PressableProps, type StyleProp, type TextStyle, type ViewStyle } from "react-native";
+import { Pressable, type PressableProps, type StyleProp, type TextStyle, type ViewStyle } from "react-native";
 
 import { Text } from "../i18n";
+import { expressive } from "./responsive";
 import { useAppTheme } from "./themeContext";
 import { styles } from "./styles";
 
@@ -25,7 +26,6 @@ export function ActionButton({
   responsiveStyles: ActionStyles;
 }) {
   const { colors, mode } = useAppTheme();
-  const material = Platform.OS === "android";
   const primary = variant === "primary";
   const buttonStyle = variant === "primary" ? "primaryAction" : "quickActionButton";
   const labelStyle = variant === "primary" ? "primaryActionLabel" : "quickActionButtonLabel";
@@ -36,8 +36,8 @@ export function ActionButton({
         { overflow: "hidden" },
         !!icon && { flexDirection: "row", gap: 6, flexGrow: 1 },
         primary && mode === "dark" && { backgroundColor: colors.navyInk },
-        material && !primary && { backgroundColor: colors.navySurface, borderWidth: 0, borderRadius: 16 },
-        pressed && (material ? { borderRadius: 10 } : { opacity: 0.7 }),
+        expressive && !primary && { backgroundColor: colors.navySurface, borderWidth: 0, borderRadius: 16 },
+        pressed && (expressive ? { borderRadius: 10 } : { opacity: 0.7 }),
       ]}>
       {icon}
       <Text style={[styles[labelStyle], { flexShrink: 1, textAlign: "center" }, responsiveStyles[labelStyle], primary && mode === "dark" && { color: colors.canvas }]}>{children}</Text>

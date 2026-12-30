@@ -1,5 +1,7 @@
 import { createElement, useState } from "react";
 import { act, fireEvent, render } from "@testing-library/react-native";
+import { isLiquidGlassAvailable } from "expo-glass-effect";
+import { usesExpressiveStyle } from "../../ui/responsive";
 import { WorkspacePanel } from "../../ui/ui";
 import { AccessibilityInfo, Dimensions, Text } from "react-native";
 import { WorkspaceShell } from "../components/WorkspaceShell";
@@ -10,7 +12,7 @@ import { NAVIGATION } from "../navigation";
 jest.mock("expo-glass-effect", () => ({
   GlassView: jest.requireActual("react-native").View,
   isGlassEffectAPIAvailable: () => true,
-  isLiquidGlassAvailable: () => true,
+  isLiquidGlassAvailable: jest.fn(() => true),
 }));
 jest.mock("expo-status-bar", () => ({ StatusBar: () => null }));
 jest.mock("../components/DeviceSessionsModal", () => ({ DeviceSessionsModal: () => null }));
@@ -36,12 +38,23 @@ test("all destinations, guidance and notices remain accessible on narrow phones"
   const original = Dimensions.get("window");
   const dimensions = jest.spyOn(Dimensions, "get").mockReturnValue({ ...original, width: 320, height: 640 });
   try {
+    expect(usesExpressiveStyle("android", 35)).toBe(false);
+    expect(usesExpressiveStyle("android", 36)).toBe(true);
+    expect(usesExpressiveStyle("ios", "27.0")).toBe(false);
+    jest.mocked(isLiquidGlassAvailable).mockReturnValueOnce(false);
+    const older = render(createElement(Workspace));
+    expect(older.getByTestId("workspace-navigation")).toHaveStyle({ position: "relative" });
+    expect(older.queryByTestId("workspace-glass")).toBeNull();
+    expect(transparency).not.toHaveBeenCalled();
+    older.unmount();
     const glass = render(createElement(Workspace));
     expect(await glass.findByTestId("workspace-glass")).toBeTruthy();
+    expect(glass.getByTestId("workspace-navigation")).toHaveStyle({ position: "absolute" });
     glass.unmount();
     transparency.mockResolvedValue(true);
     const shell = render(createElement(Workspace));
     await act(async () => {});
+    expect(shell.getByTestId("workspace-navigation")).toHaveStyle({ position: "relative" });
     expect(shell.queryByTestId("workspace-glass")).toBeNull();
     expect(shell.getAllByRole("tab")).toHaveLength(NAVIGATION.length);
     for (const section of NAVIGATION) {
