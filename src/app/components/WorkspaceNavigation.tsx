@@ -6,6 +6,7 @@ import { SymbolView } from "expo-symbols";
 import { Text } from "../../i18n";
 import type { AppThemeColors, AppThemeName } from "../../theme";
 import { expressive } from "../../ui/responsive";
+import { GlassTabTrack } from "./GlassTabTrack";
 import { NAVIGATION } from "../navigation";
 
 const icons = {
@@ -49,6 +50,21 @@ export function WorkspaceNavigation({ colors, mode, selected, onSelect, onHeight
   const classic = !glass && !expressive;
   const selectedInk = classic && mode === "light" ? colors.blue : colors.navyInk;
   const inactiveInk = classic ? colors.goldInk : colors.bodyText;
+  const tabs = NAVIGATION.map(item => {
+    const active = selected === item.value;
+    const ink = active ? selectedInk : inactiveInk;
+    return <Pressable key={item.value} accessibilityRole="tab" accessibilityLabel={item.label}
+      accessibilityState={{ selected: active }} onPress={() => onSelect(item)}
+      style={({ pressed }) => [styles.tab, classic ? styles.classicTab : styles.roundTab,
+        classic && active && { borderTopColor: selectedInk },
+        !glass && pressed && { backgroundColor: colors.rowTint }]}>
+      <View accessible={false} importantForAccessibility="no-hide-descendants"
+        style={[styles.icon, expressive && active && { backgroundColor: colors.navySurface }]}>
+        <SymbolView name={icons[item.value]} size={ios ? 22 : 24} tintColor={ink} />
+      </View>
+      <Text style={[styles.label, { color: ink, fontWeight: active ? "700" : "500" }]}>{item.label}</Text>
+    </Pressable>;
+  });
   return (
     <SafeAreaView edges={["bottom"]} testID="workspace-navigation" pointerEvents="box-none"
       style={glass ? styles.floating : [styles.docked, { backgroundColor: colors.surface }]}
@@ -57,22 +73,12 @@ export function WorkspaceNavigation({ colors, mode, selected, onSelect, onHeight
         glass ? styles.capsule : { padding: expressive ? 6 : 0, borderTopColor: colors.border, borderTopWidth: StyleSheet.hairlineWidth }]}>
         {glass && <GlassView testID="workspace-glass" pointerEvents="none" colorScheme={mode} glassEffectStyle="regular"
           style={[StyleSheet.absoluteFill, styles.capsule]} />}
-        {NAVIGATION.map(item => {
-          const active = selected === item.value;
-          const ink = active ? selectedInk : inactiveInk;
-          return <Pressable key={item.value} accessibilityRole="tab" accessibilityLabel={item.label}
-            accessibilityState={{ selected: active }} onPress={() => onSelect(item)}
-            style={({ pressed }) => [styles.tab, classic ? styles.classicTab : styles.roundTab,
-              classic && active && { borderTopColor: selectedInk },
-              glass && active && { backgroundColor: colors.navySurface },
-              pressed && { backgroundColor: colors.rowTint }]}>
-            <View accessible={false} importantForAccessibility="no-hide-descendants"
-              style={[styles.icon, expressive && active && { backgroundColor: colors.navySurface }]}>
-              <SymbolView name={icons[item.value]} size={ios ? 22 : 24} tintColor={ink} />
-            </View>
-            <Text style={[styles.label, { color: ink, fontWeight: active ? "700" : "500" }]}>{item.label}</Text>
-          </Pressable>;
-        })}
+        {glass ? (
+          <GlassTabTrack count={NAVIGATION.length} selected={NAVIGATION.findIndex(item => item.value === selected)}
+            tint={colors.navySurface} onSelect={index => onSelect(NAVIGATION[index])}>
+            {tabs}
+          </GlassTabTrack>
+        ) : tabs}
       </View>
     </SafeAreaView>
   );
