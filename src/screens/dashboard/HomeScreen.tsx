@@ -1,10 +1,12 @@
 import { useMemo } from "react";
 import { homeOverview } from "./homeOverview";
 import { ActionButton } from "../../ui/ActionButton";
+import { SymbolView } from "expo-symbols";
 import { Pressable, View } from "react-native";
 
 import { Text } from "../../i18n";
 import { localTodayDate } from "../../ui/helpers";
+import { useAppTheme } from "../../ui/themeContext";
 import { styles } from "../../ui/styles";
 import {
   EmptyState,
@@ -29,6 +31,7 @@ export function HomeScreen(props: AppScreenProps) {
     tasks,
   } = props;
 
+  const { colors } = useAppTheme();
   const today = localTodayDate();
   const { actions, summary } = useMemo(() => homeOverview({
     tasks, purchaseItems, taskById, membersById, subsystemsById, taskDependencies,
@@ -95,12 +98,18 @@ export function HomeScreen(props: AppScreenProps) {
       <SummaryRow chips={summary} />
       <View style={styles.quickActionRow}>
         {([
-          ["work-tasks", "Open Kanban"], ["work-schedule", "View schedule"],
-          ["work-activity", "Activity"], ["resources-purchases", "Purchasing"],
-        ] as const).map(([destination, label]) => <Pressable key={destination} accessibilityRole="button"
-          onPress={() => setActiveTab(destination)} style={[styles.quickActionButton, appResponsiveStyles.quickActionButton, { minHeight: 44 }]}>
-          <Text style={[styles.quickActionButtonLabel, appResponsiveStyles.quickActionButtonLabel]}>{label}</Text>
-        </Pressable>)}
+          ["work-tasks", "Open Kanban", { ios: "rectangle.3.group", android: "view_kanban" }],
+          ["work-schedule", "View schedule", { ios: "calendar", android: "calendar_month" }],
+          ["work-activity", "Activity", { ios: "waveform.path.ecg", android: "monitoring" }],
+          ["resources-purchases", "Purchasing", { ios: "cart", android: "shopping_cart" }],
+        ] as const).map(([destination, label, icon]) => (
+          <View key={destination} style={{ flexBasis: "45%", flexGrow: 1 }}>
+            <ActionButton accessibilityLabel={label} variant="quick" responsiveStyles={appResponsiveStyles}
+              onPress={() => setActiveTab(destination)} icon={<SymbolView name={icon} size={19} tintColor={colors.navyInk} />}>
+              {label}
+            </ActionButton>
+          </View>
+        ))}
       </View>
 
       <AttendanceScreen {...props} />

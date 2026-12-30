@@ -1,4 +1,4 @@
-import { StyleSheet } from "react-native";
+import { Platform, StyleSheet } from "react-native";
 
 import {
   type AppThemeColors,
@@ -106,6 +106,7 @@ export const styles = StyleSheet.create({
     backgroundColor: colors.surface,
     padding: spacing.sm,
     ...shadows.card,
+    ...(Platform.OS === "android" && { elevation: 0, borderWidth: 0, borderRadius: radii.xl }),
   },
   panelHeader: {
     flexDirection: "row",
@@ -156,7 +157,7 @@ export const styles = StyleSheet.create({
     backgroundColor: colors.blue,
     paddingHorizontal: spacing.md,
     paddingVertical: 8,
-    minHeight: 40,
+    minHeight: 48,
     alignItems: "center",
     justifyContent: "center",
   },
@@ -422,7 +423,7 @@ export const styles = StyleSheet.create({
     marginTop: 4,
   },
   quickActionButton: {
-    minHeight: 44,
+    minHeight: Platform.OS === "android" ? 48 : 44,
     minWidth: 44,
     maxWidth: "100%",
     justifyContent: "center",
@@ -1124,13 +1125,16 @@ export const styles = StyleSheet.create({
   },
   overlayScrim: {
     flex: 1,
+    alignItems: "center",
     backgroundColor: overlayColors.drawerScrim,
-    justifyContent: "flex-start",
-    paddingHorizontal: spacing.md,
-    paddingTop: spacing.xxl,
+    justifyContent: "center",
+    padding: spacing.md,
   },
   overlayCard: {
-    borderRadius: radii.lg,
+    width: "100%",
+    maxWidth: 460,
+    maxHeight: "90%",
+    borderRadius: radii.xl,
     borderWidth: 1,
     borderColor: colors.border,
     backgroundColor: colors.surface,
@@ -1148,7 +1152,7 @@ export const styles = StyleSheet.create({
     minWidth: 0,
   },
   overlayHeaderAction: {
-    minHeight: 36,
+    minHeight: 48,
     paddingHorizontal: spacing.xs,
     alignItems: "center",
     justifyContent: "center",

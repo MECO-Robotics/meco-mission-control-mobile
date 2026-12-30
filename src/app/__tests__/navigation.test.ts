@@ -1,12 +1,17 @@
 import { createElement, useState } from "react";
-import { fireEvent, render } from "@testing-library/react-native";
+import { act, fireEvent, render } from "@testing-library/react-native";
 import { WorkspacePanel } from "../../ui/ui";
-import { Dimensions, Text } from "react-native";
+import { AccessibilityInfo, Dimensions, Text } from "react-native";
 import { WorkspaceShell } from "../components/WorkspaceShell";
 import { appThemes } from "../../theme";
 import type { ViewTab } from "../../ui/types";
 import { NAVIGATION } from "../navigation";
 
+jest.mock("expo-glass-effect", () => ({
+  GlassView: jest.requireActual("react-native").View,
+  isGlassEffectAPIAvailable: () => true,
+  isLiquidGlassAvailable: () => true,
+}));
 jest.mock("expo-status-bar", () => ({ StatusBar: () => null }));
 jest.mock("../components/DeviceSessionsModal", () => ({ DeviceSessionsModal: () => null }));
 
@@ -26,11 +31,18 @@ function Workspace() {
   });
 }
 
-test("all destinations, guidance and notices remain accessible on narrow phones", () => {
+test("all destinations, guidance and notices remain accessible on narrow phones", async () => {
+  const transparency = jest.spyOn(AccessibilityInfo, "isReduceTransparencyEnabled").mockResolvedValue(false);
   const original = Dimensions.get("window");
   const dimensions = jest.spyOn(Dimensions, "get").mockReturnValue({ ...original, width: 320, height: 640 });
   try {
+    const glass = render(createElement(Workspace));
+    expect(await glass.findByTestId("workspace-glass")).toBeTruthy();
+    glass.unmount();
+    transparency.mockResolvedValue(true);
     const shell = render(createElement(Workspace));
+    await act(async () => {});
+    expect(shell.queryByTestId("workspace-glass")).toBeNull();
     expect(shell.getAllByRole("tab")).toHaveLength(NAVIGATION.length);
     for (const section of NAVIGATION) {
       fireEvent.press(shell.getByRole("tab", { name: section.label }));
@@ -57,6 +69,7 @@ test("all destinations, guidance and notices remain accessible on narrow phones"
     expect(panel.getByText("Failed drafts")).toBeTruthy();
     expect(panel.getByText("Entry")).toBeTruthy();
   } finally {
+    transparency.mockRestore();
     dimensions.mockRestore();
   }
 });

@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import { BackHandler, Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
@@ -11,8 +11,9 @@ import type { ViewTab } from "../../ui/types";
 import { getResponsiveMetrics } from "../../ui/responsive";
 import { styles } from "../../ui/styles";
 import { SectionTabs } from "../../ui/ui";
-import { getNavigationSection, NAVIGATION } from "../navigation";
+import { getNavigationSection } from "../navigation";
 import { DeviceSessionsModal } from "./DeviceSessionsModal";
+import { WorkspaceNavigation } from "./WorkspaceNavigation";
 import { PersonMenu } from "./PersonMenu";
 
 type WorkspaceShellProps = {
@@ -50,6 +51,7 @@ export function WorkspaceShell(props: WorkspaceShellProps) {
     ? <SectionTabs inline={isCompact} activeValue={activeTab} onChange={onSelectTab} options={section.views} />
     : null;
   const previousViews = useRef<Record<string, ViewTab>>({});
+  const [navigationHeight, setNavigationHeight] = useState(0);
   const scroll = useRef<ScrollView>(null);
   const scrollPositions = useRef<Partial<Record<ViewTab, number>>>({});
   useEffect(() => {
@@ -75,30 +77,26 @@ export function WorkspaceShell(props: WorkspaceShellProps) {
         </View>}
         <Pressable accessibilityRole="button" accessibilityLabel="Open account menu" onPress={props.onOpenPersonMenu}
           style={[local.account, { backgroundColor: colors.navySurface }]}>
-          <Text style={{ color: colors.navyInk }}>{props.personInitial}</Text>
+          <Text style={{ color: colors.navyInk, fontWeight: "700", fontSize: 18 }}>{props.personInitial}</Text>
         </Pressable>
       </View>
       {!isCompact && tabs}
-      <ScrollView ref={scroll} keyboardShouldPersistTaps="handled" style={[styles.screen, { backgroundColor: colors.canvas }]}
-        contentContainerStyle={styles.screenContent} scrollEventThrottle={100}
-        onScroll={(event) => { scrollPositions.current[activeTab] = event.nativeEvent.contentOffset.y; }}>
-        {props.syncError ? <View style={[styles.calloutBox, { backgroundColor: colors.surface }]}>
-          <Text style={{ color: colors.ink }}>{props.syncError}</Text>
-          <Pressable accessibilityRole="button" onPress={() => props.onRefresh("retry-drafts")} style={local.action}>
-            <Text style={{ color: colors.blue }}>Retry sync</Text>
-          </Pressable>
-        </View> : null}
-        {props.activeTabContent}
-      </ScrollView>
-      <View accessibilityRole="tablist" style={[local.bottom, { backgroundColor: colors.surface, borderTopColor: colors.border }]}>
-        {NAVIGATION.map((item) => {
-          const selected = item.value === section.value;
-          return <Pressable key={item.value} accessibilityRole="tab" accessibilityLabel={item.label}
-            accessibilityState={{ selected }} onPress={() => onSelectTab(previousViews.current[item.value] ?? item.views[0].value)}
-            style={[local.tab, isCompact && { minHeight: 48 }, selected && { borderTopColor: colors.blue }]}>
-            <Text style={{ color: selected ? colors.navyInk : colors.subtleText, fontWeight: selected ? "700" : "400" }}>{item.label}</Text>
-          </Pressable>;
-        })}
+      <View style={{ flex: 1 }}>
+        <ScrollView ref={scroll} keyboardShouldPersistTaps="handled" style={[styles.screen, { backgroundColor: colors.canvas }]}
+          contentContainerStyle={[styles.screenContent, navigationHeight > 0 && { paddingBottom: navigationHeight + 12 }]}
+          scrollIndicatorInsets={{ bottom: navigationHeight }} scrollEventThrottle={100}
+          onScroll={(event) => { scrollPositions.current[activeTab] = event.nativeEvent.contentOffset.y; }}>
+          {props.syncError ? <View style={[styles.calloutBox, { backgroundColor: colors.surface }]}>
+            <Text style={{ color: colors.ink }}>{props.syncError}</Text>
+            <Pressable accessibilityRole="button" onPress={() => props.onRefresh("retry-drafts")} style={local.action}>
+              <Text style={{ color: colors.navyInk }}>Retry sync</Text>
+            </Pressable>
+          </View> : null}
+          {props.activeTabContent}
+        </ScrollView>
+        <WorkspaceNavigation colors={colors} mode={props.themeMode} selected={section.value}
+          onHeight={setNavigationHeight}
+          onSelect={item => onSelectTab(previousViews.current[item.value] ?? item.views[0].value)} />
       </View>
       {props.editorModals}
       <PersonMenu visible={props.isPersonMenuVisible} onClose={props.onClosePersonMenu}
@@ -118,7 +116,5 @@ const local = StyleSheet.create({
   phoneHeader: { paddingLeft: 0, paddingRight: 8, paddingVertical: 3 },
   title: { flex: 1 }, eyebrow: { fontSize: 12 }, heading: { fontSize: 22, fontWeight: "700", marginTop: 4 },
   account: { minWidth: 48, minHeight: 48, borderRadius: 24, alignItems: "center", justifyContent: "center" },
-  bottom: { flexDirection: "row", borderTopWidth: 1 },
-  tab: { flex: 1, minHeight: 56, paddingHorizontal: 2, alignItems: "center", justifyContent: "center", borderTopWidth: 3, borderTopColor: "transparent" },
   action: { minHeight: 44, justifyContent: "center" },
 });
