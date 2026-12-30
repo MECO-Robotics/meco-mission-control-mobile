@@ -56,6 +56,12 @@
         "backgroundColor": "#10284d"
       },
       "predictiveBackGestureEnabled": false
-    }
+    },
+    "extra": {
+      "eas": {
+        "projectId": "2aef744e-7d58-4930-9c96-e7c750dd897d"
+      }
+    },
+    "owner": "amadeusjackson"
   }
 }

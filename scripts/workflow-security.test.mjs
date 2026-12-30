@@ -114,3 +114,18 @@ test("promotion carries forward unchanged jobs only within the latest successful
   await assert.rejects(evaluate([{ "ci-validate": "success", "snapshot-validate": "success" }, { "snapshot-validate": "skipped" }]), /snapshot-validate/);
   await assert.rejects(evaluate([{ "snapshot-validate": "success" }]), /ci-validate/);
 });
+
+test("production OTA requires manual dispatch and skips native release publication", async () => {
+  const release = await readWorkflow("mobile-release.yml");
+  assert.equal(release.on.workflow_dispatch.inputs.ota.default, false);
+  const { build, publish } = release.jobs;
+  const updates = build.steps.filter(({ run }) => run?.includes("eas update "));
+  assert.equal(updates.length, 1);
+  assert.equal(updates[0].env.EXPO_TOKEN, "${{ secrets.EXPO_TOKEN_OTA }}");
+  assert.equal(updates[0].if, "github.event_name == 'workflow_dispatch' && inputs.ota");
+  assert.match(updates[0].run, /--channel production --environment production --platform all/);
+  for (const step of build.steps.filter(({ run }) => run?.includes("eas build "))) {
+    assert.equal(step.if, "inputs.ota != true");
+  }
+  assert.equal(publish.if, "inputs.ota != true");
+});
