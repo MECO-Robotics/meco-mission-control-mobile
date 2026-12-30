@@ -11,6 +11,8 @@ jest.mock("expo-status-bar", () => ({ StatusBar: () => null }));
 jest.mock("../components/DeviceSessionsModal", () => ({ DeviceSessionsModal: () => null }));
 
 function Workspace() {
+  const [dark, setDark] = useState(false);
+  const themeMode = dark ? "dark" : "light";
   const [activeTab, setActiveTab] = useState<ViewTab>("home");
   const [isPersonMenuVisible, setPersonMenu] = useState(false);
   return createElement(WorkspaceShell, {
@@ -19,8 +21,8 @@ function Workspace() {
     isLoadingDeviceSessions: false, isPersonMenuVisible, onCloseDeviceSessions: jest.fn(),
     onClosePersonMenu: () => setPersonMenu(false), onOpenDeviceSessions: jest.fn(),
     onOpenPersonMenu: () => setPersonMenu(true), onRefresh: jest.fn(), onRevokeAllDeviceSessions: jest.fn(),
-    onRevokeDeviceSession: jest.fn(), onSignOut: jest.fn(), onToggleTheme: jest.fn(),
-    personInitial: "A", syncError: null, syncStatusLabel: "Connected", themeColors: appThemes.light, themeMode: "light",
+    onRevokeDeviceSession: jest.fn(), onSignOut: jest.fn(), onToggleTheme: () => setDark(!dark),
+    personInitial: "A", syncError: null, syncStatusLabel: "Connected", themeColors: appThemes[themeMode], themeMode,
   });
 }
 
@@ -38,7 +40,11 @@ test("all destinations, guidance and notices remain accessible on narrow phones"
         expect(shell.getByText(`Current: ${child.value}`)).toBeTruthy();
       }
     }
-    expect(shell.getByRole("button", { name: "Open account menu" })).toBeTruthy();
+    fireEvent.press(shell.getByRole("button", { name: "Open account menu" }));
+    expect(shell.getByRole("button", { name: "Sign out" })).toHaveStyle({ backgroundColor: appThemes.light.canvas });
+    fireEvent.press(shell.getByText("Theme: Light"));
+    expect(shell.getByRole("button", { name: "Sign out" })).toHaveStyle({ backgroundColor: appThemes.dark.canvas });
+    expect(shell.getByText("Sign out")).toHaveStyle({ color: appThemes.dark.ink });
     shell.unmount();
 
     const props = { title: "Activity", subtitle: "How to log", children: createElement(Text, null, "Entry") };

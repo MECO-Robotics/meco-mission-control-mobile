@@ -1,6 +1,7 @@
 import type { ConfigContext, ExpoConfig } from "expo/config";
 
 import appJson from "./app.json";
+import easJson from "./eas.json";
 
 export default function configureApp({ config }: ConfigContext): ExpoConfig {
   const isProductionBuild =
@@ -22,6 +23,16 @@ export default function configureApp({ config }: ConfigContext): ExpoConfig {
   return {
     ...config,
     ...base,
+    runtimeVersion: { policy: "fingerprint" },
+    updates: {
+      url: `https://u.expo.dev/${appJson.expo.extra.eas.projectId}`,
+      enabled: isProductionBuild,
+      requestHeaders: isProductionBuild
+        ? { "expo-channel-name": easJson.build.production.channel }
+        : undefined,
+      checkAutomatically: "ON_LOAD",
+      fallbackToCacheTimeout: 0,
+    },
     plugins: [
       ...(base.plugins ?? []),
       [

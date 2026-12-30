@@ -1,6 +1,7 @@
 import { StyleSheet } from "react-native";
 
 import {
+  type AppThemeColors,
   colors,
   overlayColors,
   radii,
@@ -1170,8 +1171,6 @@ export const styles = StyleSheet.create({
   settingsRow: {
     borderRadius: radii.md,
     borderWidth: 1,
-    borderColor: colors.border,
-    backgroundColor: colors.canvas,
     padding: spacing.sm,
     flexDirection: "row",
     alignItems: "center",
@@ -1189,3 +1188,7 @@ export const styles = StyleSheet.create({
     textTransform: "uppercase",
   },
 });
+
+export function settingsRowStyle(theme: AppThemeColors) {
+  return [styles.settingsRow, { backgroundColor: theme.canvas, borderColor: theme.border }];
+}

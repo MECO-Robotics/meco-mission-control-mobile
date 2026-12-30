@@ -3,7 +3,7 @@ import { Modal, Pressable, View } from "react-native";
 import { Text } from "../../i18n";
 import type { AppThemeColors } from "../../theme";
 import type { MobileDeviceSessionSummary } from "../../types/domain";
-import { styles } from "../../ui/styles";
+import { settingsRowStyle, styles } from "../../ui/styles";
 
 type DeviceSessionsModalProps = {
   error: string | null;
@@ -60,7 +60,7 @@ export function DeviceSessionsModal({
           ) : null}
 
           {sessions.map((session) => (
-            <View key={session.id} style={styles.settingsRow}>
+            <View key={session.id} style={settingsRowStyle(themeColors)}>
               <View>
                 <Text style={[styles.settingsRowTitle, { color: themeColors.ink }]}>
                   {session.deviceName?.trim() || "Mobile device"}{session.current ? " (this device)" : ""}
@@ -74,7 +74,7 @@ export function DeviceSessionsModal({
           ))}
 
           {sessions.length > 0 ? (
-            <Pressable accessibilityRole="button" onPress={onRevokeAll} style={styles.settingsRow}>
+            <Pressable accessibilityRole="button" onPress={onRevokeAll} style={settingsRowStyle(themeColors)}>
               <Text style={[styles.settingsRowTitle, { color: themeColors.orangeInk }]}>Sign out all devices</Text>
             </Pressable>
           ) : null}

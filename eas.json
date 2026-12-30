@@ -5,6 +5,7 @@
   "build": {
     "production": {
       "environment": "production",
+      "channel": "production",
       "env": {
         "EXPO_PUBLIC_APP_ENV": "production"
       },
