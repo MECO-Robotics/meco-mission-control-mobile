@@ -2,7 +2,7 @@ import { SymbolView } from "expo-symbols";
 import { Modal, Pressable, ScrollView, View } from "react-native";
 import { Text } from "../../i18n";
 import { spacing, type AppThemeColors, type AppThemeName } from "../../theme";
-import { settingsRowStyle, styles } from "../../ui/styles";
+import { settingsRowStyle, styles, symbolFrame } from "../../ui/styles";
 
 type Props = {
   visible: boolean;
@@ -36,7 +36,7 @@ export function PersonMenu(props: Props) {
             android_ripple={{ color: colors.rowTint }}
             style={({ pressed }) => [settingsRowStyle(colors), { minHeight: 50, justifyContent: "flex-start", overflow: "hidden" },
               pressed && { backgroundColor: colors.rowTint }]}>
-            <SymbolView name={action.icon} tintColor={"destructive" in action ? colors.orangeInk : colors.navyInk} size={20} />
+            <SymbolView style={symbolFrame} name={action.icon} tintColor={"destructive" in action ? colors.orangeInk : colors.navyInk} size={20} />
             <Text style={{ color: colors.ink, flexShrink: 1, fontWeight: "500" }}>{action.label}</Text>
           </Pressable>)}</View>
         </ScrollView>

@@ -45,8 +45,8 @@ type WorkspaceShellProps = {
 export function WorkspaceShell(props: WorkspaceShellProps) {
   const { activeTab, onSelectTab, themeColors: colors } = props;
   const section = getNavigationSection(activeTab);
-  const { width } = useWindowDimensions();
-  const { isCompact } = getResponsiveMetrics(width);
+  const { width, height } = useWindowDimensions();
+  const isCompact = getResponsiveMetrics(Math.min(width, height)).isCompact;
   const tabs = section.views.length > 1
     ? <SectionTabs inline={isCompact} activeValue={activeTab} onChange={onSelectTab} options={section.views} />
     : null;

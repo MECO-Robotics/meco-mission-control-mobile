@@ -32,15 +32,19 @@ export function ActionButton({
   return (
     <Pressable accessibilityRole="button" {...props} android_ripple={{ color: colors.rowTint }}
       style={({ pressed }) => [
-        styles[buttonStyle], responsiveStyles[buttonStyle],
-        { overflow: "hidden" },
+        styles[buttonStyle],
+        !primary && { backgroundColor: colors.surface, borderColor: colors.border },
+        responsiveStyles[buttonStyle],
+        { overflow: "hidden", maxWidth: "100%" },
         !!icon && { flexDirection: "row", gap: 6, flexGrow: 1 },
         primary && mode === "dark" && { backgroundColor: colors.navyInk },
         expressive && !primary && { backgroundColor: colors.navySurface, borderWidth: 0, borderRadius: 16 },
         pressed && (expressive ? { borderRadius: 10 } : { opacity: 0.7 }),
       ]}>
       {icon}
-      <Text style={[styles[labelStyle], { flexShrink: 1, textAlign: "center" }, responsiveStyles[labelStyle], primary && mode === "dark" && { color: colors.canvas }]}>{children}</Text>
+      <Text style={[styles[labelStyle], { flexShrink: 1, textAlign: "center" },
+        !primary && { color: colors.navyInk }, responsiveStyles[labelStyle],
+        primary && mode === "dark" && { color: colors.canvas }]}>{children}</Text>
     </Pressable>
   );
 }

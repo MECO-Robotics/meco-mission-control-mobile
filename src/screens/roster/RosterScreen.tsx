@@ -80,7 +80,7 @@ export function RosterScreen(props: AppScreenProps) {
               pressed && styles.rosterAddButtonPressed,
             ]}
           >
-            <Text style={[styles.rosterAddButtonLabel, { color: themeColors.blue }]}>
+            <Text style={[styles.rosterAddButtonLabel, { color: themeColors.navyInk }]}>
               +
             </Text>
           </Pressable>

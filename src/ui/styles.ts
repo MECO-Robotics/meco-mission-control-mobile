@@ -47,6 +47,9 @@ export const statusToneLabelStyles = StyleSheet.create({
   },
 });
 
+// Android renders symbols as scalable font glyphs inside a fixed-size view.
+export const symbolFrame = Platform.OS === "android" ? { width: "auto", height: "auto" } as const : undefined;
+
 export const styles = StyleSheet.create({
   safeArea: {
     flex: 1,

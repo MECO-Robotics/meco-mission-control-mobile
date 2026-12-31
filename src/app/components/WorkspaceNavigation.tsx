@@ -5,6 +5,7 @@ import { GlassView, isGlassEffectAPIAvailable, isLiquidGlassAvailable } from "ex
 import { SymbolView } from "expo-symbols";
 import { Text } from "../../i18n";
 import type { AppThemeColors, AppThemeName } from "../../theme";
+import { symbolFrame } from "../../ui/styles";
 import { expressive } from "../../ui/responsive";
 import { GlassTabTrack } from "./GlassTabTrack";
 import { NAVIGATION } from "../navigation";
@@ -60,9 +61,9 @@ export function WorkspaceNavigation({ colors, mode, selected, onSelect, onHeight
         !glass && pressed && { backgroundColor: colors.rowTint }]}>
       <View accessible={false} importantForAccessibility="no-hide-descendants"
         style={[styles.icon, expressive && active && { backgroundColor: colors.navySurface }]}>
-        <SymbolView name={icons[item.value]} size={ios ? 22 : 24} tintColor={ink} />
+        <SymbolView style={symbolFrame} name={icons[item.value]} size={ios ? 22 : 24} tintColor={ink} />
       </View>
-      <Text style={[styles.label, { color: ink, fontWeight: active ? "700" : "500" }]}>{item.label}</Text>
+      <Text numberOfLines={1} adjustsFontSizeToFit style={[styles.label, { color: ink, fontWeight: active ? "700" : "500" }]}>{item.label}</Text>
     </Pressable>;
   });
   return (
@@ -92,6 +93,6 @@ const styles = StyleSheet.create({
   tab: { flex: 1, alignItems: "center", justifyContent: "center", paddingVertical: 4, gap: 2 },
   classicTab: { minHeight: ios ? 48 : 56, borderTopWidth: 3, borderTopColor: "transparent" },
   roundTab: { borderRadius: 30, minHeight: ios ? 54 : 64 },
-  icon: { width: "85%", maxWidth: 64, height: ios ? 26 : 32, borderRadius: 18, alignItems: "center", justifyContent: "center" },
+  icon: { width: "85%", maxWidth: 64, minHeight: ios ? 26 : 32, borderRadius: 18, alignItems: "center", justifyContent: "center" },
   label: { fontSize: ios ? 11 : 12, textAlign: "center" },
 });

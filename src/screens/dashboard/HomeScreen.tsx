@@ -7,7 +7,7 @@ import { Pressable, View } from "react-native";
 import { Text } from "../../i18n";
 import { localTodayDate } from "../../ui/helpers";
 import { useAppTheme } from "../../ui/themeContext";
-import { styles } from "../../ui/styles";
+import { styles, symbolFrame } from "../../ui/styles";
 import {
   EmptyState,
   StatusPill,
@@ -105,7 +105,7 @@ export function HomeScreen(props: AppScreenProps) {
         ] as const).map(([destination, label, icon]) => (
           <View key={destination} style={{ flexBasis: "45%", flexGrow: 1 }}>
             <ActionButton accessibilityLabel={label} variant="quick" responsiveStyles={appResponsiveStyles}
-              onPress={() => setActiveTab(destination)} icon={<SymbolView name={icon} size={19} tintColor={colors.navyInk} />}>
+              onPress={() => setActiveTab(destination)} icon={<SymbolView style={symbolFrame} name={icon} size={19} tintColor={colors.navyInk} />}>
               {label}
             </ActionButton>
           </View>

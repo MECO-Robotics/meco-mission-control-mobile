@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import { createContext, useContext, useMemo } from "react";
 import { Text as NativeText, type TextProps } from "react-native";
 
+import { useAppTheme } from "../ui/themeContext";
 import { getDeviceLocale } from "../ui/helpers";
 import { rtlLanguages, translations, type LanguageCode } from "./translations";
 
@@ -160,7 +161,8 @@ export function useTranslation() {
 
 export function Text({ children, ...props }: TextProps) {
   const { isRtl, t } = useTranslation();
-  const style = isRtl ? [props.style, { writingDirection: "rtl" as const }] : props.style;
+  const { colors } = useAppTheme();
+  const style = [{ color: colors.ink }, props.style, isRtl && { writingDirection: "rtl" as const }];
 
   return (
     <NativeText {...props} style={style}>
