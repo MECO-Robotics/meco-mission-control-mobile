@@ -70,7 +70,17 @@ from main with **ota** selected and **draft** cleared. This publishes directly
 to both platforms without building binaries or creating a GitHub release.
 Test first. The app checks at launch and normally applies the downloaded
 update on the next cold start. Development builds have updates disabled.
-Automatic releases after main CI continue to build native binaries only.
+
+Native builds still run after successful main CI. Every Thursday at 9 a.m.
+Eastern, the workflow requests a production OTA if main has an unpublished
+commit and its push CI passed. GitHub may delay scheduled runs.
+
+An hourly check also requests an OTA after 12 CI-triggering main pushes.
+These checks pause from Wednesday at 9 a.m. Eastern until the Thursday run.
+Counting starts when this change lands on main. A successful **Production OTA**
+job on main resets the count, including a manual OTA without a source tag.
+Failed updates, tagged releases and native builds do not reset the count.
+Production environment approvals still apply.
 
 ### Credentials
 

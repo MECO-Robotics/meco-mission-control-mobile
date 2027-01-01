@@ -1,6 +1,15 @@
 name: Mobile Release
 
 on:
+  schedule:
+    - cron: '0 9 * * 4'
+      timezone: America/New_York
+    - cron: '17 * * * 0-2,5-6'
+      timezone: America/New_York
+    - cron: '17 0-8 * * 3'
+      timezone: America/New_York
+    - cron: '17 9-23 * * 4'
+      timezone: America/New_York
   workflow_dispatch:
     inputs:
       ota:
@@ -43,12 +52,21 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: mobile-release-${{ (github.event_name == 'schedule' || inputs.ota) && 'ota' || github.run_id }}
+  cancel-in-progress: false
+
 jobs:
   prepare:
+    permissions:
+      contents: read
+      actions: read
+      checks: read
     name: Validate protected release source
     if: ${{ github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success' }}
     runs-on: ubuntu-latest
     outputs:
+      ota: ${{ steps.cadence.outputs.due == 'true' || inputs.ota == true }}
       target_sha: ${{ steps.target.outputs.target_sha }}
       build_profile: ${{ steps.target.outputs.build_profile }}
     steps:
@@ -119,8 +137,17 @@ jobs:
           echo "build_profile=$BUILD_PROFILE" >> "$GITHUB_OUTPUT"
           echo "Release source accepted: $TARGET_SHA (contained in main)."
 
+      - name: Check production OTA cadence
+        if: github.event_name == 'schedule'
+        id: cadence
+        env:
+          GH_TOKEN: ${{ github.token }}
+          WEEKLY: ${{ github.event.schedule == '0 9 * * 4' }}
+        run: node scripts/ota-cadence.mjs >> "$GITHUB_OUTPUT"
+
   build:
-    name: Approved EAS release
+    if: github.event_name != 'schedule' || needs.prepare.outputs.ota == 'true'
+    name: ${{ needs.prepare.outputs.ota == 'true' && !inputs.source_tag && 'Production OTA' || 'Approved EAS release' }}
     needs: prepare
     runs-on: ubuntu-latest
     environment: production
@@ -191,7 +218,7 @@ jobs:
           done
 
       - name: Publish compatible production OTA update
-        if: github.event_name == 'workflow_dispatch' && inputs.ota
+        if: needs.prepare.outputs.ota == 'true'
         env:
           EXPO_TOKEN: ${{ secrets.EXPO_TOKEN_OTA }}
           EXPO_PUBLIC_API_BASE_URL: ${{ secrets.EXPO_PUBLIC_API_BASE_URL }}
@@ -202,21 +229,21 @@ jobs:
             --message "Mission Control ${TARGET_SHA}" --non-interactive
 
       - name: Build iOS
-        if: inputs.ota != true
+        if: needs.prepare.outputs.ota != 'true'
         env:
           EXPO_TOKEN: ${{ secrets.EXPO_TOKEN_OTA }}
           BUILD_PROFILE: ${{ needs.prepare.outputs.build_profile }}
         run: eas build --platform ios --profile "$BUILD_PROFILE" --non-interactive --wait --json > ios-build.json
 
       - name: Build Android
-        if: inputs.ota != true
+        if: needs.prepare.outputs.ota != 'true'
         env:
           EXPO_TOKEN: ${{ secrets.EXPO_TOKEN_OTA }}
           BUILD_PROFILE: ${{ needs.prepare.outputs.build_profile }}
         run: eas build --platform android --profile "$BUILD_PROFILE" --non-interactive --wait --json > android-build.json
 
       - name: Extract build artifact metadata
-        if: inputs.ota != true
+        if: needs.prepare.outputs.ota != 'true'
         id: builds
         run: |
           node <<'NODE'
@@ -251,7 +278,7 @@ jobs:
           NODE
 
       - name: Download build artifacts
-        if: inputs.ota != true
+        if: needs.prepare.outputs.ota != 'true'
         env:
           IOS_URL: ${{ steps.builds.outputs.ios_url }}
           IOS_FILENAME: ${{ steps.builds.outputs.ios_filename }}
@@ -264,7 +291,7 @@ jobs:
           curl --fail --location --proto '=https' "$ANDROID_URL" --output "release-artifacts/$ANDROID_FILENAME"
 
       - name: Resolve validated release metadata
-        if: inputs.ota != true
+        if: needs.prepare.outputs.ota != 'true'
         env:
           TARGET_SHA: ${{ needs.prepare.outputs.target_sha }}
           BUILD_PROFILE: ${{ needs.prepare.outputs.build_profile }}
@@ -308,7 +335,7 @@ jobs:
           NODE
 
       - name: Upload approved release bundle
-        if: inputs.ota != true
+        if: needs.prepare.outputs.ota != 'true'
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: approved-mobile-release-${{ needs.prepare.outputs.target_sha }}
@@ -320,7 +347,7 @@ jobs:
           retention-days: 7
 
   publish:
-    if: inputs.ota != true
+    if: needs.prepare.outputs.ota != 'true'
     name: Approved GitHub release
     needs:
       - prepare
