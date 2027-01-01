@@ -3,7 +3,7 @@ import { useMemo } from "react";
 import type { Material, PurchaseItem } from "../../types/domain";
 import type { MaterialRollup } from "../../ui/types";
 
-import { normalizeQuantity, purchaseQuantities } from "./purchaseQuantities";
+import { isCountable, normalizeQuantity, purchaseQuantities } from "./purchaseQuantities";
 
 type Filters = { search: string; category: string; stock: string };
 type InventoryKind = "materials" | "tools";
@@ -21,31 +21,32 @@ export function useMaterialsBrowse({ materials, purchaseItems, kind = "materials
   };
   const materialRollups = useMemo(() => {
     const rows: MaterialRollup[] = [];
-    const incoming = new Map<string, { count: number; quantity: number }>();
+    const incoming = new Map<string, { count: number; quantity: number | null }>();
     for (const item of purchaseItems) {
-      if (!item.materialId || item.approvalStatus === "rejected" || item.orderStatus === "delivered" || item.orderStatus === "cancelled") continue;
+      if (item.sourceReference || !item.materialId || item.kind !== "cots-goods" || item.partDefinitionId || item.approvalStatus === "rejected" || item.orderStatus === "cancelled") continue;
+      const { remaining } = purchaseQuantities(item);
+      if (remaining === 0) continue;
       const totals = incoming.get(item.materialId) ?? { count: 0, quantity: 0 };
       totals.count += 1;
-      totals.quantity += purchaseQuantities(item).remaining ?? 0;
+      totals.quantity = totals.quantity === null || remaining === null ? null : totals.quantity + remaining;
       incoming.set(item.materialId, totals);
     }
 
     for (const material of materials) {
       const totals = incoming.get(material.id);
-      const openPurchaseQuantity = normalizeQuantity(totals?.quantity ?? 0);
+      const openPurchaseQuantity = totals?.quantity === null ? null : normalizeQuantity(totals?.quantity ?? 0);
+      const shortage = openPurchaseQuantity === null || material.onHandQuantity === null || material.reorderPoint === null ? null
+        : Math.max(0, normalizeQuantity(material.reorderPoint - normalizeQuantity(material.onHandQuantity + openPurchaseQuantity)));
       rows.push({
         id: material.id,
         name: material.name,
         category: material.category,
         onHand: material.onHandQuantity,
         reorderPoint: material.reorderPoint,
-        openDemand: 0,
+        location: material.location,
         openPurchaseCount: totals?.count ?? 0,
         openPurchaseQuantity,
-        suggestedOrderQuantity: material.onHandQuantity === null || material.reorderPoint === null
-          ? null
-          : Math.max(0, normalizeQuantity(material.reorderPoint - normalizeQuantity(material.onHandQuantity + openPurchaseQuantity))),
-        vendor: "See purchasing records",
+        suggestedOrderQuantity: shortage ? (isCountable(material) ? Math.ceil(shortage) : Math.max(1, shortage)) : shortage,
         stock: material.onHandQuantity === null || material.reorderPoint === null
           ? "unknown"
           : material.onHandQuantity <= material.reorderPoint ? "low" : "ok",
@@ -68,11 +69,12 @@ export function useMaterialsBrowse({ materials, purchaseItems, kind = "materials
         return false;
       }
 
+      if (search.startsWith("#")) return row.id === filters.search.trim().slice(1);
       if (!search) {
         return true;
       }
 
-      return `${row.name} ${row.vendor} ${row.category}`.toLowerCase().includes(search);
+      return `${row.name} ${row.location} ${row.category}`.toLowerCase().includes(search);
     });
   }, [materialRollups, filters, kind]);
 

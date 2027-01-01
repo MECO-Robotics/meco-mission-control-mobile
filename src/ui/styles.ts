@@ -1,6 +1,7 @@
 import { StyleSheet } from "react-native";
 
 import {
+  type AppThemeColors,
   colors,
   overlayColors,
   radii,
@@ -113,14 +114,17 @@ export const styles = StyleSheet.create({
     gap: spacing.md,
   },
   panelHeaderCompact: {
-    flexDirection: "column",
-    alignItems: "stretch",
-    gap: spacing.sm,
+    flexWrap: "wrap",
+    alignItems: "center",
+    gap: spacing.xs,
   },
-  panelHeaderCompactInline: {
+  panelDisclosure: {
+    flexGrow: 1,
+    flexBasis: 108,
+    minHeight: 44,
     flexDirection: "row",
-    alignItems: "flex-start",
-    gap: spacing.sm,
+    alignItems: "center",
+    gap: spacing.xs,
   },
   panelHeaderCopy: {
     flex: 1,
@@ -130,7 +134,7 @@ export const styles = StyleSheet.create({
     alignItems: "flex-end",
   },
   panelActionsCompact: {
-    alignItems: "stretch",
+    maxWidth: "100%",
   },
   panelTitle: {
     color: colors.ink,
@@ -162,6 +166,8 @@ export const styles = StyleSheet.create({
     fontSize: 13,
   },
   taskQueueHeaderActions: {
+    flexWrap: "wrap",
+    maxWidth: "100%",
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "flex-end",
@@ -357,6 +363,8 @@ export const styles = StyleSheet.create({
     minWidth: 220,
     gap: spacing.xs,
   },
+  compactStockRow: { flexWrap: "wrap", gap: spacing.xs },
+  compactStockPrimary: { flexBasis: 132, flexGrow: 1 },
   queueRowHeader: {
     flexDirection: "row",
     alignItems: "flex-start",
@@ -414,6 +422,11 @@ export const styles = StyleSheet.create({
     marginTop: 4,
   },
   quickActionButton: {
+    minHeight: 44,
+    minWidth: 44,
+    maxWidth: "100%",
+    justifyContent: "center",
+    alignItems: "center",
     borderRadius: 999,
     borderWidth: 1,
     borderColor: colors.border,
@@ -444,6 +457,7 @@ export const styles = StyleSheet.create({
     gap: spacing.xs,
   },
   statusPill: {
+    maxWidth: "100%",
     borderRadius: 6,
     paddingHorizontal: 8,
     paddingVertical: 4,
@@ -475,59 +489,6 @@ export const styles = StyleSheet.create({
   },
   homeSectionHeader: {
     gap: 2,
-  },
-  attendanceRow: {
-    borderRadius: radii.md,
-    borderWidth: 1,
-    borderColor: colors.border,
-    backgroundColor: colors.canvas,
-    padding: spacing.sm,
-    flexDirection: "row",
-    alignItems: "center",
-    gap: spacing.sm,
-    flexWrap: "wrap",
-  },
-  attendanceStatusControls: {
-    flexDirection: "row",
-    gap: spacing.xs,
-    flexWrap: "wrap",
-    justifyContent: "flex-end",
-  },
-  attendanceStatusButton: {
-    minHeight: 32,
-    borderRadius: 999,
-    borderWidth: 1,
-    borderColor: colors.border,
-    backgroundColor: colors.surface,
-    paddingHorizontal: spacing.sm,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  attendanceStatusButtonActive: {
-    borderColor: colors.blue,
-    backgroundColor: colors.navySurface,
-  },
-  attendanceStatusButtonLabel: {
-    color: colors.subtleText,
-    fontSize: 12,
-    fontWeight: "800",
-  },
-  attendanceStatusButtonLabelActive: {
-    color: colors.navyInk,
-  },
-  attendanceMark: {
-    width: 28,
-    height: 28,
-    borderRadius: 999,
-    borderWidth: 2,
-    alignItems: "center",
-    justifyContent: "center",
-    flexShrink: 0,
-  },
-  attendanceMarkLabel: {
-    fontSize: 18,
-    fontWeight: "900",
-    lineHeight: 21,
   },
   compactMetaGrid: {
     flexDirection: "row",
@@ -922,7 +883,7 @@ export const styles = StyleSheet.create({
     padding: spacing.lg,
   },
   modalScrimCompact: {
-    padding: spacing.md,
+    padding: spacing.sm,
   },
   modalCard: {
     width: "100%",
@@ -1102,8 +1063,9 @@ export const styles = StyleSheet.create({
     gap: spacing.xs,
   },
   modalActionButtonCompact: {
-    width: "100%",
-    minHeight: 40,
+    flexGrow: 1,
+    maxWidth: "100%",
+    paddingHorizontal: spacing.sm,
     marginRight: 0,
     alignItems: "center",
     justifyContent: "center",
@@ -1209,8 +1171,6 @@ export const styles = StyleSheet.create({
   settingsRow: {
     borderRadius: radii.md,
     borderWidth: 1,
-    borderColor: colors.border,
-    backgroundColor: colors.canvas,
     padding: spacing.sm,
     flexDirection: "row",
     alignItems: "center",
@@ -1228,3 +1188,7 @@ export const styles = StyleSheet.create({
     textTransform: "uppercase",
   },
 });
+
+export function settingsRowStyle(theme: AppThemeColors) {
+  return [styles.settingsRow, { backgroundColor: theme.canvas, borderColor: theme.border }];
+}

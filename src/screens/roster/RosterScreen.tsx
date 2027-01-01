@@ -149,11 +149,10 @@ export function RosterScreen(props: AppScreenProps) {
           { label: "External access", value: String(rosterExternal.length) },
         ]}
       />
+      <AttendanceScreen {...props} />
       {renderRosterSection("Students", rosterStudents, "student")}
       {renderRosterSection("Mentors", rosterMentors, "mentor")}
       {renderRosterSection("External access", rosterExternal, "external")}
-
-      <AttendanceScreen {...props} />
 
       <Modal
         animationType="fade"

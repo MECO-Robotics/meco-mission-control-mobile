@@ -146,6 +146,7 @@ The mobile app writes to these resource paths (manufacturing technical details a
 - `POST /api/tasks/:id/reassign`
 - `PATCH /api/tasks/:id`
 - `DELETE /api/tasks/:id`
+- `POST /api/meetings/:id/attendance` confirms reviewed daily totals for the selected members. On a conflict, refresh and review the changed totals before resubmitting.
 - `POST /api/milestones`
 - `PATCH /api/milestones/:id`
 - `DELETE /api/milestones/:id`
@@ -153,8 +154,7 @@ The mobile app writes to these resource paths (manufacturing technical details a
 - `PATCH /api/work-logs/:id`
 - `DELETE /api/work-logs/:id`
 - `POST /api/purchases`
-- `PATCH /api/purchases/:id`
-- `PUT /api/purchases/:id/approval`
+- `PATCH /api/purchases/:id` sends the original item as `expected` alongside edits or a mentor decision (`decision` of `approved` or `rejected`). Review fresh terms after a conflict.
 - `POST /api/purchases/:id/transition`
 - `DELETE /api/purchases/:id`
 - `POST /api/members`

@@ -33,7 +33,7 @@ type TaskQueueScreenProps = Pick<TaskScreenProps,
   | "workTypesById" | "editTagStyle" | "eventsById" | "workstreamsById"
   | "isCompactLayout" | "isLandscapeCardLayout"
   | "mechanismsById" | "milestonesById" | "members" | "membersById"
-  | "openCreateTaskEditor" | "openCreateWorkLogEditor" | "openEditTaskEditor"
+  | "openCreateTaskEditor" | "startTaskTimer" | "taskTimer" | "openWorkLogFromTimer" | "openCreateWorkLogEditor" | "openEditTaskEditor"
   | "partInstancesById" | "partDefinitionsById" | "requestHelp" | "requestTaskQa"
   | "reassignTask" | "releaseTask" | "projectsById"
   | "setActiveResponsibleGroupId"
@@ -64,6 +64,9 @@ export function TaskQueueScreen(props: TaskQueueScreenProps) {
     members,
     membersById,
     openCreateTaskEditor,
+    startTaskTimer,
+    taskTimer,
+    openWorkLogFromTimer,
     openCreateWorkLogEditor,
     openEditTaskEditor,
     partInstancesById,
@@ -138,6 +141,8 @@ export function TaskQueueScreen(props: TaskQueueScreenProps) {
   };
 
   const taskCardContext = {
+    responsibleGroups,
+    isCompactLayout,
     appResponsiveStyles,
     assignmentFor,
     canSubmitQa,
@@ -151,6 +156,9 @@ export function TaskQueueScreen(props: TaskQueueScreenProps) {
     milestonesById,
     membersById,
     openCreateQaReportEditor,
+    startTaskTimer,
+    taskTimer,
+    openWorkLogFromTimer,
     openCreateWorkLogEditor,
     openEditTaskEditor,
     partInstancesById,
@@ -176,7 +184,6 @@ export function TaskQueueScreen(props: TaskQueueScreenProps) {
 const renderScreen = () => {
   return (
     <WorkspacePanel
-      compactActionsInline
       title={`${activeResponsibleGroupLabel} Kanban`}
       subtitle="Search and filter executable work for the selected responsible group."
       actions={
@@ -230,7 +237,11 @@ const renderScreen = () => {
 
       {visibleSections.map((section) => (
         <View key={section.id}>
-          {section.tasks.length > 0 ? (
+          {section.tasks.length > 0 && isCompactLayout ? (
+            <Text accessibilityRole="header" style={[styles.queueRowTitle, appResponsiveStyles.rowTitle]}>
+              {section.title} · {section.totalTasks}
+            </Text>
+          ) : section.tasks.length > 0 ? (
             <Callout
               responsiveStyles={appResponsiveStyles}
               title={section.title}
@@ -285,15 +296,15 @@ const renderScreen = () => {
 
       {page.controls}
       <InteractionNote steps={SUBVIEW_INTERACTION_GUIDANCE.queue} />
-      <NeedHelpModal
+      {helpRequestTask && <NeedHelpModal
         appResponsiveStyles={appResponsiveStyles}
-        contextTitle={helpRequestTask?.title ?? "Task help request"}
+        contextTitle={helpRequestTask.title}
         defaultMentorId={defaultHelpMentorId}
         mentorOptions={mentorOptions}
         onCancel={closeHelpRequest}
         onSubmit={submitTaskHelpRequest}
-        visible={Boolean(helpRequestTask)}
-      />
+        latestNote={queue.indicatorsFor(helpRequestTask).latest?.notes}
+      />}
       <TaskQueueFilterSheet
         queue={queue}
         activeResponsibleGroupId={activeResponsibleGroupId}

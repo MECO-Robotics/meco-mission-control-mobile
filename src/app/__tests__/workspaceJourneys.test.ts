@@ -3,7 +3,7 @@ import { act, fireEvent, render, renderAsync, waitFor } from "@testing-library/r
 import App from "../../../App";
 import { getWorkLogDraftOwnerKey } from "../appModel";
 import { isLocalDevAuthBypassEnabled } from "../../data/devAuthBypass";
-import { requestJson, resolveApiBaseUrl } from "../../data/api";
+import { ApiRequestError, requestJson, resolveApiBaseUrl } from "../../data/api";
 import { mecoSnapshot } from "../../data/__tests__/fixtures/mockData";
 import { LoginScreen } from "../components/LoginScreen";
 import { WorkspaceShell } from "../components/WorkspaceShell";
@@ -104,6 +104,8 @@ test("refresh reconciles a timer's lost reply with the corrected server log afte
   const view = await renderAsync(createElement(App));
   try {
     await waitFor(() => expect(screenProps().workLogBrowse.failedRows).toHaveLength(1));
+    expect(screenProps().workLogBrowse.summary).toContainEqual({ label: "Failed", value: "1" });
+    expect(screenProps().workLogBrowse.summary).toContainEqual({ label: "Tracked hours", value: "0h" });
     const filters = { search: "hidden", subsystemId: "unrelated", sort: "oldest" } as const;
     act(() => screenProps().workLogBrowse.updateFilters(filters));
     act(() => shell().onSelectTab("work-activity"));
@@ -118,11 +120,11 @@ test("refresh reconciles a timer's lost reply with the corrected server log afte
     await act(async () => release());
     await waitFor(() => expect(save).toHaveBeenLastCalledWith(ownerKey, []));
     expect(screenProps().workLogBrowse.rows.map((row) => row.notes)).toEqual(["Corrected by mentor"]);
-    expect(taskProps().queue.taskSummary).toContainEqual({ label: "Logged", value: "1.0h" });
+    expect(taskProps().queue.taskSummary).toContainEqual({ label: "Logged", value: "1h" });
     act(() => screenProps().workLogBrowse.updateFilters({ search: "Timed work" }));
     expect(screenProps().workLogBrowse.rows).toEqual([]);
-    expect(screenProps().workLogBrowse.summary).toContainEqual({ label: "Tracked hours", value: "0.0h" });
-    expect(taskProps().queue.taskSummary).toContainEqual({ label: "Logged", value: "1.0h" });
+    expect(screenProps().workLogBrowse.summary).toContainEqual({ label: "Tracked hours", value: "0h" });
+    expect(taskProps().queue.taskSummary).toContainEqual({ label: "Logged", value: "1h" });
     expect(screenProps().syncError).toBeNull();
   } finally {
     release();
@@ -133,9 +135,21 @@ test("refresh reconciles a timer's lost reply with the corrected server log afte
 });
 
 test("QA uses one atomic command, survives bootstrap and retains a failed draft", async () => {
+  const photoUrl = "https://example.org/bearing.jpg";
+  const bootstrap = request.getMockImplementation()!;
+  request.mockImplementation(async (...args) => {
+    const result = await bootstrap(...args);
+    if (args[1] !== "/api/bootstrap") return result;
+    return { ...result as object, workLogs: [{
+      id: "bearing", taskId: task.id, date: "2026-05-01", hours: 1, notes: "", participantIds: [mecoSnapshot.members[1].id], photoUrl,
+    }] };
+  });
   const view = render(createElement(Fragment, null, createElement(App)));
   await signIn();
   act(() => screenProps().openCreateQaReportEditor(task.id));
+  fireEvent.press(view.getByText(/Use work photo ·/));
+  fireEvent.press(view.getByText("Remove QA photo"));
+  fireEvent.press(view.getByText(/Use work photo ·/));
   fireEvent.changeText(view.getByLabelText("Notes"), "Bearing inspection passed");
   expect(view.queryAllByRole("checkbox", { checked: true })).toHaveLength(0);
   await act(async () => fireEvent.press(view.getByRole("button", { name: "Save QA report" })));
@@ -149,7 +163,7 @@ test("QA uses one atomic command, survives bootstrap and retains a failed draft"
   failSave = false;
   failRefresh = true;
   await act(async () => fireEvent.press(view.getByRole("button", { name: "Save QA report" })));
-  expect(reports).toEqual([expect.objectContaining({ status: "submitted", participantIds: [mecoSnapshot.members[1].id], reviewedById: null, reviewedAt: null })]);
+  expect(reports).toEqual([expect.objectContaining({ photoUrl, status: "submitted", participantIds: [mecoSnapshot.members[1].id], reviewedById: null, reviewedAt: null })]);
   expect(view.queryByRole("button", { name: "Save QA report" })).toBeNull();
   expect(screenProps().qaReports).toEqual(expect.arrayContaining([expect.objectContaining({ id: "persisted-report", notes: "Bearing inspection passed" })]));
   expect(request.mock.calls.filter(([, , init]) => init?.method === "POST").map(([, path]) => path)).toEqual(["/api/qa-reports/submit", "/api/qa-reports/submit"]);
@@ -157,7 +171,7 @@ test("QA uses one atomic command, survives bootstrap and retains a failed draft"
   failRefresh = false;
   render(createElement(App));
   await signIn();
-  expect(screenProps().qaReports[0].id).toBe("persisted-report");
+  expect(screenProps().qaReports[0]).toMatchObject({ id: "persisted-report", photoUrl });
 });
 
 test.each(["accept", "reject"])("a replaced QA editor ignores the prior save's %s result", async (outcome) => {
@@ -292,7 +306,7 @@ test("subject-only QA stays separate from task requests through retries and fail
   }
 });
 
-test("accepted milestone creation closes its draft when bootstrap refresh fails", async () => {
+test("accepted writes close drafts after failed refresh and stale purchase decisions refresh without replay", async () => {
   const view = render(createElement(App));
   await signIn();
   act(() => taskProps().openCreateMilestoneEditor());
@@ -302,6 +316,20 @@ test("accepted milestone creation closes its draft when bootstrap refresh fails"
   expect(request.mock.calls.filter(([, path, init]) => path === "/api/milestones" && init?.method === "POST")).toHaveLength(1);
   expect(view.queryByRole("button", { name: "Create milestone" })).toBeNull();
   expect(shell().syncError).toContain("Saved. Workspace refresh failed:");
+
+  failRefresh = false;
+  const order = { ...mecoSnapshot.purchaseItems[1], approvalStatus: "pending" as const, approvedAt: null, approvedById: null };
+  const path = "/api/purchases/" + order.id;
+  const previous = request.getMockImplementation()!;
+  request.mockImplementation(async (base, url, ...args) => {
+    if (url === path) throw new ApiRequestError("Review changed terms", 409, {});
+    const data = await previous(base, url, ...args);
+    return url === "/api/bootstrap" ? { ...data as object, purchaseItems: [{ ...order, quantity: 27 }] } : data;
+  });
+  await act(async () => { await screenProps().approvePurchaseItem(order, true); });
+  expect(screenProps().purchaseItems).toContainEqual(expect.objectContaining({ id: order.id, quantity: 27, approvalStatus: "pending" }));
+  expect(request.mock.calls.filter(([, url]) => url === path)).toHaveLength(1);
+  expect(shell().syncError).toContain("Review changed terms");
 });
 
 test("a successful old-session bootstrap cannot overwrite the newly signed-in workspace", async () => {
@@ -332,7 +360,7 @@ test("a successful old-session bootstrap cannot overwrite the newly signed-in wo
     return originalRequest(base, path, ...rest);
   });
   let refreshing!: Promise<void>;
-  act(() => { refreshing = shell().onRefresh() as unknown as Promise<void>; });
+  act(() => { refreshing = shell().onRefresh(); });
   await waitFor(() => expect(respond).toBeDefined());
   await act(async () => { await shell().onSignOut(); });
   await signIn();
@@ -392,7 +420,7 @@ test("help requests persist mentor-owned task risk and survive workspace refresh
 });
 
 test("timer survives cancellation and local save failures until its own work log is durable", async () => {
-  const timer = { id: "paused-timer", elapsedMs: 42 * 60_000, startedAt: null, isPaused: true, reminderNotificationIds: [] };
+  const timer = { id: "paused-timer", workDate: "2026-02-16", elapsedMs: 42 * 60_000, startedAt: null, isPaused: true, reminderNotificationIds: [] };
   jest.mocked(timerStorage.restorePersistedWorkLogTimerReminder).mockResolvedValueOnce({ ...timer, elapsedMs: 12 * 60_000 });
   let finishReminders!: (ids: string[]) => void;
   jest.mocked(timerStorage.schedulePersistedWorkLogTimerReminders)
@@ -421,13 +449,13 @@ test("timer survives cancellation and local save failures until its own work log
       act(() => shell().onSelectTab("home"));
     }
     act(() => screenProps().openWorkLogFromTimer());
-    expect(view.getByLabelText("Hours").props.value).toBe("0.7");
+    expect(view.getByLabelText("Minutes").props.value).toBe("42");
     expect(view.getByRole("button", { name: "Task: No task" })).toBeTruthy();
     fireEvent.press(view.getByRole("button", { name: "Cancel" }));
     expect(screenProps().workLogTimer).toEqual(timer);
     act(() => screenProps().openCreateWorkLogEditor(task.id));
     expect(view.getByRole("button", { name: "Task: " + task.title })).toBeTruthy();
-    fireEvent.changeText(view.getByLabelText("Hours"), "1");
+    fireEvent.changeText(view.getByLabelText("Minutes"), "1");
     fireEvent.changeText(view.getByLabelText("Notes"), "Separate work");
     const participant = mecoSnapshot.members[1];
     expect(view.queryAllByRole("checkbox", { checked: true })).toHaveLength(0);
@@ -436,18 +464,22 @@ test("timer survives cancellation and local save failures until its own work log
     fireEvent.press(view.getByRole("checkbox", { name: participant.name }));
     await act(async () => { fireEvent.press(view.getByRole("button", { name: "Create work log" })); });
     expect(screenProps().workLogTimer).toEqual(timer);
-    expect(storage.mock.calls.some(([, drafts]) => drafts.some((draft) => draft.payload.notes === "Separate work" && draft.payload.participantIds.join() === participant.id))).toBe(true);
+    expect(storage.mock.calls.some(([, drafts]) => drafts.some((draft) => draft.payload.hours === 1 / 60 && draft.payload.notes === "Separate work" && draft.payload.participantIds.join() === participant.id))).toBe(true);
     act(() => screenProps().openWorkLogFromTimer());
     fireEvent.changeText(view.getByLabelText("Notes"), "Timed work");
     fireEvent.press(view.getByRole("checkbox", { name: participant.name }));
-    fireEvent.changeText(view.getByLabelText("Hours"), "0.1");
+    fireEvent.changeText(view.getByLabelText("Minutes"), "0.1");
     await act(async () => { fireEvent.press(view.getByRole("button", { name: "Create work log" })); });
-    expect(view.getByText(/at least 0.5 hours/)).toBeTruthy();
-    fireEvent.changeText(view.getByLabelText("Hours"), "0.7");
+    expect(view.getByText(/at least 1 minute/)).toBeTruthy();
+    fireEvent.changeText(view.getByLabelText("Minutes"), "42");
     await act(async () => { fireEvent.press(view.getByRole("button", { name: "Create work log" })); });
     expect(view.getByText(/Add task before saving/)).toBeTruthy();
     fireEvent.press(view.getByRole("button", { name: "Task: No task" }));
     fireEvent.press(view.getByRole("button", { name: task.title }));
+    fireEvent.changeText(view.getByLabelText("Date (YYYY-MM-DD)"), "2026-02-30");
+    await act(async () => { fireEvent.press(view.getByRole("button", { name: "Create work log" })); });
+    expect(view.getByText(/a valid date/)).toBeTruthy();
+    fireEvent.changeText(view.getByLabelText("Date (YYYY-MM-DD)"), timer.workDate);
     storage.mockRejectedValueOnce(new Error("Storage full"));
     await act(async () => { fireEvent.press(view.getByRole("button", { name: "Create work log" })); });
     expect(view.getByLabelText("Notes").props.value).toBe("Timed work");
@@ -464,6 +496,18 @@ test("timer survives cancellation and local save failures until its own work log
     await act(async () => finish());
     expect(timerStorage.clearPersistedWorkLogTimerState).toHaveBeenCalledTimes(1);
     expect(screenProps().workLogTimer).toBeNull();
-    expect(storage.mock.calls.some(([, drafts]) => drafts.some((draft) => draft.id === timer.id && draft.payload.notes === "Timed work"))).toBe(true);
+    expect(storage.mock.calls.some(([, drafts]) => drafts.some((draft) => draft.id === timer.id && draft.payload.date === timer.workDate && draft.payload.notes === "Timed work"))).toBe(true);
+
+    await act(async () => { taskProps().startTaskTimer!(task.id); });
+    expect(screenProps().workLogTimer?.taskId).toBe(task.id);
+    const started = screenProps().workLogTimer!.startedAt!;
+    const finishAt = jest.spyOn(Date, "now").mockReturnValue(started + 61_000);
+    try { act(() => taskProps().openWorkLogFromTimer()); }
+    finally { finishAt.mockRestore(); }
+    expect(screenProps().workLogTimer?.isPaused).toBe(true);
+    expect(view.getByLabelText("Minutes").props.value).toBe("1");
+    expect(view.getByRole("button", { name: "Task: " + task.title })).toBeTruthy();
+    fireEvent.press(view.getByText("15 min"));
+    expect(view.getByLabelText("Minutes").props.value).toBe("15");
   } finally { storage.mockRestore(); view.unmount(); }
 });

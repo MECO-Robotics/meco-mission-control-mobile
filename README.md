@@ -5,10 +5,13 @@ Expo/React Native mobile client for MECO Mission Control manufacturing, planning
 ## What this repo covers
 
 - Mobile dashboard for subsystem status, blockers, and priority work.
+- Enter a task title of at least three characters. The summary is optional.
 - Task workflow states: not started, in progress, waiting for QA, complete.
 - Task claiming, releasing, reassignment, blocker resolution, and QA handoff flows.
-- Meeting RSVP, attendance, and required work-log visibility.
-- Work-log entry, persisted work timers, reminder notifications, and offline draft retry.
+- Meeting-linked daily attendance and work-log visibility.
+- In Materials or Tools, scan a web bin label or search manually by name or `#material-id`. Scans select local records only. Camera support requires a new native build.
+- Start a timer without leaving the task card. Tap Stop & review there or in Activity to pause and prefill the task, member and elapsed minutes. Closing the draft keeps the paused timer and original work date. Editing a log or syncing work from a previous day leaves task ownership and status unchanged. Tap the clock for pause, resume or discard. Activity also supports unassigned timers. Enter minutes (minimum one) or tap a preset. Notes are optional. Logs retain decimal hours on the wire and support offline draft retry.
+- Mentors and admins can receive an outstanding order from Purchases or its matching material bin. Confirm actual quantity and location, including partial deliveries. A retry reuses the same receipt ID. Check receipt history before discarding an unresolved attempt.
 - Manufacturing and purchase queues with mentor review checkpoints.
 - Inventory views for materials, part definitions, part instances, and purchase requests.
 - QA outcomes that separate minor rework from iteration-worthy failures.
@@ -65,7 +68,7 @@ Refer to `mobile-auth-smoke-tests.md` for the mobile-auth smoke checklist before
 
 Four bottom tabs organize the workspace:
 
-- **Home:** a bounded attention list and shortcuts to tasks, schedule, activity, purchasing and session attendance.
+- **Home:** a bounded attention list and shortcuts to tasks, schedule, activity, purchasing and daily attendance.
 - **Work:** Tasks (queue or Pending QA), Schedule (Agenda or Timeline), Risks (including help requests), and Activity (work logs or QA results).
 - **Resources:** Materials, Parts, Purchases, Manufacturing, and Structure. Manufacturing uses a process filter; Structure owns subsystems and mechanisms.
 - **Team:** People (roster, attendance, availability and individual workload) and Teams (responsible groups, membership and derived capacity/workload).
@@ -73,6 +76,14 @@ Four bottom tabs organize the workspace:
 All views use visible labeled controls; horizontal swipes are not required. Switching bottom tabs restores the last selected view. Task and record editors retain their own fields and permissions; QA details open in context. Work timers and queued work logs belong to the API endpoint and signed-in account that created them. Older device records missing that identity stay separate after upgrade. They do not sync or restore into a guessed workspace. Older encrypted drafts follow their existing seven-day expiration.
 
 The old navigation drawer, project overlay, unused attendance modal, standalone QA destination and local-only season create/delete controls were removed. No development data reset or API migration is required. The mobile bootstrap currently has no project/document scope model or change-history feed, so the app does not invent Documents, project switching, or a Changes filter. Attendance controls remain session-only and say so; they are not server attendance writes.
+
+### Work photos
+
+On a new work log, select **Add work photo**, capture one JPEG and check the preview. **Save & upload photo** authorizes upload when online. The app uses Expo Camera, Expo FileSystem, and the existing platform media endpoint. It requires HTTPS upload and public URLs. Keep faces and personal information out of frame. Anyone with the public link can view the image.
+
+Offline photos live in the app’s private document directory, partitioned by account and API endpoint. The encrypted queue holds a file identifier and project, never image bytes or a signed upload URL. After upload, the queue saves the public URL before posting the log. Local files are removed on successful handoff, draft removal or queue expiry. Starting a session clears abandoned photo directories without a saved queue. Opening an account’s queue also clears abandoned files inside it.
+
+If storage is unavailable, the file is missing or transfer is interrupted, open the failed draft in **Activity** to retry or remove the photo and save text only. When a log response is uncertain, refresh to confirm it before editing. Unlinking an uploaded photo leaves the stored object in place. Open photos from Activity or check a help request in Risks for the latest dated photo from its task.
 
 ### Navigation verification
 
@@ -99,7 +110,7 @@ See `docs/api-integration.md` for endpoint details and the current mutation path
 - `CI` runs the full secretless verification suite on pull requests and protected branches.
 - `Mobile Release` builds iOS + Android only from protected `main` or an optional `release-*` source tag whose commit is contained in `main`.
 - Configure the GitHub `production` environment with required reviewers before enabling releases.
-- Set `EXPO_TOKEN` and `EXPO_PUBLIC_API_BASE_URL` as `production` environment secrets; release credentials are exposed only to their EAS steps.
+- Set `EXPO_TOKEN_OTA` and `EXPO_PUBLIC_API_BASE_URL` as `production` environment secrets; release credentials are exposed only to their EAS steps.
 - Manual releases must be dispatched from `main`; use `source_tag` to build a qualifying `release-*` tag.
 - Ensure `expo.ios.bundleIdentifier` and `expo.android.package` are set in `app.json` for non-interactive EAS builds.
 - Production EAS builds use Expo SDK 57 and the exact EAS CLI version in `eas.json`, with Android output as an app bundle.

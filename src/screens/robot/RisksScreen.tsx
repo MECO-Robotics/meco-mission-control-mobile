@@ -1,3 +1,4 @@
+import { WorkPhotoLink } from "../worklogs/WorkPhotoLink";
 import { useState } from "react";
 import { Pressable, View } from "react-native";
 
@@ -49,6 +50,10 @@ export function RisksScreen(props: AppScreenProps) {
       ? (subsystemsById[risk.subsystemId]?.name ?? "Unknown subsystem")
       : "Cross-system";
     const priorityLabel = capitalize(risk.priority);
+    const help = risks.find(item => item.id === risk.id && item.category === "help");
+    const taskId = help?.source.kind === "task" ? help.source.id : undefined;
+    const latest = taskId ? props.workLogs.filter(log => log.taskId === taskId && log.photoUrl && log.date)
+      .sort((a, b) => b.date!.localeCompare(a.date!))[0] : undefined;
 
     return (
       <Pressable
@@ -91,6 +96,7 @@ export function RisksScreen(props: AppScreenProps) {
         >
           {risk.detail}
         </Text>
+        {latest && <WorkPhotoLink url={latest.photoUrl} label={`Latest task photo · ${latest.date}`} />}
       </Pressable>
     );
   };

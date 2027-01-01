@@ -1,3 +1,5 @@
+import { Directory, Paths } from "expo-file-system";
+import { photoDirectory } from "./workLogPhoto";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { xchacha20poly1305 } from "@noble/ciphers/chacha.js";
 import {
@@ -86,20 +88,45 @@ async function storageKey(ownerKey: string) {
   return `${STORAGE_PREFIX}${await ownerHash(ownerKey)}`;
 }
 
+async function clearDrafts(keys: string[]) {
+  await AsyncStorage.multiRemove(keys);
+  for (const key of keys) {
+    try {
+      const directory = photoDirectory(key.slice(STORAGE_PREFIX.length));
+      if (directory.exists) directory.delete();
+    } catch { /* Expiry of draft metadata takes priority. */ }
+  }
+}
+
 export async function loadPendingWorkLogDrafts(ownerKey: string, now = new Date()): Promise<PendingWorkLogDraft[]> {
+  const drafts = await loadQueue(ownerKey, now);
+  // Loading runs under the same storage lock as staging and queue commits.
+  try {
+    const directory = photoDirectory(await ownerHash(ownerKey));
+    const retained = new Set(drafts.map(draft => draft.localPhoto?.id + ".jpg"));
+    if (directory.exists) {
+      for (const file of directory.list()) {
+        if (/^[a-f0-9-]{36}\.jpg$/i.test(file.name) && !retained.has(file.name)) file.delete();
+      }
+    }
+  } catch { /* A temporary filesystem failure must not hide queued work. */ }
+  return drafts;
+}
+
+async function loadQueue(ownerKey: string, now: Date): Promise<PendingWorkLogDraft[]> {
   const keyName = await storageKey(ownerKey);
   const rawValue = await AsyncStorage.getItem(keyName);
   const envelope = parseEnvelope(rawValue);
   if (!envelope || Date.parse(envelope.expiresAt) <= now.getTime()) {
     if (rawValue !== null) {
-      await AsyncStorage.removeItem(keyName);
+      await clearDrafts([keyName]);
     }
     return [];
   }
 
   const key = await readInstallationKey(false);
   if (!key) {
-    await AsyncStorage.removeItem(keyName);
+    await clearDrafts([keyName]);
     return [];
   }
 
@@ -113,7 +140,7 @@ export async function loadPendingWorkLogDrafts(ownerKey: string, now = new Date(
       (draft) => draft.ownerKey === ownerKey,
     );
   } catch {
-    await AsyncStorage.removeItem(keyName);
+    await clearDrafts([keyName]);
     return [];
   }
 }
@@ -128,7 +155,7 @@ export async function savePendingWorkLogDrafts(
     (draft) => draft.ownerKey === ownerKey,
   );
   if (ownedDrafts.length === 0) {
-    await AsyncStorage.removeItem(keyName);
+    await clearDrafts([keyName]);
     return;
   }
 
@@ -155,6 +182,16 @@ export async function savePendingWorkLogDrafts(
 export async function purgeExpiredWorkLogDrafts(now = new Date()) {
   const keys = await AsyncStorage.getAllKeys();
   const encryptedKeys = keys.filter((key) => key.startsWith(STORAGE_PREFIX));
+  // A crash between staging a JPEG and saving the first envelope can leave
+  // a directory for an account that never signs in again.
+  try {
+    const owners = new Set(encryptedKeys.map(key => key.slice(STORAGE_PREFIX.length)));
+    for (const entry of Paths.document.list()) {
+      if (entry instanceof Directory && /^work-[a-f0-9]{64}$/.test(entry.name) && !owners.has(entry.name.slice(5))) {
+        entry.delete();
+      }
+    }
+  } catch { /* Retry abandoned directory cleanup on the next session. */ }
   const values = await AsyncStorage.multiGet(encryptedKeys);
   const expired = values
     .filter(([, raw]) => {
@@ -163,7 +200,7 @@ export async function purgeExpiredWorkLogDrafts(now = new Date()) {
     })
     .map(([key]) => key);
   if (expired.length > 0) {
-    await AsyncStorage.multiRemove(expired);
+    await clearDrafts(expired);
   }
 }
 

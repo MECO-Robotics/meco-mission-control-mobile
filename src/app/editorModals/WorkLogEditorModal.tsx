@@ -1,3 +1,7 @@
+import { useState } from "react";
+import { Text } from "../../i18n";
+import type { PendingWorkLogDraft } from "../../services/workLogDraftSync";
+import { WorkPhotoCapture } from "./WorkPhotoCapture";
 import { Callout } from "../../ui/Callout";
 import { ActionButton } from "../../ui/ActionButton";
 import { ParticipantField } from "../../ui/editorFieldWidgets";
@@ -17,7 +21,9 @@ type WorkLogEditorModalProps = {
   >;
   deleteWorkLogDraft: () => void;
   onCancel: () => void;
-  onSave: () => void;
+  onSave: (uri?: string, remove?: boolean) => Promise<void>;
+  attachment?: PendingWorkLogDraft;
+  syncedPhoto?: string;
   setWorkLogDraft: Dispatch<SetStateAction<WorkLogDraft>>;
   setWorkLogError: (value: string | null) => void;
   taskOptions: Option[];
@@ -29,6 +35,8 @@ type WorkLogEditorModalProps = {
 
 export function WorkLogEditorModal({
   appResponsiveStyles,
+  attachment,
+  syncedPhoto,
   deleteWorkLogDraft,
   onCancel,
   onSave,
@@ -40,19 +48,23 @@ export function WorkLogEditorModal({
   workLogEditorMode,
   workLogError,
 }: WorkLogEditorModalProps) {
+  const [capture, setCapture] = useState<string>();
+  const [removed, setRemoved] = useState(false);
+  const uploadedPhoto = attachment?.payload.photoUrl || syncedPhoto;
+  const uploading = capture || (!removed && attachment?.localPhoto);
   return (
     <EditorModal
       onCancel={onCancel}
       onDelete={workLogEditorMode === "edit" ? deleteWorkLogDraft : undefined}
-      onSave={onSave}
-      saveLabel={workLogEditorMode === "edit" ? "Update work log" : "Create work log"}
+      onSave={() => onSave(capture, removed)}
+      saveLabel={uploading ? "Save & upload photo" : workLogEditorMode === "edit" ? "Update work log" : "Create work log"}
       title={workLogEditorMode === "edit" ? "Edit work log" : "Create work log"}
       visible={Boolean(workLogEditorMode)}
     >
       {workLogError ? (
         <Callout
           body={workLogError}
-          title="Missing work log details"
+          title="Check this work log"
           responsiveStyles={appResponsiveStyles}
         />
       ) : null}
@@ -77,15 +89,30 @@ export function WorkLogEditorModal({
         value={workLogDraft.date}
       />
       <ModalField
-        label="Hours"
+        label="Minutes"
         keyboardType="decimal-pad"
         onChangeText={(value) => {
           setWorkLogError(null);
-          setWorkLogDraft((current) => ({ ...current, hours: value }));
+          setWorkLogDraft((current) => ({ ...current, minutes: value }));
         }}
-        placeholder="2.5"
-        value={workLogDraft.hours}
+        placeholder="15"
+        value={workLogDraft.minutes}
       />
+      <View style={styles.quickActionRow}>
+        {[5, 15, 30, 60].map(minutes => (
+          <ActionButton
+            key={minutes}
+            onPress={() => {
+              setWorkLogError(null);
+              setWorkLogDraft(current => ({ ...current, minutes: String(minutes) }));
+            }}
+            variant="quick"
+            responsiveStyles={appResponsiveStyles}
+          >
+            {`${minutes} min`}
+          </ActionButton>
+        ))}
+      </View>
       <ParticipantField
         options={memberOptions}
         value={workLogDraft.participantIdsText}
@@ -121,9 +148,17 @@ export function WorkLogEditorModal({
           setWorkLogError(null);
           setWorkLogDraft((current) => ({ ...current, notes: value }));
         }}
-        placeholder="What was completed"
+        placeholder="What changed? What should happen next?"
         value={workLogDraft.notes}
       />
+      {workLogEditorMode === "create" && <WorkPhotoCapture uri={capture} change={setCapture} />}
+      {!removed && (attachment?.localPhoto || uploadedPhoto) && (
+        <ActionButton variant="quick" responsiveStyles={{}} onPress={() => setRemoved(true)}>
+          {attachment?.localPhoto ? "Remove queued photo" : "Unlink uploaded photo"}
+        </ActionButton>
+      )}
+      {removed && uploadedPhoto && <Text>Unlinking keeps the uploaded file in team storage.</Text>}
+      {uploading && <Text>Uploads when online. Anyone with the photo link can view it. Keep people and private details out of frame.</Text>}
     </EditorModal>
   );
 }

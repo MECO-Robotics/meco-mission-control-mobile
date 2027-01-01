@@ -52,34 +52,48 @@ suite and checks the public platform contract without repository credentials.
 
 ## EAS Build Configuration
 
-`eas.json` defines a `production` profile:
+The production profile in [eas.json](../eas.json) targets the production channel
+in [Expo](https://expo.dev/accounts/amadeusjackson/projects/meco-mission-control-mobile).
+Keep the EAS production environment configured with
+`EXPO_PUBLIC_APP_ENV=production`. The workflow syncs the public HTTPS API URL
+before both native builds and updates.
 
-```json
-{
-  "cli": {
-    "version": "21.7.1"
-  },
-  "build": {
-    "production": {
-      "environment": "production",
-      "android": {
-        "buildType": "app-bundle"
-      }
-    }
-  }
-}
-```
+### Over-the-air updates
+
+Build and install a new production binary on each platform once to enable
+updates. Existing installs without expo-updates cannot receive them. For
+native dependency or native configuration changes, distribute new binaries
+again. Expo matches each update to the platform and native runtime fingerprint.
+
+For compatible JavaScript and asset changes, run **Mobile Release** manually
+from main with **ota** selected and **draft** cleared. This publishes directly
+to both platforms without building binaries or creating a GitHub release.
+Test first. The app checks at launch and normally applies the downloaded
+update on the next cold start. Development builds have updates disabled.
+
+Native builds still run after successful main CI. Every Thursday at 9 a.m.
+Eastern, the workflow requests a production OTA if main has an unpublished
+commit and its push CI passed. GitHub may delay scheduled runs.
+
+An hourly check also requests an OTA after 12 CI-triggering main pushes.
+These checks pause from Wednesday at 9 a.m. Eastern until the Thursday run.
+Counting starts when this change lands on main. A successful **Production OTA**
+job on main resets the count, including a manual OTA without a source tag.
+Failed updates, tagged releases and native builds do not reset the count.
+Production environment approvals still apply.
+
+### Credentials
 
 Production builds use Expo SDK 57 and need:
 
-- `EXPO_TOKEN`
+- `EXPO_TOKEN_OTA` (passed to the Expo CLI as `EXPO_TOKEN`)
 - `EXPO_PUBLIC_API_BASE_URL`
 - `expo.ios.bundleIdentifier` in `app.json`
 - `expo.android.package` in `app.json`
 
-Configure `EXPO_TOKEN` and `EXPO_PUBLIC_API_BASE_URL` as secrets on the GitHub
-`production` environment. Add required reviewers to that environment. Both the
-EAS build and GitHub publication jobs wait for environment approval.
+Configure `EXPO_TOKEN_OTA` and `EXPO_PUBLIC_API_BASE_URL` as secrets on the GitHub
+`production` environment. Add required reviewers to that environment. With required
+reviewers configured, release jobs wait for environment approval.
 
 Current bundle/package ID:
 

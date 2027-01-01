@@ -24,7 +24,7 @@ export function ActionButton({
   const buttonStyle = variant === "primary" ? "primaryAction" : "quickActionButton";
   const labelStyle = variant === "primary" ? "primaryActionLabel" : "quickActionButtonLabel";
   return (
-    <Pressable {...props} style={[styles[buttonStyle], responsiveStyles[buttonStyle]]}>
+    <Pressable accessibilityRole="button" {...props} style={[styles[buttonStyle], responsiveStyles[buttonStyle]]}>
       <Text style={[styles[labelStyle], responsiveStyles[labelStyle]]}>{children}</Text>
     </Pressable>
   );

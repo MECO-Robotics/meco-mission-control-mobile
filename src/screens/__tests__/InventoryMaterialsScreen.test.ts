@@ -1,10 +1,15 @@
 import { act, fireEvent, render } from "@testing-library/react-native";
+import * as responsive from "../../ui/responsive";
 import { createElement } from "react";
 import { randomUUID } from "expo-crypto";
 import type { Material, MaterialTransaction } from "../../types/domain";
 import type { AppScreenProps } from "../types";
 import { InventoryMaterialsScreen } from "../inventory/InventoryMaterialsScreen";
 
+jest.mock("expo-camera", () => ({
+  Camera: { requestCameraPermissionsAsync: async () => ({ granted: true }) },
+  CameraView: "View",
+}));
 jest.mock("expo-crypto", () => ({
   randomUUID: jest.fn(() => "operation-1"),
   CryptoDigestAlgorithm: { SHA256: "SHA-256" },
@@ -24,12 +29,14 @@ const material: Material = {
   reorderPoint: 2, location: "Rack A", preferredVendorId: null, notes: "",
 };
 
-function screen(mutate: AppScreenProps["mutate"] = jest.fn(async () => true), materialTransactions: MaterialTransaction[] = [], seedMaterial = material, owner = "server/account") {
+function screen(mutate: AppScreenProps["mutate"] = jest.fn(async () => true), materialTransactions: MaterialTransaction[] = [], seedMaterial = material, owner = "server/account", receive = false) {
   const props = ({
-    stockMovementOwner: owner,
+    stockMovementOwner: owner, canMentorApprove: receive,
+    purchaseItems: [{ id: "order", materialId: "steel", quantity: 4, title: "Sheet",
+      orderStatus: "shipped", approvalStatus: "approved", receipts: [{ operationId: "old", quantity: 1 }] }],
     materialsBrowse: {
       filters: { search: "", category: "all", stock: "all" }, updateFilters: jest.fn(),
-      rows: [{ id: "steel", name: "Steel", category: "metal", onHand: seedMaterial.onHandQuantity, reorderPoint: seedMaterial.reorderPoint, openDemand: 0, openPurchaseCount: 0, openPurchaseQuantity: 0, suggestedOrderQuantity: seedMaterial.onHandQuantity === null || seedMaterial.reorderPoint === null ? null : 0, vendor: "Vendor", stock: seedMaterial.onHandQuantity === null || seedMaterial.reorderPoint === null ? "unknown" : "ok" }],
+      rows: [{ id: "steel", name: "Steel", category: "metal", onHand: seedMaterial.onHandQuantity, reorderPoint: seedMaterial.reorderPoint, location: seedMaterial.location, openPurchaseCount: 0, openPurchaseQuantity: 0, suggestedOrderQuantity: seedMaterial.onHandQuantity === null || seedMaterial.reorderPoint === null ? null : 0, stock: seedMaterial.onHandQuantity === null || seedMaterial.reorderPoint === null ? "unknown" : "ok" }],
       summary: { lowStockCount: 0, suggestedRestockCount: 0 },
     },
     materialTransactions, materials: [seedMaterial], projects: [],
@@ -41,9 +48,37 @@ function screen(mutate: AppScreenProps["mutate"] = jest.fn(async () => true), ma
   return { view, mutate, props };
 }
 
-test("reopening an uncertain movement confirms it once and a later identical movement uses a new ID", async () => {
+test("bin scans select local inventory and uncertain movements replay only once", async () => {
   jest.mocked(randomUUID).mockReturnValueOnce("movement-a").mockReturnValueOnce("movement-b")
     .mockReturnValueOnce("reopen-a").mockReturnValueOnce("new-movement");
+  const phone = responsive.getResponsiveMetrics(390);
+  const metrics = jest.spyOn(responsive, "getResponsiveMetrics").mockReturnValue(phone);
+  const scan = screen();
+  expect(scan.view.getByText(/On hand 5 sheet · Rack A/)).toBeTruthy();
+  expect(scan.view.queryByText(/Suggested restock/)).toBeNull();
+  expect(scan.view.queryByText("All stock")).toBeNull();
+  fireEvent.press(scan.view.getByText("Filters"));
+  expect(scan.view.getByText("All stock")).toBeTruthy();
+  fireEvent.press(scan.view.getByText("Details"));
+  expect(scan.view.getByText(/Suggested restock/)).toBeTruthy();
+  fireEvent.press(scan.view.getByText("Hide"));
+  expect(scan.view.queryByText(/Suggested restock/)).toBeNull();
+  await act(async () => fireEvent.press(scan.view.getByText("Scan bin")));
+  fireEvent(scan.view.getByLabelText("Scan inventory QR code"), "barcodeScanned", { data: "https://shop/?view=resources-materials&material=unknown" });
+  expect(scan.view.getByText(/Unknown inventory label/)).toBeTruthy();
+  await act(async () => fireEvent.press(scan.view.getByText("Scan bin")));
+  fireEvent(scan.view.getByLabelText("Scan inventory QR code"), "barcodeScanned", { data: "https://shop/?view=resources-materials&material=steel" });
+  expect(scan.props.materialsBrowse.updateFilters).toHaveBeenCalledWith({ search: "#steel", category: "all", stock: "all" });
+  expect(scan.mutate).not.toHaveBeenCalled();
+  expect(scan.view.queryByText(/Receive · Sheet/)).toBeNull();
+  expect(scan.view.queryByText("All stock")).toBeNull();
+  scan.view.unmount();
+  const noThreshold = screen(undefined, [], { ...material, reorderPoint: null });
+  expect(noThreshold.view.getByText("No reorder point")).toBeTruthy();
+  expect(noThreshold.view.queryByText("Quantity unknown")).toBeNull();
+  noThreshold.view.unmount();
+  metrics.mockRestore();
+
   const ledger = new Map<string, number>();
   let loseReply = true;
   const mutate = jest.fn(async (_path: string, init: RequestInit) => {
@@ -87,4 +122,25 @@ test("reopening an uncertain movement confirms it once and a later identical mov
   enter(view);
   await submit(view, "Record movement");
   expect([...ledger.keys()]).toEqual(["movement-a", "movement-b", "new-movement"]);
+  view.unmount();
+
+  const openReceipt = async () => {
+    const next = screen(mutate, [], material, "server/account-one", true);
+    await submit(next.view, "Receive · Sheet · order · 3 remaining");
+    return next.view;
+  };
+  loseReply = true;
+  view = await openReceipt();
+  expect(view.getByLabelText("Quantity received").props.value).toBe("3");
+  expect(view.getByText("Storage location · Rack A")).toBeTruthy();
+  fireEvent.changeText(view.getByLabelText("Quantity received"), "1.123456789012");
+  await submit(view, "Confirm delivery");
+  expect(view.getByText(/Delivery unconfirmed/)).toBeTruthy();
+  view.unmount();
+  view = await openReceipt();
+  await submit(view, "Retry same receipt");
+  const delivery = mutate.mock.calls.at(-1)!;
+  expect(delivery.slice(0, 2)).toEqual(mutate.mock.calls.at(-2)!.slice(0, 2));
+  expect(delivery[0]).toBe("/api/purchases/order/receipts");
+  expect(JSON.parse(String(delivery[1].body))).toEqual({ operationId: expect.any(String), quantity: 1.123456789012, location: "Rack A" });
 });

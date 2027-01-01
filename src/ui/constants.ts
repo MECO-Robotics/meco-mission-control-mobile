@@ -136,7 +136,7 @@ export const BLOCKER_FILTER_OPTIONS: { id: BlockerFilterMode; name: string }[] =
   { id: "ready-to-qa", name: "Ready for QA" },
   { id: "needs-fabrication", name: "Needs fabrication" },
   { id: "needs-purchase", name: "Needs purchase" },
-  { id: "unassigned", name: "Unassigned" },
+  { id: "unassigned", name: "Owner needed" },
 ];
 
 export const QA_RESULT_OPTIONS: { id: QaResult; name: string }[] = [

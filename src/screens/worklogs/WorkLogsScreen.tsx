@@ -1,6 +1,7 @@
+import { WorkPhotoLink } from "./WorkPhotoLink";
 import { ActionButton } from "../../ui/ActionButton";
 import { WorkLogTimerDisplay } from "./WorkLogTimerDisplay";
-import { Modal, Pressable, View } from "react-native";
+import { Modal, Pressable, useWindowDimensions, View } from "react-native";
 import { useState } from "react";
 
 import { Text } from "../../i18n";
@@ -9,7 +10,8 @@ import {
   SUBVIEW_INTERACTION_GUIDANCE,
   WORKLOG_SORT_OPTIONS,
 } from "../../ui/constants";
-import { formatDate } from "../../ui/helpers";
+import { formatDate, formatLoggedTime } from "../../ui/helpers";
+import { getResponsiveMetrics } from "../../ui/responsive";
 import { styles } from "../../ui/styles";
 import {
   EmptyState,
@@ -48,6 +50,8 @@ export function WorkLogsScreen(props: AppScreenProps) {
     themeColors,
     workLogTimer,
   } = props;
+  const { width } = useWindowDimensions();
+  const { isCompact } = getResponsiveMetrics(width);
   const [showFailures, setShowFailures] = useState(false);
   const visibleRows = showFailures ? failedRows : rows;
   const [discardTimerId, setDiscardTimerId] = useState<string | null>(null);
@@ -67,13 +71,14 @@ export function WorkLogsScreen(props: AppScreenProps) {
   return (
     <WorkspacePanel
       title="Work logs"
-      subtitle={showFailures ? "Failed drafts from all work logs. Your filters are saved." : "Search by task or notes, then verify hours, participants, and linked subsystem impact."}
+      keepSubtitleVisible={showFailures}
+      subtitle={showFailures ? "Retry sync includes failed photos from all work logs." : "Search by task or notes, then verify hours, participants, and linked subsystem impact."}
       actions={showFailures ? (
         <View style={styles.taskQueueHeaderActions}>
           <ActionButton accessibilityRole="button" onPress={() => setShowFailures(false)} variant="quick" responsiveStyles={appResponsiveStyles}>
             Back to logs
           </ActionButton>
-          <ActionButton accessibilityRole="button" disabled={isSyncing} onPress={syncFromBackend} variant="primary" responsiveStyles={appResponsiveStyles}>
+          <ActionButton accessibilityRole="button" disabled={isSyncing} onPress={() => syncFromBackend("retry-drafts")} variant="primary" responsiveStyles={appResponsiveStyles}>
             {isSyncing ? "Syncing…" : "Retry sync"}
           </ActionButton>
         </View>
@@ -100,7 +105,7 @@ export function WorkLogsScreen(props: AppScreenProps) {
         <View style={[styles.workTimerCard, appResponsiveStyles.rowCard]}>
           <View style={styles.queueRowHeader}>
             <View style={styles.queueRowPrimaryText}>
-              <Text style={[styles.queueRowTitle, appResponsiveStyles.rowTitle]}>Work timer</Text>
+              <Text style={[styles.queueRowTitle, appResponsiveStyles.rowTitle]}>{workLogTimer.taskId ? taskById[workLogTimer.taskId]?.title ?? "Missing task" : "Work timer"}</Text>
               <Text style={[styles.queueRowSubtitle, appResponsiveStyles.rowSubtitle]}>
                 <WorkLogTimerDisplay timer={workLogTimer} />
               </Text>
@@ -108,6 +113,10 @@ export function WorkLogsScreen(props: AppScreenProps) {
             <Text style={editTagStyle}>{workLogTimer.isPaused ? "PAUSED" : "RUNNING"}</Text>
           </View>
           <View style={styles.quickActionRow}>
+            {discardTimerId !== workLogTimer.id &&
+              <ActionButton accessibilityRole="button" onPress={openWorkLogFromTimer} variant="quick" responsiveStyles={appResponsiveStyles}>
+                {workLogTimer.isPaused ? "Log Time" : "Stop & review"}
+              </ActionButton>}
             {workLogTimer.isPaused ? (
               discardTimerId === workLogTimer.id ? <View>
                 <Text accessibilityLiveRegion="polite" style={[styles.queueRowSubtitle, appResponsiveStyles.rowSubtitle]}>
@@ -122,9 +131,6 @@ export function WorkLogsScreen(props: AppScreenProps) {
                 </View>
               </View> : <>
                 <ActionButton accessibilityRole="button" onPress={() => resumeWorkLogTimer(workLogTimer.id)} variant="quick" responsiveStyles={appResponsiveStyles}>Resume</ActionButton>
-                <Pressable accessibilityRole="button" onPress={openWorkLogFromTimer} style={[styles.quickActionButton, styles.quickActionButtonPrimary]}>
-                  <Text style={styles.quickActionButtonPrimaryLabel}>Log Time</Text>
-                </Pressable>
                 <ActionButton accessibilityRole="button" onPress={() => setDiscardTimerId(workLogTimer.id)} variant="quick" responsiveStyles={appResponsiveStyles}>Discard timer</ActionButton>
               </>
             ) : (
@@ -148,6 +154,9 @@ export function WorkLogsScreen(props: AppScreenProps) {
       {visibleRows.map((workLog) => {
         const task = taskById[workLog.taskId];
         const subsystemName = task ? (subsystemsById[(task.subsystemIds[0] ?? "")]?.name ?? "Unknown") : "Unknown";
+        const date = workLog.date ? formatDate(workLog.date) : "Date not recorded";
+        const time = workLog.recordType === "reconstructed" ? "Reconstructed coverage, no time recorded"
+          : workLog.hours === null ? "Time not recorded" : `${formatLoggedTime(workLog.hours)} logged`;
         const editLabel = workLog.syncStatus ? syncLabels[workLog.syncStatus] : "OPEN";
         const canEditWorkLog = isRecordedWorkLog(workLog) && (workLog.syncStatus
           ? workLog.syncStatus !== "syncing"
@@ -168,26 +177,33 @@ export function WorkLogsScreen(props: AppScreenProps) {
           >
             <View style={styles.queueRowHeader}>
               <View style={styles.queueRowPrimaryText}>
-                <Text style={[styles.queueRowTitle, appResponsiveStyles.rowTitle]}>{workLog.date ? formatDate(workLog.date) : "Date not recorded"}</Text>
-                <Text style={[styles.queueRowSubtitle, appResponsiveStyles.rowSubtitle]}>{workLog.recordType === "reconstructed" ? "Reconstructed coverage, no time recorded" : workLog.hours === null ? "Time not recorded" : `${workLog.hours.toFixed(1)}h logged`}</Text>
+                <Text style={[styles.queueRowTitle, appResponsiveStyles.rowTitle]}>{isCompact ? task?.title ?? "Missing task" : date}</Text>
+                <Text style={[styles.queueRowSubtitle, appResponsiveStyles.rowSubtitle]}>{isCompact ? date + " · " + time : time}</Text>
               </View>
               <Text style={editTagStyle}>
                 {canEditWorkLog ? editLabel : "VIEW"}
               </Text>
             </View>
 
-            <Text style={[styles.queueMetaLine, appResponsiveStyles.metaLine]}>Task: {task?.title ?? "Missing task"}</Text>
-            <Text style={[styles.queueMetaLine, appResponsiveStyles.metaLine]}>Subsystem: {subsystemName}</Text>
-            <Text style={[styles.queueMetaLine, appResponsiveStyles.metaLine]}>People: {people.join(", ") || "Unassigned"}</Text>
+            {isCompact ? (
+              <Text style={[styles.queueMetaLine, appResponsiveStyles.metaLine]}>
+                {subsystemName} · {people.join(", ") || "Unassigned"}
+              </Text>
+            ) : <>
+              <Text style={[styles.queueMetaLine, appResponsiveStyles.metaLine]}>Task: {task?.title ?? "Missing task"}</Text>
+              <Text style={[styles.queueMetaLine, appResponsiveStyles.metaLine]}>Subsystem: {subsystemName}</Text>
+              <Text style={[styles.queueMetaLine, appResponsiveStyles.metaLine]}>People: {people.join(", ") || "Unassigned"}</Text>
+            </>}
             {workLog.recordType === "reconstructed" ? <Text style={[styles.queueMetaLine, appResponsiveStyles.metaLine]}>Not evidence of work. Date basis: {workLog.dateBasis ?? "unknown"}.</Text> : null}
             {workLog.recordType === "source-evidence" ? <Text style={[styles.queueMetaLine, appResponsiveStyles.metaLine]}>Source evidence. Date basis: {workLog.dateBasis ?? "unknown"}.</Text> : null}
             {workLog.sourceReference ? <Text style={[styles.queueMetaLine, appResponsiveStyles.metaLine]}>Source: {workLog.sourceReference}</Text> : null}
+            <WorkPhotoLink url={workLog.photoUrl} />
             {workLog.syncStatus === "failed" ? (
               <Text style={[styles.queueMetaLine, appResponsiveStyles.metaLine]}>
                 Sync issue: {workLog.syncError ?? "Retry sync to confirm this log."}
               </Text>
             ) : null}
-            <Text style={[styles.queueRowBody, appResponsiveStyles.rowBody]}>{workLog.notes || "No notes recorded."}</Text>
+            {(!isCompact || Boolean(workLog.notes)) && <Text style={[styles.queueRowBody, appResponsiveStyles.rowBody]}>{workLog.notes || "No notes recorded."}</Text>}
           </Pressable>
         );
       })}

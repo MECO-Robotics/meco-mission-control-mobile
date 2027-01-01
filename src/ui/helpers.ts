@@ -14,11 +14,18 @@ import type {
   SubsystemDraft,
   WorkLogDraft,
 } from "./types";
+export function formatLoggedTime(hours: number) {
+  const minutes = Math.round(hours * 60);
+  const whole = Math.floor(minutes / 60);
+  if (minutes % 60 === 0) return `${whole}h`;
+  return whole ? `${whole}h ${minutes % 60} min` : `${minutes} min`;
+}
+
 export function buildWorkLogDraft(seed?: Partial<WorkLog>): WorkLogDraft {
   return {
     taskId: seed?.taskId ?? "",
     date: seed?.date ?? localTodayDate(),
-    hours: typeof seed?.hours === "number" ? String(seed.hours) : "",
+    minutes: typeof seed?.hours === "number" ? String(Number((seed.hours * 60).toFixed(6))) : "",
     participantIdsText: seed?.participantIds?.join(",") ?? "",
     notes: seed?.notes ?? "",
   };
@@ -161,10 +168,18 @@ export function compareDateTimes(a: string, b: string) {
   return new Date(a).getTime() - new Date(b).getTime();
 }
 
+export function localDay(date: Date) {
+  return new Date(date.getTime() - date.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+}
+
 export function localTodayDate() {
-  const now = new Date();
-  const offsetAdjusted = new Date(now.getTime() - now.getTimezoneOffset() * 60_000);
-  return offsetAdjusted.toISOString().slice(0, 10);
+  return localDay(new Date());
+}
+
+export function scheduleDay(value: string) {
+  if (/^\d{4}-\d{2}-\d{2}$/.test(value)) return value;
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? "" : localDay(date);
 }
 
 export function createDateTimeFormatter(locale = getDeviceLocale()) {
@@ -178,6 +193,7 @@ export function createDateTimeFormatter(locale = getDeviceLocale()) {
 
 export function formatDateTime(value: string | null, formatter = createDateTimeFormatter()) {
   if (!value) return "Date unknown";
+  if (value.length === 10) return formatDate(value);
   const date = new Date(value);
   return Number.isNaN(date.getTime()) ? date.toString() : formatter.format(date);
 }

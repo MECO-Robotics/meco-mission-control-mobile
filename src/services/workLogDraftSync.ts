@@ -1,8 +1,9 @@
+import type { LocalPhoto } from "./workLogPhoto";
 import type { WorkLog } from "../types/domain";
 
 export type WorkLogDraftSyncStatus = "pending" | "syncing" | "failed";
 
-export type WorkLogDraftPayload = Pick<WorkLog, "taskId" | "participantIds" | "notes"> & {
+export type WorkLogDraftPayload = Pick<WorkLog, "taskId" | "participantIds" | "notes" | "photoUrl"> & {
   date: string;
   hours: number;
 };
@@ -13,6 +14,7 @@ export type PendingWorkLogDraft = {
   error?: string;
   rejected?: boolean;
   id: string;
+  localPhoto?: LocalPhoto;
   ownerKey?: string;
   payload: WorkLogDraftPayload;
   status: WorkLogDraftSyncStatus;
@@ -23,6 +25,7 @@ type EnqueuePendingWorkLogDraftOptions = {
   submissionId?: string;
   attemptCount?: number;
   error?: string;
+  localPhoto?: LocalPhoto;
   ownerKey?: string | null;
   status?: WorkLogDraftSyncStatus;
 };
@@ -46,6 +49,7 @@ export function normalizeWorkLogDraftPayload(
     hours: Number(payload.hours),
     participantIds: normalizeParticipantIds(payload.participantIds),
     notes: payload.notes.trim(),
+    ...(payload.photoUrl && { photoUrl: payload.photoUrl }),
   };
 }
 
@@ -106,8 +110,10 @@ export function parsePendingWorkLogDrafts(rawValue: string | null) {
   return value.filter(isPendingWorkLogDraft).map((draft) => ({
     ...draft,
     payload: normalizeWorkLogDraftPayload(draft.payload),
-    // A sync can be interrupted by app shutdown; retry those drafts normally.
-    status: draft.status === "syncing" ? "pending" : draft.status,
+    // An interrupted PUT can have succeeded without a durable URL. Ask before transferring again.
+    ...(draft.status === "syncing" && (draft.localPhoto
+      ? { status: "failed" as const, rejected: true, error: "Photo upload interrupted. Retry or remove the photo." }
+      : { status: "pending" as const })),
   }));
 }
 
@@ -144,6 +150,7 @@ export function enqueuePendingWorkLogDraft(
     error: options.error,
     id: options.submissionId ?? `work-log-draft-${now.getTime()}-${Math.random().toString(36).slice(2, 8)}`,
     ownerKey: ownerKey ?? undefined,
+    localPhoto: options.localPhoto,
     payload: normalizedPayload,
     status: options.status ?? "pending",
     updatedAt: timestamp,

@@ -1,15 +1,16 @@
+import { stagePhoto, uploadPhoto, removePhoto, type UploadTicket, type LocalPhoto } from "./src/services/workLogPhoto";
 import { useWorkLogBrowse } from "./src/screens/worklogs/useWorkLogBrowse";
 import { useSubsystemBrowse } from "./src/screens/robot/useSubsystemBrowse";
 import { useMaterialsBrowse } from "./src/screens/inventory/useMaterialsBrowse";
 import { usePartsBrowse } from "./src/screens/inventory/usePartsBrowse";
 import { usePurchaseEditor } from "./src/app/editorModals/usePurchaseEditor";
 import { useMilestoneEditor, type MilestonePayload } from "./src/app/editorModals/useMilestoneEditor";
-import { formatHoursFromTimer } from "./src/data/workLogTimer";
+import { useWorkLogRetry } from "./src/screens/worklogs/useWorkLogRetry";
 import { useWorkLogTimer } from "./src/screens/worklogs/useWorkLogTimer";
 import { getAutoTaskStatus, isTaskBlocked } from "./src/data/taskReadiness";
 import { useTaskEditor } from "./src/screens/tasks/useTaskEditor";
 import { canOwnTask, eligibleTaskMentors, eligibleTaskOwners } from "./src/data/taskPeople";
-import { createWorkLogQueue } from "./src/services/workLogQueue";
+import { createWorkLogQueue, cleanWorkLogStorage } from "./src/services/workLogQueue";
 import { createWorkspaceState } from "./src/app/workspaceState";
 import { getSessionPermissions } from "./src/data/sessionPermissions";
 import * as ScreenOrientation from "expo-screen-orientation";
@@ -95,6 +96,7 @@ import {
   getEmailCodeVerificationErrorMessage,
   getWorkLogDraftOwnerKey,
   hasRequiredEmailDomain,
+  isValidDateInput,
   normalizeRequiredEmailDomain,
   parseClientError,
   type BackendReachability,
@@ -130,17 +132,13 @@ import { TaskEditorModal } from "./src/screens/tasks/TaskEditorModal";
 import { WorkLogEditorModal } from "./src/app/editorModals/WorkLogEditorModal";
 
 import { appThemes, type AppThemeName } from "./src/theme";
-import type { AppScreenProps, AttendanceStatus } from "./src/screens/types";
+import type { AppScreenProps } from "./src/screens/types";
 import {
   enqueuePendingWorkLogDraft,
   isRecordedWorkLog,
-  reconcilePendingWorkLogDrafts,
   submittedByMember,
   removePendingWorkLogDraft,
 } from "./src/services/workLogDraftSync";
-import {
-  purgeExpiredWorkLogDrafts,
-} from "./src/services/workLogDraftStorage";
 import {
   clearPersistedAuthSession,
   getOrCreateAuthDeviceNumber,
@@ -337,8 +335,6 @@ export default function App() {
   const [deviceSessions, setDeviceSessions] = useState<MobileDeviceSessionSummary[]>([]);
   const [deviceSessionsError, setDeviceSessionsError] = useState<string | null>(null);
   const [isLoadingDeviceSessions, setIsLoadingDeviceSessions] = useState(false);
-  const [attendanceStatusByMemberId, setAttendanceStatusByMemberId] =
-    useState<Record<string, AttendanceStatus>>({});
   const [themeOverride, setThemeOverride] = useState<AppThemeName | null>(null);
 
   const [workspace] = useState(createWorkspaceState);
@@ -346,7 +342,7 @@ export default function App() {
     members, subsystems, seasons, projects, workTypes, responsibleGroups, workstreams, vendors, mechanisms,
     tasks, taskDependencies, events, meetings, milestones, workLogs, materials, materialTransactions,
     manufacturingProcesses, purchaseItems, partDefinitions, partInstances, risks, reports, qaFindings,
-    artifacts, qaRequests,
+    artifacts, qaRequests, attendanceRecords,
   } = useSyncExternalStore(workspace.subscribe, workspace.getSnapshot);
   const hasRestoredAuthSessionRef = useRef(false);
   const startTaskRef = useRef<(task: Task, options?: StartTaskOptions) => Promise<void>>(
@@ -364,6 +360,7 @@ export default function App() {
   const workLogQueue = workLogSession.queue;
   const pendingWorkLogDrafts = useSyncExternalStore(workLogQueue.subscribe, workLogQueue.getSnapshot);
   useEffect(() => {
+    void cleanWorkLogStorage().catch(() => undefined);
     workLogQueue.activate();
     void workLogQueue.ready().catch((error: unknown) => {
       if (workLogQueue.isActive()) setSyncError(getClientErrorMessage(error));
@@ -442,13 +439,20 @@ export default function App() {
       return receipt;
     }, async (draft) => {
       const task = workspace.getSnapshot().tasks.find((candidate) => candidate.id === draft.payload.taskId);
-      if (task) await startTaskRef.current(task, { openWorkLog: false });
+      if (task && draft.payload.date === localTodayDate()) await startTaskRef.current(task, { openWorkLog: false });
     }, (failure) => classifyMobileAuthError(failure, "authenticated") === "expired-session", getClientErrorMessage,
-    (error) => error instanceof ApiRequestError && error.status >= 400 && error.status < 500 && error.status !== 408 && error.status !== 409);
+    (error) => error instanceof ApiRequestError && error.status >= 400 && error.status < 500 && ![408, 409, 425, 429].includes(error.status),
+    async (photo, taskId, isCurrent) => {
+      const task = workspace.getSnapshot().tasks.find(item => item.id === taskId);
+      if (!ownerKey || !task || task.projectId !== photo.projectId) throw new Error("Photo project changed.");
+      return uploadPhoto(ownerKey, photo, body => authenticatedRequestJson<UploadTicket>(
+        "/api/media/presign-upload", { method: "POST", body }, undefined, token,
+      ), isCurrent);
+    }, async () => {
+      const payload = await refreshWorkspaceFromServer(token, workLogQueue.isActive);
+      return submittedByMember(payload.workLogs, submissionActor);
+    });
     if (!result || !workLogQueue.isActive()) return null;
-    const payload = await refreshWorkspaceFromServer(token, workLogQueue.isActive);
-    if (!workLogQueue.isActive()) return null;
-    await workLogQueue.update((current) => reconcilePendingWorkLogDrafts(current, submittedByMember(payload.workLogs, submissionActor), ownerKey));
     return workLogQueue.getSnapshot().find((draft) => draft.status === "failed")?.error ?? null;
   }, [activeWorkLogDraftOwnerKey, workLogQueue, authenticatedRequestJson, workspace, refreshWorkspaceFromServer, submissionActor]);
 
@@ -808,7 +812,7 @@ export default function App() {
     requiredEmailDomain,
   ]);
 
-  const syncFromBackend = useCallback(async () => {
+  const syncFromBackend = useCallback(async (mode?: "retry-drafts") => {
     const version = authSessionVersionRef.current;
     setIsSyncing(true);
     setBackendStatus("connecting");
@@ -817,9 +821,10 @@ export default function App() {
 
     try {
       const payload = await refreshWorkspaceFromServer(apiToken);
+      if (mode === "retry-drafts" && workLogQueue.isActive()) await workLogQueue.retryFailedPhotos();
       const draftSyncError = await syncPendingWorkLogDrafts(apiToken, payload.workLogs);
       if (authSessionVersionRef.current !== version) return;
-      setBackendStatus(draftSyncError ? "offline" : "connected");
+      setBackendStatus("connected");
       setBackendReachability("reachable");
       setSyncError(draftSyncError);
     } catch (error) {
@@ -840,7 +845,10 @@ export default function App() {
     endSessionForAuthFailure,
     refreshWorkspaceFromServer,
     syncPendingWorkLogDrafts,
+    workLogQueue,
   ]);
+
+  useWorkLogRetry(pendingWorkLogDrafts, hasAuthenticated ? activeWorkLogDraftOwnerKey : null, isSyncing, syncFromBackend);
 
   // An accepted write remains successful even when subsequent reconciliation fails.
   const completeMutation = useCallback(async () => {
@@ -851,7 +859,7 @@ export default function App() {
         apiToken, payload.workLogs, activeWorkLogDraftOwnerKey,
       );
       if (authSessionVersionRef.current !== version) throw new SessionChangedError();
-      setBackendStatus(draftSyncError ? "offline" : "connected");
+      setBackendStatus("connected");
       setBackendReachability("reachable");
       setSyncError(draftSyncError);
     } catch (error) {
@@ -871,7 +879,21 @@ export default function App() {
       setSyncError(null);
 
       try {
-        const response = await authenticatedRequestJson<T>(path, init);
+        let response: T;
+        try {
+          response = await authenticatedRequestJson<T>(path, init);
+        } catch (error) {
+          const review = path.startsWith("/api/purchases/") || (path.startsWith("/api/meetings/") && path.endsWith("/attendance"));
+          if (!review || !(error instanceof ApiRequestError) || error.status !== 409) throw error;
+          if (authSessionVersionRef.current !== version) return false;
+          // Refresh conflicting records for explicit review without replaying the write.
+          await refreshWorkspaceFromServer(apiToken, undefined, version);
+          if (authSessionVersionRef.current !== version) return false;
+          setBackendStatus("connected");
+          setBackendReachability("reachable");
+          setSyncError(getClientErrorMessage(error));
+          return false;
+        }
         if (authSessionVersionRef.current !== version) return false;
         onAcknowledged?.(response);
         await completeMutation();
@@ -895,7 +917,8 @@ export default function App() {
       authenticatedRequestJson,
       completeMutation,
       endSessionForAuthFailure,
-      
+      apiToken,
+      refreshWorkspaceFromServer,
     ],
   );
 
@@ -1036,74 +1059,9 @@ export default function App() {
   });
 
   const purchaseTaskIds = useMemo(() => new Set(purchaseItems.flatMap((item) => item.taskId ? [item.taskId] : [])), [purchaseItems]);
-  const taskQueue = useTaskQueue({ tasks, taskLoggedHoursById, activeResponsibleGroupId, responsibleGroups, purchaseTaskIds,
+  const taskQueue = useTaskQueue({ tasks, workLogs, qaFindings, taskLoggedHoursById, activeResponsibleGroupId, responsibleGroups, purchaseTaskIds,
     canMentorApprove, membersById, mechanismsById, subsystemsById });
   const { taskArchiveFilter } = taskQueue.filters;
-
-  const filteredMilestones = useMemo(() => {
-    const search = milestoneSearch.trim().toLowerCase();
-
-    return [...scheduleEntries]
-      .filter((event) =>
-        milestoneTypeFilter === "all" ? true : event.type === milestoneTypeFilter,
-      )
-      .filter((event) => {
-        if (!search) {
-          return true;
-        }
-
-        const relatedProjectNames = event.projectIds
-          .map((projectId) => projects.find((project) => project.id === projectId)?.name ?? "")
-          .join(" ")
-          .toLowerCase();
-
-        return (
-          event.title.toLowerCase().includes(search) ||
-          event.description.toLowerCase().includes(search) ||
-          relatedProjectNames.includes(search)
-        );
-      })
-      .sort((left, right) => {
-        const leftValue =
-          milestoneSortField === "title"
-            ? left.title.toLowerCase()
-            : milestoneSortField === "type"
-              ? left.type
-              : left.startDateTime;
-        const rightValue =
-          milestoneSortField === "title"
-            ? right.title.toLowerCase()
-            : milestoneSortField === "type"
-              ? right.type
-              : right.startDateTime;
-
-        if (leftValue < rightValue) {
-          return milestoneSortOrder === "asc" ? -1 : 1;
-        }
-
-        if (leftValue > rightValue) {
-          return milestoneSortOrder === "asc" ? 1 : -1;
-        }
-
-        return 0;
-      });
-  }, [
-    scheduleEntries,
-    projects,
-    milestoneSearch,
-    milestoneSortField,
-    milestoneSortOrder,
-    milestoneTypeFilter,
-  ]);
-
-  const milestoneSummary = useMemo(() => {
-    const externalCount = filteredMilestones.filter((entry) => entry.recordType === "event").length;
-
-    return [
-      { label: "Milestones", value: String(filteredMilestones.length) },
-      { label: "External", value: String(externalCount) },
-    ] satisfies SummaryChipData[];
-  }, [filteredMilestones]);
 
   const scheduleOptions = useMemo(() => {
     const formatter = createDateTimeFormatter();
@@ -1153,32 +1111,6 @@ export default function App() {
     (member) => member.role === "mentor" || member.role === "admin",
   );
   const rosterExternal = members.filter((member) => member.role === "external");
-  const meetingAttendance = useMemo(
-    () =>
-      [...members]
-        .sort((left, right) => left.name.localeCompare(right.name))
-        .map((member) => ({
-          member,
-          status: attendanceStatusByMemberId[member.id] ?? "maybe",
-        })),
-    [attendanceStatusByMemberId, members],
-  );
-  const attendanceSummary = useMemo(() => {
-    const presentCount = meetingAttendance.filter(({ status }) => status === "yes").length;
-    const maybeCount = meetingAttendance.filter(({ status }) => status === "maybe").length;
-    const outCount = meetingAttendance.filter(({ status }) => status === "no").length;
-
-    return [
-      { label: "Coming", value: String(presentCount) },
-      { label: "Maybe", value: String(maybeCount) },
-      { label: "Out", value: String(outCount) },
-      { label: "Total", value: String(meetingAttendance.length) },
-    ] satisfies SummaryChipData[];
-  }, [meetingAttendance]);
-  const attendancePreview = meetingAttendance
-    .filter(({ status }) => status !== "no")
-    .slice(0, 10);
-
   const syncStatusLabel =
     backendStatus === "connected"
       ? isSyncing
@@ -1282,14 +1214,6 @@ export default function App() {
       () => undefined,
     );
   }, []);
-
-  useEffect(() => {
-    setAttendanceStatusByMemberId((current) =>
-      Object.fromEntries(
-        members.map((member) => [member.id, current[member.id] ?? "maybe"]),
-      ),
-    );
-  }, [members]);
 
   useEffect(() => {
     if (selectedMemberId && !members.some((member) => member.id === selectedMemberId)) {
@@ -1456,15 +1380,14 @@ export default function App() {
     });
   };
 
-  const openCreateWorkLogEditor = (taskId?: string) => {
-    const selectedTaskId = taskId && taskById[taskId] ? taskId : tasks[0]?.id ?? "";
-
-    setActiveWorkLogId(randomUUID());
+  const openCreateWorkLogEditor = (taskId?: string, timer?: { id: string; elapsedMs: number; workDate?: string }) => {
+    setActiveWorkLogId(timer?.id ?? randomUUID());
     setWorkLogError(null);
     setWorkLogDraft(
       buildWorkLogDraft({
-        taskId: selectedTaskId,
-        date: localTodayDate(),
+        taskId: taskId && taskById[taskId] ? taskId : "",
+        date: timer?.workDate ?? localTodayDate(),
+        hours: timer ? Math.floor(timer.elapsedMs / 60_000) / 60 : undefined,
         participantIds: getDefaultWorkLogParticipantIds(signedInMember),
       }),
     );
@@ -1472,18 +1395,20 @@ export default function App() {
   };
 
   const openWorkLogFromTimer = () => {
-    if (!workTimer.timer?.isPaused) return;
-    setActiveWorkLogId(workTimer.timer.id);
-    setWorkLogError(null);
-    setWorkLogDraft(
-      buildWorkLogDraft({
-        taskId: "",
-        date: localTodayDate(),
-        hours: Number(formatHoursFromTimer(workTimer.timer.elapsedMs)),
-        participantIds: getDefaultWorkLogParticipantIds(signedInMember),
-      }),
-    );
-    setWorkLogEditorMode("create");
+    const paused = workTimer.pause();
+    if (!paused) return;
+    const queued = workLogQueue.getSnapshot().find(item => item.id === paused.id);
+    if (queued) {
+      workTimer.discardPaused(paused.id);
+      openEditWorkLogEditor({ id: queued.id, ...queued.payload });
+      return;
+    }
+    if (submittedByMember(workspace.getSnapshot().workLogs, submissionActor).some(item => item.submissionId === paused.id)) {
+      workTimer.discardPaused(paused.id);
+      setSyncError("This timer was already logged. Find the saved log in Activity.");
+      return;
+    }
+    openCreateWorkLogEditor(paused.taskId, paused);
   };
 
   const openEditWorkLogEditor = (workLog: WorkLog) => {
@@ -1500,19 +1425,22 @@ export default function App() {
     setWorkLogError(null);
   };
 
-  const saveWorkLogDraft = async () => {
+  useEffect(() => { closeWorkLogEditor(); }, [workLogQueue]);
+
+  const saveWorkLogDraft = async (captureUri?: string, removeAttachment = false) => {
     const participants = splitList(workLogDraft.participantIdsText);
     if (participants.some((id) => !membersById[id])) {
       setWorkLogError("Choose participants from the current roster."); return;
     }
-    const parsedHours = Number(workLogDraft.hours);
+    const parsedHours = Number(workLogDraft.minutes.replace(",", ".")) / 60;
     const notes = workLogDraft.notes.trim();
 
+    const date = workLogDraft.date.trim() || localTodayDate();
     const missingFields = [
+      !isValidDateInput(date) ? "a valid date (YYYY-MM-DD)" : null,
       !workLogDraft.taskId || !taskById[workLogDraft.taskId] ? "task" : null,
-      !Number.isFinite(parsedHours) || parsedHours < 0.5 ? "at least 0.5 hours" : null,
+      !Number.isFinite(parsedHours) || parsedHours < 1 / 60 ? "at least 1 minute" : null,
       participants.length === 0 ? "participants" : null,
-      !notes ? "notes" : null,
     ].filter((field): field is string => Boolean(field));
 
     if (missingFields.length > 0) {
@@ -1524,63 +1452,71 @@ export default function App() {
 
     const payload = {
       taskId: workLogDraft.taskId,
-      date: workLogDraft.date || localTodayDate(),
+      date,
       hours: parsedHours,
       participantIds: participants,
       notes,
     };
 
-    const isEdit = workLogEditorMode === "edit" && activeWorkLogId;
-    if (isEdit) {
-      const localDraft = workLogQueue.getSnapshot().find(
-        (draft) => draft.id === activeWorkLogId,
-      );
-
-      if (localDraft) {
-        try {
-          await workLogQueue.update((current) => {
-            const pending = current.find((draft) => draft.id === localDraft.id);
-            if (!pending || (pending.attemptCount > 0 && !pending.rejected)) {
-              throw new Error("Refresh to confirm this submission before editing it.");
-            }
-            return current.map((draft) => draft.id === localDraft.id ? { ...draft, payload, rejected: undefined, error: undefined, status: "pending", attemptCount: 0 } : draft);
-          });
-        } catch (error) { setWorkLogError(getClientErrorMessage(error)); return; }
-        closeWorkLogEditor();
+    if (!activeWorkLogId || !activeWorkLogDraftOwnerKey) return;
+    const local = workLogQueue.getSnapshot().find(item => item.id === activeWorkLogId);
+    if (workLogEditorMode === "edit" && !local) {
+      const current = workLogs.find(item => item.id === activeWorkLogId);
+      if (current?.photoUrl && current.taskId !== payload.taskId && !removeAttachment) {
+        setWorkLogError("Unlink the photo before changing tasks.");
         return;
       }
-
       const ok = await runMutation(`/api/work-logs/${activeWorkLogId}`, {
-        method: "PATCH",
-        body: JSON.stringify(payload),
+        method: "PATCH", body: JSON.stringify(removeAttachment ? { ...payload, photoUrl: "" } : payload),
       });
-
-      if (ok) {
-        const loggedTask = taskById[payload.taskId];
-        if (loggedTask) {
-          await startTask(loggedTask, { openWorkLog: false });
-        }
-
-        closeWorkLogEditor();
-      }
-
+      if (ok) closeWorkLogEditor();
       return;
     }
 
-    if (!activeWorkLogId) return;
+    let staged: LocalPhoto | undefined;
     try {
-      await workLogQueue.update((current) => enqueuePendingWorkLogDraft(current, payload, new Date(), {
-        ownerKey: activeWorkLogDraftOwnerKey, submissionId: activeWorkLogId,
-      }).drafts);
+      await workLogQueue.update(async current => {
+        const pending = current.find(item => item.id === activeWorkLogId);
+        if (workLogEditorMode === "edit") {
+          if (!pending || (pending.attemptCount > 0 && !pending.rejected)) {
+            throw new Error("Refresh to confirm this submission before editing it.");
+          }
+          const localPhoto = removeAttachment ? undefined : pending.localPhoto;
+          const photoUrl = removeAttachment ? undefined : pending.payload.photoUrl;
+          if ((localPhoto || photoUrl) && pending.payload.taskId !== payload.taskId) {
+            throw new Error("Remove the photo before changing tasks.");
+          }
+          return current.map(item => item !== pending ? item : {
+            ...item, localPhoto, payload: { ...payload, photoUrl }, rejected: undefined,
+            error: undefined, status: "pending" as const, attemptCount: 0,
+          });
+        }
+        if (pending || submittedByMember(workspace.getSnapshot().workLogs, submissionActor).some(item => item.submissionId === activeWorkLogId)) {
+          throw new Error("This timer already has a log. Open it from Activity to make changes.");
+        }
+        if (captureUri) staged = await stagePhoto(activeWorkLogDraftOwnerKey, taskById[payload.taskId].projectId, captureUri);
+        return enqueuePendingWorkLogDraft(current, payload, new Date(), {
+          ownerKey: activeWorkLogDraftOwnerKey, submissionId: activeWorkLogId, localPhoto: staged,
+        }).drafts;
+      });
     } catch (error) {
-      setWorkLogError(getClientErrorMessage(error));
+      if (staged) await removePhoto(activeWorkLogDraftOwnerKey, staged);
+      if (workLogQueue.isActive()) setWorkLogError(getClientErrorMessage(error));
       return;
     }
     if (!workLogQueue.isActive()) return;
     workTimer.discardPaused(activeWorkLogId);
     closeWorkLogEditor();
+    await syncAfterDraftChange();
+  };
+
+  const syncAfterDraftChange = async () => {
+    if (!workLogQueue.getSnapshot().length) {
+      setSyncError(null);
+      return;
+    }
     if (backendStatus === "offline" && backendReachability === "unreachable") {
-      setSyncError("Work log saved locally. It will sync when the backend is reachable.");
+      setSyncError("Queued work logs will sync when the backend is reachable.");
       return;
     }
     try {
@@ -1601,8 +1537,15 @@ export default function App() {
     );
 
     if (localDraft) {
-      await workLogQueue.update((current) => removePendingWorkLogDraft(current, localDraft.id));
+      try {
+        await workLogQueue.update((current) => removePendingWorkLogDraft(current, localDraft.id));
+      } catch (error) {
+        if (workLogQueue.isActive()) setWorkLogError(getClientErrorMessage(error));
+        return;
+      }
+      if (!workLogQueue.isActive()) return;
       closeWorkLogEditor();
+      await syncAfterDraftChange();
       return;
     }
 
@@ -1626,9 +1569,9 @@ export default function App() {
   });
 
   const approvePurchaseItem = async (item: PurchaseItem, approved: boolean) => {
-    await runMutation(`/api/purchases/${item.id}/approval`, {
-      method: "PUT",
-      body: JSON.stringify({ approvalStatus: approved ? "approved" : "rejected" }),
+    await runMutation(`/api/purchases/${item.id}`, {
+      method: "PATCH",
+      body: JSON.stringify({ expected: item, decision: approved ? "approved" : "rejected" }),
     });
   };
 
@@ -1713,7 +1656,6 @@ export default function App() {
     setMilestoneSortField("startDateTime");
     setMilestoneSortOrder("asc");
     setSchedulePresentation("agenda");
-    setAttendanceStatusByMemberId({});
     setIsLoadingDeviceSessions(false);
     setIsDeviceSessionsVisible(false);
     setDeviceSessions([]);
@@ -1751,7 +1693,6 @@ export default function App() {
     setHasRequestedEmailCode(false);
     setSyncError(null);
     clearIdentityScopedState();
-    void purgeExpiredWorkLogDrafts().catch(() => undefined);
     try {
       const [revoked] = await Promise.all([
         mobileSession && !alreadyRevoked ? requestJson(apiBaseUrl, "/api/auth/mobile/logout", {
@@ -1816,6 +1757,9 @@ export default function App() {
   };
 
   const taskScreenProps: TaskScreenProps = {
+    startTaskTimer: workTimer.timer || !hasAuthenticated || !activeWorkLogDraftOwnerKey ? undefined : workTimer.start,
+    taskTimer: workTimer.timer,
+    openWorkLogFromTimer,
     queue: taskQueue,
     canSubmitQa,
     qaRequests,
@@ -1868,11 +1812,9 @@ export default function App() {
     setTimelineSubsystemFilter,
     timelineMilestoneFilter,
     timelineSubsystemFilter,
-    filteredMilestones,
     milestoneSearch,
     milestoneSortField,
     milestoneSortOrder,
-    milestoneSummary,
     milestoneTypeFilter,
     openCreateMilestoneEditor: () => milestoneEditor.open(),
     openEditMilestoneEditor: (entry) => {
@@ -1897,8 +1839,8 @@ export default function App() {
     partsBrowse,
     subsystemBrowse,
     appResponsiveStyles,
-    attendancePreview,
-    attendanceSummary,
+    attendanceRecords,
+    meetings,
     approvePurchaseItem,
     canMentorApprove,
     canSubmitQa,
@@ -1908,7 +1850,6 @@ export default function App() {
     isLandscapeCardLayout,
     isSyncing,
     mechanismsById,
-    meetingAttendance,
     members,
     membersById,
     mutate: runMutation,
@@ -1946,7 +1887,6 @@ export default function App() {
     rosterStudents,
     selectedMemberId,
     setActiveTab,
-    setAttendanceStatusByMemberId,
     setSelectedMemberId,
     subsystems,
     subsystemsById,
@@ -2016,6 +1956,9 @@ export default function App() {
         />
 
         <WorkLogEditorModal
+          key={activeWorkLogId}
+          syncedPhoto={workLogEditorMode === "edit" ? workLogs.find(item => item.id === activeWorkLogId)?.photoUrl : undefined}
+          attachment={pendingWorkLogDrafts.find(item => item.id === activeWorkLogId)}
           memberOptions={memberOptions}
           appResponsiveStyles={appResponsiveStyles}
           deleteWorkLogDraft={deleteWorkLogDraft}
@@ -2052,6 +1995,7 @@ export default function App() {
         />
 
         <QaReportEditorModal
+          workPhoto={taskQueue.workPhotoFor(qaEditor.draft.taskId)}
           editor={qaEditor}
           memberOptions={memberOptions}
           appResponsiveStyles={appResponsiveStyles}
@@ -2102,7 +2046,7 @@ export default function App() {
             onClosePersonMenu={() => setIsPersonMenuVisible(false)}
             onOpenDeviceSessions={() => { void openDeviceSessions(); }}
             onOpenPersonMenu={() => setIsPersonMenuVisible(true)}
-            onRefresh={() => { void syncFromBackend(); }}
+            onRefresh={syncFromBackend}
             onRevokeAllDeviceSessions={() => { void revokeAllDeviceSessions(); }}
             onRevokeDeviceSession={(sessionId) => { void revokeDeviceSession(sessionId); }}
             onSelectTab={setActiveTab}
