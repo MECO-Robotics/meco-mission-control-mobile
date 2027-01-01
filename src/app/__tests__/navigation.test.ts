@@ -32,6 +32,24 @@ test("all destinations, guidance and notices remain accessible on narrow phones"
   try {
     const shell = render(createElement(Workspace));
     expect(shell.getAllByRole("tab")).toHaveLength(NAVIGATION.length);
+    const swipe = (dx: number, dy = 0) => {
+      const pages = shell.getByTestId("workspace-pages");
+      fireEvent(pages, "touchStart", { nativeEvent: { pageX: 160, pageY: 200 } });
+      const move = { nativeEvent: { pageX: 160 + dx, pageY: 200 + dy, touches: [{}] } };
+      if (fireEvent(pages, "moveShouldSetResponder", move)) fireEvent(pages, "responderRelease", move);
+    };
+    fireEvent.press(shell.getByRole("tab", { name: "Work" }));
+    swipe(-80);
+    swipe(12);
+    swipe(60, 120);
+    expect(shell.getByText("Current: work-tasks")).toBeTruthy();
+    swipe(80);
+    expect(shell.getByText("Current: work-schedule")).toBeTruthy();
+    swipe(-80);
+    expect(shell.getByText("Current: work-tasks")).toBeTruthy();
+    swipe(80);
+    swipe(80);
+    expect(shell.getByText("Current: work-risks")).toBeTruthy();
     for (const section of NAVIGATION) {
       fireEvent.press(shell.getByRole("tab", { name: section.label }));
       for (const child of section.views) {
