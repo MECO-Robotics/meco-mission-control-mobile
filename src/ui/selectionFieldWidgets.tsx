@@ -140,9 +140,9 @@ export function SummaryRow({ chips }: { chips: SummaryChipData[] }) {
             {
               backgroundColor: themeColors.canvas,
               borderColor: themeColors.border,
-              minWidth: compact ? 86 : 104,
-              paddingVertical: compact ? 4 : 8,
-              paddingHorizontal: compact ? 6 : 10,
+              minWidth: compact ? "45%" : 104,
+              paddingVertical: 8,
+              paddingHorizontal: 10,
             },
           ]}
         >
