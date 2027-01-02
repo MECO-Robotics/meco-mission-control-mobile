@@ -94,7 +94,9 @@ export function LoginScreen({
   );
   const scaleLogin = (value: number) => Math.round(value * loginScale);
   const loginCardHeight = Math.min(height - 8, scaleLogin(722));
-  const loginCardWidth = Math.min(width - 48, scaleLogin(334));
+  const shortScreen = height < 480;
+  const loginCardWidth = Math.min(width - 48, shortScreen ? 400 : scaleLogin(334));
+  const logoHeight = shortScreen ? Math.round(height * 0.24) : scaleLogin(334);
   const emailInputStyle = {
     fontSize: scaleLogin(13),
     paddingVertical: scaleLogin(12),
@@ -125,7 +127,7 @@ export function LoginScreen({
               source={require("../../../assets/meco-shield.png")}
               style={[
                 styles.logoImage,
-                { height: scaleLogin(334), width: scaleLogin(304) },
+                { height: logoHeight, width: Math.round(logoHeight * 304 / 334) },
               ]}
             />
           </View>

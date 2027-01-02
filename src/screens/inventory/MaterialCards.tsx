@@ -6,6 +6,7 @@ import { capitalize } from "../../ui/helpers";
 import { styles } from "../../ui/styles";
 import type { MaterialTransaction } from "../../types/domain";
 import type { MaterialRollup } from "../../ui/types";
+import { ActionButton } from "../../ui/ActionButton";
 import { StatusPill } from "../../ui/ui";
 import type { AppScreenProps } from "../types";
 
@@ -30,21 +31,16 @@ const MaterialCard = memo(function MaterialCard(props: CardProps) {
   const material = props.materials.find(item => item.id === row.id);
   const actions = (
     <View style={styles.quickActionRow}>
-      <Pressable
-        accessibilityRole="button"
-        onPress={() => onRecordMovement(row.id)}
-        style={[styles.quickActionButton, appResponsiveStyles.quickActionButton, styles.quickActionButtonPrimary]}
-      >
-        <Text style={styles.quickActionButtonPrimaryLabel}>{isToolsView ? "Record adjustment" : "Record movement"}</Text>
-      </Pressable>
-      <Pressable accessibilityRole="button" onPress={() => openMaterialRestockEditor(row)} style={[styles.quickActionButton, appResponsiveStyles.quickActionButton]}>
-        <Text style={styles.quickActionButtonLabel}>{compact ? (row.suggestedOrderQuantity ? `Restock ${row.suggestedOrderQuantity}` : "Restock") : "Create purchase"}</Text>
-      </Pressable>
-      {compact && <Pressable accessibilityRole="button" accessibilityState={{ expanded }}
-        onPress={() => onShowHistory(expanded ? null : row.id)}
-        style={[styles.quickActionButton, appResponsiveStyles.quickActionButton]}>
-        <Text style={styles.quickActionButtonLabel}>{expanded ? "Hide" : "Details"}</Text>
-      </Pressable>}
+      <ActionButton onPress={() => onRecordMovement(row.id)} variant="primary" responsiveStyles={appResponsiveStyles}>
+        {isToolsView ? "Record adjustment" : "Record movement"}
+      </ActionButton>
+      <ActionButton onPress={() => openMaterialRestockEditor(row)} variant="quick" responsiveStyles={appResponsiveStyles}>
+        {compact ? (row.suggestedOrderQuantity ? `Restock ${row.suggestedOrderQuantity}` : "Restock") : "Create purchase"}
+      </ActionButton>
+      {compact && <ActionButton accessibilityState={{ expanded }} variant="quick" responsiveStyles={appResponsiveStyles}
+        onPress={() => onShowHistory(expanded ? null : row.id)}>
+        {expanded ? "Hide" : "Details"}
+      </ActionButton>}
     </View>
   );
   const stock = (

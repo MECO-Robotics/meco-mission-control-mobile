@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import type { GestureResponderEvent } from "react-native";
 import { BackHandler, Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from "react-native";
@@ -12,8 +12,9 @@ import type { ViewTab } from "../../ui/types";
 import { getResponsiveMetrics } from "../../ui/responsive";
 import { styles } from "../../ui/styles";
 import { SectionTabs } from "../../ui/ui";
-import { getNavigationSection, NAVIGATION } from "../navigation";
+import { getNavigationSection } from "../navigation";
 import { DeviceSessionsModal } from "./DeviceSessionsModal";
+import { WorkspaceNavigation } from "./WorkspaceNavigation";
 import { PersonMenu } from "./PersonMenu";
 
 type WorkspaceShellProps = {
@@ -45,8 +46,8 @@ type WorkspaceShellProps = {
 export function WorkspaceShell(props: WorkspaceShellProps) {
   const { activeTab, onSelectTab, themeColors: colors } = props;
   const section = getNavigationSection(activeTab);
-  const { width } = useWindowDimensions();
-  const { isCompact } = getResponsiveMetrics(width);
+  const { width, height } = useWindowDimensions();
+  const isCompact = getResponsiveMetrics(Math.min(width, height)).isCompact;
   const tabs = section.views.length > 1
     ? <SectionTabs inline={isCompact} activeValue={activeTab} onChange={onSelectTab} options={section.views} />
     : null;
@@ -59,6 +60,7 @@ export function WorkspaceShell(props: WorkspaceShellProps) {
     return section.views[index + Math.sign(dx)]?.value;
   };
   const previousViews = useRef<Record<string, ViewTab>>({});
+  const [navigationHeight, setNavigationHeight] = useState(0);
   const scroll = useRef<ScrollView>(null);
   const scrollPositions = useRef<Partial<Record<ViewTab, number>>>({});
   useEffect(() => {
@@ -75,7 +77,7 @@ export function WorkspaceShell(props: WorkspaceShellProps) {
   }, [activeTab, onSelectTab]);
 
   return (
-    <SafeAreaView style={[styles.safeArea, { backgroundColor: colors.canvas }]}>
+    <SafeAreaView edges={["top", "left", "right"]} style={[styles.safeArea, { backgroundColor: colors.canvas }]}>
       <StatusBar style={props.themeMode === "dark" ? "light" : "dark"} />
       <View style={[local.header, { borderBottomColor: colors.border }, isCompact && local.phoneHeader]}>
         {isCompact && tabs ? tabs : <View style={[local.title, isCompact && { paddingLeft: 12 }]}>
@@ -84,7 +86,7 @@ export function WorkspaceShell(props: WorkspaceShellProps) {
         </View>}
         <Pressable accessibilityRole="button" accessibilityLabel="Open account menu" onPress={props.onOpenPersonMenu}
           style={[local.account, { backgroundColor: colors.navySurface }]}>
-          <Text style={{ color: colors.navyInk }}>{props.personInitial}</Text>
+          <Text style={{ color: colors.navyInk, fontWeight: "700", fontSize: 18 }}>{props.personInitial}</Text>
         </Pressable>
       </View>
       {!isCompact && tabs}
@@ -135,7 +137,5 @@ const local = StyleSheet.create({
   phoneHeader: { paddingLeft: 0, paddingRight: 8, paddingVertical: 3 },
   title: { flex: 1 }, eyebrow: { fontSize: 12 }, heading: { fontSize: 22, fontWeight: "700", marginTop: 4 },
   account: { minWidth: 48, minHeight: 48, borderRadius: 24, alignItems: "center", justifyContent: "center" },
-  bottom: { flexDirection: "row", borderTopWidth: 1 },
-  tab: { flex: 1, minHeight: 56, paddingHorizontal: 2, alignItems: "center", justifyContent: "center", borderTopWidth: 3, borderTopColor: "transparent" },
   action: { minHeight: 44, justifyContent: "center" },
 });

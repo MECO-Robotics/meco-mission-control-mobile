@@ -134,11 +134,9 @@ export function WorkLogsScreen(props: AppScreenProps) {
                 <ActionButton accessibilityRole="button" onPress={() => setDiscardTimerId(workLogTimer.id)} variant="quick" responsiveStyles={appResponsiveStyles}>Discard timer</ActionButton>
               </>
             ) : (
-              <Pressable accessibilityRole="button" onPress={pauseWorkLogTimer} style={styles.quickActionButton}>
-                <Text style={[styles.quickActionButtonLabel, appResponsiveStyles.quickActionButtonLabel]}>
-                  Pause
-                </Text>
-              </Pressable>
+              <ActionButton onPress={pauseWorkLogTimer} variant="quick" responsiveStyles={appResponsiveStyles}>
+                Pause
+              </ActionButton>
             )}
           </View>
         </View>
@@ -270,17 +268,12 @@ export function WorkLogsScreen(props: AppScreenProps) {
           >
             <Text style={[styles.modalTitle, { color: themeColors.ink }]}>Start work log</Text>
             <View style={styles.quickActionRow}>
-              <Pressable
-                onPress={openAddWorkLog}
-                style={[styles.quickActionButton, styles.quickActionButtonPrimary]}
-              >
-                <Text style={styles.quickActionButtonPrimaryLabel}>Add Work Log</Text>
-              </Pressable>
-              {!workLogTimer && <Pressable onPress={startTimer} style={styles.quickActionButton}>
-                <Text style={[styles.quickActionButtonLabel, appResponsiveStyles.quickActionButtonLabel]}>
-                  Start Timer
-                </Text>
-              </Pressable>}
+              <ActionButton onPress={openAddWorkLog} variant="primary" responsiveStyles={appResponsiveStyles}>
+                Add Work Log
+              </ActionButton>
+              {!workLogTimer && <ActionButton onPress={startTimer} variant="quick" responsiveStyles={appResponsiveStyles}>
+                Start Timer
+              </ActionButton>}
             </View>
           </Pressable>
         </Pressable>

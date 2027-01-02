@@ -4,6 +4,7 @@ import { Pressable, ScrollView, useWindowDimensions, View } from "react-native";
 
 import { Text, useTranslation } from "../i18n";
 import { getResponsiveMetrics, scaleFont } from "./responsive";
+import { statusToneColors } from "../theme";
 import { statusToneLabelStyles, statusToneStyles, styles } from "./styles";
 import { explicitStatusPillTones } from "./statusPillTones";
 import { useAppTheme } from "./themeContext";
@@ -139,9 +140,9 @@ export function SummaryRow({ chips }: { chips: SummaryChipData[] }) {
             {
               backgroundColor: themeColors.canvas,
               borderColor: themeColors.border,
-              minWidth: compact ? 86 : 104,
-              paddingVertical: compact ? 4 : 8,
-              paddingHorizontal: compact ? 6 : 10,
+              minWidth: compact ? "45%" : 104,
+              paddingVertical: 8,
+              paddingHorizontal: 10,
             },
           ]}
         >
@@ -172,7 +173,11 @@ export function StatusPill({ label, value }: { label: string; value: string }) {
   const group = getStatusGroup(value);
   const { width } = useWindowDimensions();
   const metrics = getResponsiveMetrics(width);
-  const explicitTone = explicitStatusPillTones[value];
+  const { mode } = useAppTheme();
+  const tone = statusToneColors[group];
+  const explicitTone = mode === "dark"
+    ? { backgroundColor: tone.darkSurface, color: tone.darkInk }
+    : explicitStatusPillTones[value];
 
   return (
     <View

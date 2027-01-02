@@ -1,11 +1,13 @@
 import { useState } from "react";
 import { Pressable, View } from "react-native";
 import { Text } from "../i18n";
+import { useAppTheme } from "./themeContext";
 import { styles } from "./styles";
 
 const PAGE_SIZE = 30;
 
 export function usePagination(total: number, filters: object, noun: string) {
+  const { colors } = useAppTheme();
   const filterKey = JSON.stringify(filters);
   const [pagination, setPagination] = useState({ filterKey, page: 0 });
   const pageCount = Math.max(1, Math.ceil(total / PAGE_SIZE));
@@ -16,7 +18,7 @@ export function usePagination(total: number, filters: object, noun: string) {
     const disabled = target < 0 || target >= pageCount;
     return (
       <Pressable accessibilityRole="button" accessibilityState={{ disabled }} disabled={disabled}
-        accessibilityHint={noun} style={[styles.quickActionButton, { minHeight: 48, justifyContent: "center" }]}
+        accessibilityHint={noun} style={[styles.quickActionButton, { backgroundColor: colors.surface, borderColor: colors.border, minHeight: 48, justifyContent: "center" }]}
         onPress={() => setPagination({ filterKey, page: target })}>
         <Text>{label}</Text>
       </Pressable>

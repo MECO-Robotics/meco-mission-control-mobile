@@ -21,7 +21,7 @@ export const NAVIGATION = [
     { value: "resources-purchases", label: "Purchases" },
     { value: "resources-structure", label: "Structure" },
   ] },
-] satisfies { value: string; label: string; views: { value: ViewTab; label: string }[] }[];
+] satisfies { value: "home" | "work" | "team" | "resources"; label: string; views: { value: ViewTab; label: string }[] }[];
 
 export function getNavigationSection(view: ViewTab) {
   return NAVIGATION.find((section) => section.views.some((item) => item.value === view))!;

@@ -1,12 +1,19 @@
 import { createElement, useState } from "react";
-import { fireEvent, render } from "@testing-library/react-native";
+import { act, fireEvent, render } from "@testing-library/react-native";
+import { isLiquidGlassAvailable } from "expo-glass-effect";
+import { usesExpressiveStyle } from "../../ui/responsive";
 import { WorkspacePanel } from "../../ui/ui";
-import { Dimensions, Text } from "react-native";
+import { AccessibilityInfo, Dimensions, Text } from "react-native";
 import { WorkspaceShell } from "../components/WorkspaceShell";
 import { appThemes } from "../../theme";
 import type { ViewTab } from "../../ui/types";
 import { NAVIGATION } from "../navigation";
 
+jest.mock("expo-glass-effect", () => ({
+  GlassView: jest.requireActual("react-native").View,
+  isGlassEffectAPIAvailable: () => true,
+  isLiquidGlassAvailable: jest.fn(() => true),
+}));
 jest.mock("expo-status-bar", () => ({ StatusBar: () => null }));
 jest.mock("../components/DeviceSessionsModal", () => ({ DeviceSessionsModal: () => null }));
 
@@ -26,11 +33,48 @@ function Workspace() {
   });
 }
 
-test("all destinations, guidance and notices remain accessible on narrow phones", () => {
+test("all destinations, guidance and notices remain accessible on narrow phones", async () => {
+  const transparency = jest.spyOn(AccessibilityInfo, "isReduceTransparencyEnabled").mockResolvedValue(false);
   const original = Dimensions.get("window");
   const dimensions = jest.spyOn(Dimensions, "get").mockReturnValue({ ...original, width: 320, height: 640 });
   try {
+    expect(usesExpressiveStyle("android", 35)).toBe(false);
+    expect(usesExpressiveStyle("android", 36)).toBe(true);
+    expect(usesExpressiveStyle("ios", "27.0")).toBe(false);
+    jest.mocked(isLiquidGlassAvailable).mockReturnValueOnce(false);
+    const older = render(createElement(Workspace));
+    expect(older.getByTestId("workspace-navigation")).toHaveStyle({ position: "relative" });
+    expect(older.queryByTestId("workspace-glass")).toBeNull();
+    expect(older.queryByTestId("glass-tab-track")).toBeNull();
+    expect(transparency).not.toHaveBeenCalled();
+    older.unmount();
+    const glass = render(createElement(Workspace));
+    expect(await glass.findByTestId("workspace-glass")).toBeTruthy();
+    expect(glass.getByTestId("workspace-navigation")).toHaveStyle({ position: "absolute" });
+    const track = glass.getByTestId("glass-tab-track");
+    const touch = (pageX: number, pageY = 580) => ({ nativeEvent: { pageX, pageY } });
+    fireEvent(track, "layout", { nativeEvent: { layout: { width: 288 } } });
+    fireEvent(track, "startShouldSetResponderCapture", touch(52));
+    expect(fireEvent(track, "moveShouldSetResponderCapture", touch(54, 600))).toBe(false);
+    expect(fireEvent(track, "moveShouldSetResponderCapture", touch(92))).toBe(true);
+    fireEvent(track, "responderGrant", touch(92));
+    fireEvent(track, "responderMove", touch(166));
+    expect(glass.getByText("Current: home")).toBeTruthy();
+    fireEvent(track, "responderRelease", touch(166));
+    expect(glass.getByText("Current: team-people")).toBeTruthy();
+    fireEvent(track, "startShouldSetResponderCapture", touch(196));
+    fireEvent(track, "responderGrant", touch(114));
+    fireEvent(track, "responderRelease", touch(52, 470));
+    expect(glass.getByText("Current: team-people")).toBeTruthy();
+    fireEvent.press(glass.getByRole("tab", { name: "Home" }));
+    expect(glass.getByText("Current: home")).toBeTruthy();
+    glass.unmount();
+    transparency.mockResolvedValue(true);
     const shell = render(createElement(Workspace));
+    await act(async () => {});
+    expect(shell.getByTestId("workspace-navigation")).toHaveStyle({ position: "relative" });
+    expect(shell.queryByTestId("workspace-glass")).toBeNull();
+    expect(shell.queryByTestId("glass-tab-track")).toBeNull();
     expect(shell.getAllByRole("tab")).toHaveLength(NAVIGATION.length);
     const swipe = (dx: number, dy = 0) => {
       const pages = shell.getByTestId("workspace-pages");
@@ -75,6 +119,7 @@ test("all destinations, guidance and notices remain accessible on narrow phones"
     expect(panel.getByText("Failed drafts")).toBeTruthy();
     expect(panel.getByText("Entry")).toBeTruthy();
   } finally {
+    transparency.mockRestore();
     dimensions.mockRestore();
   }
 });
