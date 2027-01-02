@@ -7,6 +7,11 @@ import { appThemes } from "../../theme";
 import type { ViewTab } from "../../ui/types";
 import { NAVIGATION } from "../navigation";
 
+jest.mock("expo-glass-effect", () => ({
+  GlassView: jest.requireActual("react-native").View,
+  isGlassEffectAPIAvailable: () => true,
+  isLiquidGlassAvailable: jest.fn(() => true),
+}));
 jest.mock("expo-status-bar", () => ({ StatusBar: () => null }));
 jest.mock("../components/DeviceSessionsModal", () => ({ DeviceSessionsModal: () => null }));
 

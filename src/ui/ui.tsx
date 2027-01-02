@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState, type ReactNode } from "react"
 import { Pressable, ScrollView, useWindowDimensions, View } from "react-native";
 
 import { Text } from "../i18n";
-import { getResponsiveMetrics, scaleFont } from "./responsive";
+import { expressive, getResponsiveMetrics, scaleFont } from "./responsive";
 import { styles } from "./styles";
 import { useAppTheme } from "./themeContext";
 
@@ -105,10 +105,11 @@ export function SectionTabs<T extends string>({
                   borderColor: themeColors.border,
                   paddingHorizontal: metrics.chipPaddingHorizontal + (inline ? 0 : 4),
                   paddingVertical: metrics.chipPaddingVertical,
-                  minHeight: 44,
+                  minHeight: Platform.OS === "android" ? 48 : 44,
                   justifyContent: "center",
                 },
                 isActive && [styles.sectionTabActive, { backgroundColor: themeColors.navySurface }],
+                expressive && { borderRadius: isActive ? 24 : 14, borderWidth: 0 },
               ]}
             >
               <Text

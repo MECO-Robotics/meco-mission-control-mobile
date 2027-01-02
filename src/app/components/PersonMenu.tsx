@@ -1,3 +1,4 @@
+import { SymbolView } from "expo-symbols";
 import { Modal, Pressable, ScrollView, View } from "react-native";
 import { Text } from "../../i18n";
 import { spacing, type AppThemeColors, type AppThemeName } from "../../theme";
@@ -18,12 +19,12 @@ type Props = {
 export function PersonMenu(props: Props) {
   const { themeColors: colors } = props;
   const actions = [
-    { label: `Theme: ${props.themeMode === "dark" ? "Dark" : "Light"}`, onPress: props.onToggleTheme },
-    { label: "Signed-in devices", onPress: () => { props.onClose(); props.onOpenDeviceSessions(); } },
-    { label: "Refresh data", onPress: () => { props.onClose(); props.onRefresh(); } },
-    { label: "Sign out", onPress: props.onSignOut },
-    { label: "Close", onPress: props.onClose },
-  ];
+    { icon: { ios: "circle.lefthalf.filled", android: "contrast" }, label: `Theme: ${props.themeMode === "dark" ? "Dark" : "Light"}`, onPress: props.onToggleTheme },
+    { icon: { ios: "desktopcomputer", android: "devices" }, label: "Signed-in devices", onPress: () => { props.onClose(); props.onOpenDeviceSessions(); } },
+    { icon: { ios: "arrow.clockwise", android: "refresh" }, label: "Refresh data", onPress: () => { props.onClose(); props.onRefresh(); } },
+    { icon: { ios: "rectangle.portrait.and.arrow.right", android: "logout" }, label: "Sign out", destructive: true, onPress: props.onSignOut },
+    { icon: { ios: "xmark", android: "close" }, label: "Close", onPress: props.onClose },
+  ] as const;
   return <Modal animationType="slide" onRequestClose={props.onClose} visible={props.visible}
     supportedOrientations={["portrait", "landscape-left", "landscape-right"]} transparent>
     <Pressable onPress={props.onClose} style={styles.overlayScrim}>

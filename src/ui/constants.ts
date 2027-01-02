@@ -186,8 +186,8 @@ export const EVENT_TYPE_STYLES: Record<string, EventStyle> = {
 export const STATUS_GROUPS: Record<Exclude<StatusGroup, "neutral">, Set<string>> = {
   success: new Set(["complete", "delivered", "available", "installed", "pass"]),
   info: new Set(["in-progress", "shipped", "purchased", "approved"]),
-  warning: new Set(["waiting-for-qa", "qa", "requested", "high", "waiting", "needed"]),
-  danger: new Set(["not-started", "critical", "retired", "iteration-worthy"]),
+  warning: new Set(["waiting-for-qa", "qa", "requested", "high", "waiting", "needed", "medium", "warning"]),
+  danger: new Set(["blocked", "critical", "retired", "iteration-worthy"]),
 };
 
 export const STATUS_LABELS: Record<TaskStatus, string> = {

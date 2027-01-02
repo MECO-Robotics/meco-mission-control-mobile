@@ -1,6 +1,7 @@
 import { useMemo } from "react";
 import { homeOverview } from "./homeOverview";
 import { ActionButton } from "../../ui/ActionButton";
+import { SymbolView } from "expo-symbols";
 import { Pressable, View } from "react-native";
 
 import { Text } from "../../i18n";
@@ -29,6 +30,7 @@ export function HomeScreen(props: AppScreenProps) {
     tasks,
   } = props;
 
+  const { colors } = useAppTheme();
   const today = localTodayDate();
   const { actions, summary } = useMemo(() => homeOverview({
     tasks, purchaseItems, taskById, membersById, subsystemsById, taskDependencies,

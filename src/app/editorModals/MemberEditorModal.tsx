@@ -46,7 +46,7 @@ export function MemberEditorModal({
         <Text style={[styles.modalFieldLabel, { color: themeColors.ink }]}>
           Profile photo
         </Text>
-        <View style={[styles.profilePhotoPicker, { borderColor: themeColors.border }]}>
+        <View style={[styles.profilePhotoPicker, { borderColor: themeColors.border, backgroundColor: themeColors.canvas }]}>
           <Pressable
             accessibilityRole="button"
             onPress={editor.showPhotoNotice}
@@ -67,7 +67,7 @@ export function MemberEditorModal({
         <Pressable
           accessibilityRole="button"
           onPress={() => editor.updateDraft({ photoUrl: "" })}
-          style={styles.profilePhotoClearButton}
+          style={[styles.profilePhotoClearButton, { backgroundColor: themeColors.canvas, borderColor: themeColors.border }]}
         >
           <Text style={[styles.profilePhotoClearButtonLabel, { color: themeColors.ink }]}>
             Clear file

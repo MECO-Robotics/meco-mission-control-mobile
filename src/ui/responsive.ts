@@ -1,3 +1,12 @@
+import { Platform } from "react-native";
+
+// Expressive is our Android 16+ presentation, independent of touch target sizing.
+export function usesExpressiveStyle(os: string, version: number | string) {
+  return os === "android" && Number(version) >= 36;
+}
+
+export const expressive = usesExpressiveStyle(Platform.OS, Platform.Version);
+
 export type ResponsiveMetrics = {
   scale: number;
   gutter: number;

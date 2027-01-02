@@ -2,6 +2,8 @@ import { act, fireEvent, render } from "@testing-library/react-native";
 import * as responsive from "../../ui/responsive";
 import { createElement } from "react";
 import { randomUUID } from "expo-crypto";
+import { appThemes, statusToneColors } from "../../theme";
+import { AppThemeProvider } from "../../ui/themeContext";
 import type { Material, MaterialTransaction } from "../../types/domain";
 import type { AppScreenProps } from "../types";
 import { InventoryMaterialsScreen } from "../inventory/InventoryMaterialsScreen";
@@ -44,7 +46,8 @@ function screen(mutate: AppScreenProps["mutate"] = jest.fn(async () => true), ma
     membersById: {}, mutate,
     appResponsiveStyles: {}, openCreatePurchaseEditor: jest.fn(), openMaterialRestockEditor: jest.fn(),
   } as unknown) as AppScreenProps;
-  const view = render(createElement(InventoryMaterialsScreen, props));
+  const view = render(createElement(AppThemeProvider, { value: { mode: "dark", colors: appThemes.dark } },
+    createElement(InventoryMaterialsScreen, props)));
   return { view, mutate, props };
 }
 

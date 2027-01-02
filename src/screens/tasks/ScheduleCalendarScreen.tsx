@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { Pressable, View } from "react-native";
+import { Pressable, useWindowDimensions, View } from "react-native";
 
 import { Text } from "../../i18n";
 import type { ScheduleEntry } from "../../app/appModel";
@@ -56,27 +56,35 @@ export function ScheduleCalendarScreen({ appResponsiveStyles, events, tasks, mem
     }>
       <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 8, marginBottom: 12 }}>
         <ActionButton onPress={() => changeMonth(-1)} variant="quick" responsiveStyles={appResponsiveStyles}>Previous</ActionButton>
-        <Text accessibilityRole="header" style={{ fontWeight: "700" }}>{visibleMonth.toLocaleDateString(undefined, { month: "long", year: "numeric" })}</Text>
+        <Text accessibilityRole="header" style={{ flex: 1, textAlign: "center", fontWeight: "700" }}>{visibleMonth.toLocaleDateString(undefined, { month: "long", year: "numeric" })}</Text>
         <ActionButton onPress={() => changeMonth(1)} variant="quick" responsiveStyles={appResponsiveStyles}>Next</ActionButton>
       </View>
       <View style={{ flexDirection: "row" }}>
-        {DAY_NAMES.map((day) => <Text key={day} style={{ width: `${100 / 7}%`, textAlign: "center", fontWeight: "700", paddingVertical: 8 }}>{day}</Text>)}
+        {DAY_NAMES.map((day) => <Text key={day} numberOfLines={1} adjustsFontSizeToFit style={{ width: `${100 / 7}%`, textAlign: "center", fontWeight: "700", paddingVertical: 8 }}>{day}</Text>)}
       </View>
       <View style={{ flexDirection: "row", flexWrap: "wrap" }}>
         {days.map((day, index) => {
           const key = day ? localDay(day) : `empty-${index}`;
           const items = day ? entriesByDate[key] ?? [] : [];
           const deadlines = day ? tasksByDate[key] ?? [] : [];
+          const count = items.length + deadlines.length;
           return <Pressable key={key} accessibilityRole={day ? "button" : undefined}
-            accessibilityLabel={day ? `${day.toLocaleDateString()}, ${items.length + deadlines.length} schedule items` : undefined}
+            accessibilityLabel={day ? `${day.toLocaleDateString()}, ${count} schedule items` : undefined}
             accessibilityState={day ? { selected: selectedDate === key } : undefined}
             onPress={day ? () => setSelectedDate(key) : undefined}
-            style={{ width: `${100 / 7}%`, minHeight: 58, padding: 4, borderWidth: 0.5, borderColor: colors.border, backgroundColor: selectedDate === key ? colors.navySurface : "transparent" }}>
+            style={{ width: `${100 / 7}%`, minHeight: 58, paddingVertical: 4, paddingHorizontal: 2, borderWidth: 0.5, borderColor: colors.border, backgroundColor: selectedDate === key ? colors.navySurface : "transparent" }}>
             {day ? <>
               <Text style={{ fontWeight: selectedDate === key ? "700" : "400" }}>{day.getDate()}</Text>
-              {items.slice(0, 2).map((entry) => <Text key={`${entry.recordType}:${entry.id}`} numberOfLines={1} style={{ fontSize: 9 }}>{entry.title}</Text>)}
-              {deadlines.slice(0, Math.max(0, 2 - items.length)).map((task) => <Text key={`task:${task.id}`} numberOfLines={1} style={{ fontSize: 9 }}>Due: {task.title}</Text>)}
-              {items.length + deadlines.length > 2 ? <Text style={{ fontSize: 9 }}>+{items.length + deadlines.length - 2} more</Text> : null}
+              {compactDays ? (
+                count > 0 && <Text numberOfLines={1} adjustsFontSizeToFit style={{
+                  color: colors.navyInk, backgroundColor: colors.navySurface,
+                  textAlign: "center", borderRadius: 8, fontSize: 12, fontWeight: "700",
+                }}>{count}</Text>
+              ) : <>
+                {items.slice(0, 2).map((entry) => <Text key={`${entry.recordType}:${entry.id}`} numberOfLines={1} style={{ fontSize: 9 }}>{entry.title}</Text>)}
+                {deadlines.slice(0, Math.max(0, 2 - items.length)).map((task) => <Text key={`task:${task.id}`} numberOfLines={1} style={{ fontSize: 9 }}>Due: {task.title}</Text>)}
+                {count > 2 ? <Text style={{ fontSize: 9 }}>+{count - 2} more</Text> : null}
+              </>}
             </> : null}
           </Pressable>;
         })}

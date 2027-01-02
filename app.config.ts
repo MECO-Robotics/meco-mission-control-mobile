@@ -37,7 +37,7 @@ export default function configureApp({ config }: ConfigContext): ExpoConfig {
       ...(base.plugins ?? []),
       [
         "expo-build-properties",
-        { android: { usesCleartextTraffic: !isProductionBuild } },
+        { ios: { enableSceneSupport: true }, android: { usesCleartextTraffic: !isProductionBuild } },
       ],
     ],
     ios: {
