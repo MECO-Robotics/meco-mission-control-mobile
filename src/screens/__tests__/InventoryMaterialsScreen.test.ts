@@ -57,8 +57,6 @@ test("bin scans select local inventory and uncertain movements replay only once"
   const phone = responsive.getResponsiveMetrics(390);
   const metrics = jest.spyOn(responsive, "getResponsiveMetrics").mockReturnValue(phone);
   const scan = screen();
-  expect(scan.view.getByText("Scan bin")).toHaveStyle({ color: appThemes.dark.navyInk });
-  expect(scan.view.getByText(/stock ok/i)).toHaveStyle({ color: statusToneColors.success.darkInk });
   expect(scan.view.getByText(/On hand 5 sheet · Rack A/)).toBeTruthy();
   expect(scan.view.queryByText(/Suggested restock/)).toBeNull();
   expect(scan.view.queryByText("All stock")).toBeNull();

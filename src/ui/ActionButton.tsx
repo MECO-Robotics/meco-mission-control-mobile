@@ -30,21 +30,8 @@ export function ActionButton({
   const buttonStyle = variant === "primary" ? "primaryAction" : "quickActionButton";
   const labelStyle = variant === "primary" ? "primaryActionLabel" : "quickActionButtonLabel";
   return (
-    <Pressable accessibilityRole="button" {...props} android_ripple={{ color: colors.rowTint }}
-      style={({ pressed }) => [
-        styles[buttonStyle],
-        !primary && { backgroundColor: colors.surface, borderColor: colors.border },
-        responsiveStyles[buttonStyle],
-        { overflow: "hidden", maxWidth: "100%" },
-        !!icon && { flexDirection: "row", gap: 6, flexGrow: 1 },
-        primary && mode === "dark" && { backgroundColor: colors.navyInk },
-        expressive && !primary && { backgroundColor: colors.navySurface, borderWidth: 0, borderRadius: 16 },
-        pressed && (expressive ? { borderRadius: 10 } : { opacity: 0.7 }),
-      ]}>
-      {icon}
-      <Text style={[styles[labelStyle], { flexShrink: 1, textAlign: "center" },
-        !primary && { color: colors.navyInk }, responsiveStyles[labelStyle],
-        primary && mode === "dark" && { color: colors.canvas }]}>{children}</Text>
+    <Pressable accessibilityRole="button" {...props} style={[styles[buttonStyle], responsiveStyles[buttonStyle]]}>
+      <Text style={[styles[labelStyle], responsiveStyles[labelStyle]]}>{children}</Text>
     </Pressable>
   );
 }

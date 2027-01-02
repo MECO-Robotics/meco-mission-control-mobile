@@ -19,8 +19,6 @@ const DAY_NAMES = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 
 export function ScheduleCalendarScreen({ appResponsiveStyles, events, tasks, membersById, projects, openCreateMilestoneEditor, openEditMilestoneEditor }: Props) {
   const { colors } = useAppTheme();
-  const { width, fontScale } = useWindowDimensions();
-  const compactDays = width / fontScale < 560;
   const entriesByDate = useMemo(() => events.reduce<Record<string, ScheduleEntry[]>>((grouped, entry) => {
     const date = scheduleDay(entry.startDateTime);
     if (date) (grouped[date] ??= []).push(entry);
