@@ -1,3 +1,4 @@
+import { otaDue } from "./ota-cadence.mjs";
 import { load } from "js-yaml";
 import assert from "node:assert/strict";
 import { readFile, readdir } from "node:fs/promises";
@@ -61,7 +62,8 @@ test("release credentials stay in approved build steps and only publication may 
   assert.deepEqual(publish.permissions, { contents: "write" });
   assert.equal(usesSecrets(release.env ?? {}), false);
   for (const [id, job] of Object.entries(release.jobs)) {
-    if (id !== "publish") assert.deepEqual(job.permissions ?? release.permissions, { contents: "read" }, id);
+    if (id === "prepare") assert.deepEqual(job.permissions, { contents: "read", actions: "read", checks: "read" });
+    else if (id !== "publish") assert.deepEqual(job.permissions ?? release.permissions, { contents: "read" }, id);
     if (id !== "build") assert.equal(usesSecrets(job), false, id);
   }
   const { steps, ...buildSettings } = build;
@@ -115,17 +117,43 @@ test("promotion carries forward unchanged jobs only within the latest successful
   await assert.rejects(evaluate([{ "snapshot-validate": "success" }]), /ci-validate/);
 });
 
-test("production OTA requires manual dispatch and skips native release publication", async () => {
+test("production OTA batches main pushes or runs manually and skips native publication", async () => {
   const release = await readWorkflow("mobile-release.yml");
   assert.equal(release.on.workflow_dispatch.inputs.ota.default, false);
   const { build, publish } = release.jobs;
   const updates = build.steps.filter(({ run }) => run?.includes("eas update "));
   assert.equal(updates.length, 1);
   assert.equal(updates[0].env.EXPO_TOKEN, "${{ secrets.EXPO_TOKEN_OTA }}");
-  assert.equal(updates[0].if, "github.event_name == 'workflow_dispatch' && inputs.ota");
+  assert.deepEqual(release.on.schedule.map(item => item.cron), [
+    "0 9 * * 4", "17 * * * 0-2,5-6", "17 0-8 * * 3", "17 9-23 * * 4",
+  ]);
+  assert.ok(release.on.schedule.every(item => item.timezone === "America/New_York"));
+  const cadence = release.jobs.prepare.steps.find(step => step.id === "cadence");
+  assert.equal(cadence.env.WEEKLY, "${{ github.event.schedule == '0 9 * * 4' }}");
+  assert.equal(release.jobs.prepare.outputs.ota, "${{ steps.cadence.outputs.due == 'true' || inputs.ota == true }}");
+  assert.equal(build.if, "github.event_name != 'schedule' || needs.prepare.outputs.ota == 'true'");
+  assert.match(build.name, /'Production OTA'/);
+  assert.equal(updates[0].if, "needs.prepare.outputs.ota == 'true'");
   assert.match(updates[0].run, /--channel production --environment production --platform all/);
   for (const step of build.steps.filter(({ run }) => run?.includes("eas build "))) {
-    assert.equal(step.if, "inputs.ota != true");
+    assert.equal(step.if, "needs.prepare.outputs.ota != 'true'");
   }
-  assert.equal(publish.if, "inputs.ota != true");
+  assert.equal(publish.if, "needs.prepare.outputs.ota != 'true'");
+
+  const pushes = Array.from({ length: 12 }, (_, i) => ({ head_sha: String(i), conclusion: "success" }));
+  const due = (count, weekly, head = "0", first = "11") => otaDue(head, first, endpoint => {
+    if (endpoint.startsWith("actions/workflows/ci.yml/runs?branch=main&event=push&")) {
+      return { workflow_runs: pushes.slice(0, Number(endpoint.split("per_page=")[1])) };
+    }
+    const published = endpoint.startsWith(`commits/${count}/check-runs?check_name=Production%20OTA&`);
+    return { check_runs: published ? [{ app: { slug: "github-actions" }, conclusion: "success" }] : [] };
+  }, weekly);
+  assert.equal(due(11, false), false);
+  assert.equal(due(12, false), true);
+  assert.equal(due(1, true), true);
+  assert.equal(due(0, true), false);
+  assert.equal(due(12, true, "stale"), false);
+  assert.equal(due(12, false, "0", "3"), false);
+  pushes[0].conclusion = "failure";
+  assert.equal(due(12, true), false);
 });

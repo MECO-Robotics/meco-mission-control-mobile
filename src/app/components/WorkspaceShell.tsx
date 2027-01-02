@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
+import type { GestureResponderEvent } from "react-native";
 import { BackHandler, Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { StatusBar } from "expo-status-bar";
@@ -50,6 +51,14 @@ export function WorkspaceShell(props: WorkspaceShellProps) {
   const tabs = section.views.length > 1
     ? <SectionTabs inline={isCompact} activeValue={activeTab} onChange={onSelectTab} options={section.views} />
     : null;
+  const touchStart = useRef({ x: 0, y: 0 });
+  const swipeTarget = ({ nativeEvent: { pageX, pageY } }: GestureResponderEvent) => {
+    const dx = pageX - touchStart.current.x;
+    const dy = pageY - touchStart.current.y;
+    if (Math.abs(dx) < 48 || Math.abs(dx) < 2 * Math.abs(dy)) return;
+    const index = section.views.findIndex(view => view.value === activeTab);
+    return section.views[index + Math.sign(dx)]?.value;
+  };
   const previousViews = useRef<Record<string, ViewTab>>({});
   const [navigationHeight, setNavigationHeight] = useState(0);
   const scroll = useRef<ScrollView>(null);
@@ -81,22 +90,34 @@ export function WorkspaceShell(props: WorkspaceShellProps) {
         </Pressable>
       </View>
       {!isCompact && tabs}
-      <View style={{ flex: 1 }}>
+      <View testID="workspace-pages" style={{ flex: 1 }}
+        onTouchStart={({ nativeEvent: { pageX, pageY } }) => { touchStart.current = { x: pageX, y: pageY }; }}
+        onMoveShouldSetResponder={event => event.nativeEvent.touches.length === 1 && !!swipeTarget(event)}
+        onResponderRelease={event => {
+          const target = swipeTarget(event);
+          if (target) onSelectTab(target);
+        }}>
         <ScrollView ref={scroll} keyboardShouldPersistTaps="handled" style={[styles.screen, { backgroundColor: colors.canvas }]}
-          contentContainerStyle={[styles.screenContent, navigationHeight > 0 && { paddingBottom: navigationHeight + 12 }]}
-          scrollIndicatorInsets={{ bottom: navigationHeight }} scrollEventThrottle={100}
+          contentContainerStyle={styles.screenContent} scrollEventThrottle={100}
           onScroll={(event) => { scrollPositions.current[activeTab] = event.nativeEvent.contentOffset.y; }}>
           {props.syncError ? <View style={[styles.calloutBox, { backgroundColor: colors.surface }]}>
             <Text style={{ color: colors.ink }}>{props.syncError}</Text>
             <Pressable accessibilityRole="button" onPress={() => props.onRefresh("retry-drafts")} style={local.action}>
-              <Text style={{ color: colors.navyInk }}>Retry sync</Text>
+              <Text style={{ color: colors.blue }}>Retry sync</Text>
             </Pressable>
           </View> : null}
           {props.activeTabContent}
         </ScrollView>
-        <WorkspaceNavigation colors={colors} mode={props.themeMode} selected={section.value}
-          onHeight={setNavigationHeight}
-          onSelect={item => onSelectTab(previousViews.current[item.value] ?? item.views[0].value)} />
+      </View>
+      <View accessibilityRole="tablist" style={[local.bottom, { backgroundColor: colors.surface, borderTopColor: colors.border }]}>
+        {NAVIGATION.map((item) => {
+          const selected = item.value === section.value;
+          return <Pressable key={item.value} accessibilityRole="tab" accessibilityLabel={item.label}
+            accessibilityState={{ selected }} onPress={() => onSelectTab(previousViews.current[item.value] ?? item.views[0].value)}
+            style={[local.tab, isCompact && { minHeight: 48 }, selected && { borderTopColor: colors.blue }]}>
+            <Text style={{ color: selected ? colors.navyInk : colors.subtleText, fontWeight: selected ? "700" : "400" }}>{item.label}</Text>
+          </Pressable>;
+        })}
       </View>
       {props.editorModals}
       <PersonMenu visible={props.isPersonMenuVisible} onClose={props.onClosePersonMenu}
