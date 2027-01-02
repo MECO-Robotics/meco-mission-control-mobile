@@ -427,7 +427,7 @@ export const styles = StyleSheet.create({
     marginTop: 4,
   },
   quickActionButton: {
-    minHeight: 44,
+    minHeight: Platform.OS === "android" ? 48 : 44,
     minWidth: 44,
     maxWidth: "100%",
     justifyContent: "center",
